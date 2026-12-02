@@ -1,0 +1,584 @@
+import { badgeJustOne, svg } from "../icons.js";
+import {
+  JustOneDeckLengthMode,
+  JustOneInputMode,
+  JustOneOutcome,
+  computeJustOneTierTitle,
+  getPackItemCount,
+  isJustOneClueCanceled,
+  isPackForJustOne,
+  isSingleWordClueValid,
+  resolveJustOneDeckSize
+} from "../logic.js";
+import { attachHoldToReveal, escapeHtml, showConfirmModal, showGuideModal } from "./components.js";
+
+export function renderJustOneScreen(state) {
+  const jo = state.justOne;
+  const recent = state.persisted.recentPlayers ?? [];
+  const wordPacks = state.allPacks.filter((p) => isPackForJustOne(p) && getPackItemCount(p) > 0);
+
+  if (jo.phase === "SETUP") {
+    const selectedPacks = wordPacks.filter((p) => jo.selectedWordPackIds.has(p.id));
+    const uniqueWords = new Set(selectedPacks.flatMap((p) => p.wordItems.map((w) => w.word.trim().toLowerCase()))).size;
+    const deckSize = resolveJustOneDeckSize(jo.circlePlayers.length || 3, jo.deckLengthMode);
+    const canStart = jo.circlePlayers.length >= 3 && uniqueWords >= 5;
+    const quickNames = recent.filter((r) => !jo.circlePlayers.some((p) => p.toLowerCase() === r.toLowerCase()));
+
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-back-hub" aria-label="Back to games hub">${svg.back}</button>
+          ${badgeJustOne(true)}
+          <div class="top-header-text">
+            <h1>Just One</h1>
+            <div class="subtitle">Cooperative word guessing · Separate word deck</div>
+          </div>
+          <button type="button" class="icon-btn" id="jo-help" aria-label="How to play Just One">${svg.help}</button>
+        </div>
+
+        <div class="screen-scroll with-sticky-footer">
+          <div class="card">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Players (Circle Order)</div>
+              <span class="pill secondary">${jo.circlePlayers.length} players</span>
+            </div>
+            <div class="muted-text">Guesser rotates clockwise around this circle each card.</div>
+            <div class="input-row">
+              <input id="jo-player-input" class="field secondary" type="text" placeholder="Enter player name" value="${escapeHtml(jo.playerNameInput)}" autocomplete="off" />
+              <button type="button" class="btn btn-secondary" id="jo-add-player">${svg.add} <span>Add</span></button>
+            </div>
+            ${jo.inputError ? `<div class="error-text">${escapeHtml(jo.inputError)}</div>` : ""}
+
+            ${
+              quickNames.length
+                ? `
+              <div class="flow-row">
+                ${
+                  jo.circlePlayers.length === 0 && recent.length >= 3
+                    ? `<button type="button" class="chip selected-secondary" id="jo-load-all-recent">Load all ${recent.length}</button>`
+                    : ""
+                }
+                ${quickNames
+                  .slice(0, 8)
+                  .map((n) => `<button type="button" class="chip" data-jo-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
+                  .join("")}
+              </div>
+            `
+                : ""
+            }
+
+            ${
+              jo.circlePlayers.length
+                ? `
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <div class="row-between">
+                  <span class="muted-text">Seating order</span>
+                  <button type="button" class="btn-text" id="jo-clear-players" style="padding:2px 6px; min-height:32px; color:var(--secondary);">Clear</button>
+                </div>
+                ${jo.circlePlayers
+                  .map(
+                    (name, idx) => `
+                  <div class="list-row">
+                    <span class="order-badge secondary">${idx + 1}</span>
+                    <span style="flex:1; font-weight:650;">${escapeHtml(name)}</span>
+                    <button type="button" class="icon-btn" data-jo-up="${idx}" ${idx === 0 ? "disabled" : ""} aria-label="Move up">${svg.up}</button>
+                    <button type="button" class="icon-btn" data-jo-down="${idx}" ${idx === jo.circlePlayers.length - 1 ? "disabled" : ""} aria-label="Move down">${svg.down}</button>
+                    <button type="button" class="icon-btn" data-jo-del="${idx}" aria-label="Remove">${svg.close}</button>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `
+                : ""
+            }
+          </div>
+
+          <div class="card">
+            <div style="font-weight:750; font-size:17px;">Clue Style</div>
+            <div class="flow-row">
+              <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PASS_AND_PLAY ? "selected-secondary" : ""}" data-jo-input-mode="PASS_AND_PLAY">Pass &amp; Play on iPhone</button>
+              <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PAPER ? "selected-secondary" : ""}" data-jo-input-mode="PAPER">Paper Mode (Reveal for Writers)</button>
+            </div>
+            <div class="divider"></div>
+            <div style="font-weight:750; font-size:17px;">Deck Length</div>
+            <div class="flow-row">
+              <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS ? "selected-secondary" : ""}" data-jo-deck-mode="AUTO_13_OR_TWO_TURNS">Auto (13 · 2× if 8+)</button>
+              <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.CLASSIC_13 ? "selected-secondary" : ""}" data-jo-deck-mode="CLASSIC_13">Classic 13</button>
+              <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.TWO_TURNS_EACH ? "selected-secondary" : ""}" data-jo-deck-mode="TWO_TURNS_EACH">2 Turns Each</button>
+            </div>
+            <div class="muted-text">Active deck for ${jo.circlePlayers.length || 3} players: <strong>${deckSize} cards</strong></div>
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Just One Word Packs</div>
+              <div class="row-gap">
+                <button type="button" class="btn-text" id="jo-select-all-packs" style="padding:2px 6px; min-height:32px; color:var(--secondary);">All</button>
+                <button type="button" class="btn-text" id="jo-clear-packs" style="padding:2px 6px; min-height:32px; color:var(--secondary);">None</button>
+              </div>
+            </div>
+            <div class="flow-row">
+              ${wordPacks
+                .map((pack) => {
+                  const selected = jo.selectedWordPackIds.has(pack.id);
+                  return `<button type="button" class="chip ${selected ? "selected-secondary" : ""}" data-jo-pack="${escapeHtml(pack.id)}">${selected ? svg.check : ""} ${escapeHtml(pack.title)} (${getPackItemCount(pack)})</button>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="sticky-footer">
+          ${!canStart ? `<div class="muted-text">${jo.circlePlayers.length < 3 ? "Add at least 3 players to start." : "Select packs with at least 5 words."}</div>` : ""}
+          <button type="button" class="btn btn-secondary full" id="jo-start-game" ${canStart ? "" : "disabled"}>
+            ${svg.play} <span>Start ${deckSize}-Card Game</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  const guesserName = jo.players[jo.guesserIndex] ?? "";
+  const chosenWord = jo.currentCard?.words?.[jo.currentCard?.chosenIndex ?? -1];
+
+  const hud = `
+    <div class="stat-grid" style="margin-bottom:2px;">
+      <div class="stat-box secondary"><div class="stat-value">${jo.wonCount}</div><div class="stat-label">Won</div></div>
+      <div class="stat-box primary"><div class="stat-value">${jo.deckRemaining}</div><div class="stat-label">Cards Left</div></div>
+      <div class="stat-box"><div class="stat-value">#${jo.cardNumberInGame}</div><div class="stat-label">of ${jo.deckTotalCards}</div></div>
+    </div>
+  `;
+
+  if (jo.phase === "PICK_NUMBER") {
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-exit-game" aria-label="End game">${svg.back}</button>
+          ${badgeJustOne(true)}
+          <div class="top-header-text">
+            <h1>Card #${jo.cardNumberInGame}</h1>
+            <div class="subtitle">Guesser: ${escapeHtml(guesserName)}</div>
+          </div>
+        </div>
+        <div class="screen-scroll">
+          ${hud}
+          <div class="card secondary-tint">
+            <span class="pill secondary">Guesser Picks Without Looking</span>
+            <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)}, pick a number 1–5!</div>
+            <div class="muted-text">Another player should hold the phone and tap the number chosen.</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${[1, 2, 3, 4, 5]
+              .map(
+                (num, idx) => `
+              <button type="button" class="word-slot-btn" data-jo-slot="${idx}">
+                <span class="order-badge secondary">${num}</span>
+                <span style="flex:1; font-weight:700; font-size:17px;">Mystery Word #${num}</span>
+                <span class="muted-text">Tap to pick</span>
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (jo.phase === "CLUE_ENTRY") {
+    const writer = jo.writerStatuses.find((w) => w.seatIndex === jo.activeWriterSeat);
+    const cluesRequired = jo.players.length === 3 ? 2 : 1;
+    const errorMsg = jo.clueDrafts
+      .slice(0, cluesRequired)
+      .map((c) => (c.trim() && !isSingleWordClueValid(c) ? "Clues must be a single word with no spaces." : null))
+      .find(Boolean);
+    const canSubmit = jo.clueUnlocked && jo.clueDrafts.slice(0, cluesRequired).every((c) => isSingleWordClueValid(c));
+
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-clue-cancel" aria-label="Back">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>${escapeHtml(writer?.name ?? "")}'s Clue</h1>
+            <div class="subtitle">Keep hidden from ${escapeHtml(guesserName)}</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${
+            !jo.clueUnlocked
+              ? `
+            <div class="hold-card secondary" id="jo-hold-card">
+              <div style="font-size:22px; font-weight:800;">Press &amp; Hold to See Word</div>
+              <div class="muted-text">${escapeHtml(guesserName)} is guessing Word #${(jo.currentCard?.chosenIndex ?? 0) + 1}</div>
+              <div class="hold-progress-bar" id="jo-hold-bar" style="width:0%;"></div>
+            </div>
+          `
+              : `
+            <div class="card secondary-tint" style="text-align:center; align-items:center; padding:22px;">
+              <span class="pill secondary">Mystery Word (${escapeHtml(chosenWord?.category ?? "")})</span>
+              <div style="font-size:32px; font-weight:850; color:var(--secondary);">${escapeHtml(chosenWord?.word ?? "")}</div>
+            </div>
+            <div class="card">
+              <div style="font-weight:750;">Write ${cluesRequired === 2 ? "2 single-word clues" : "1 single-word clue"}</div>
+              ${Array.from({ length: cluesRequired }, (_, idx) => `
+                <input class="field secondary" data-jo-clue-draft="${idx}" type="text" placeholder="Single-word clue ${cluesRequired === 2 ? `#${idx + 1}` : ""}" value="${escapeHtml(jo.clueDrafts[idx] ?? "")}" autocomplete="off" />
+              `).join("")}
+              ${errorMsg ? `<div class="error-text">${escapeHtml(errorMsg)}</div>` : ""}
+            </div>
+          `
+          }
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-secondary full" id="jo-submit-clue" ${canSubmit ? "" : "disabled"}>
+            ${svg.check} <span>Save Clue &amp; Hide</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (jo.phase === "WRITE_CLUES") {
+    const allSubmitted = jo.writerStatuses.every((w) => w.cluesSubmitted);
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-exit-game" aria-label="End game">${svg.back}</button>
+          ${badgeJustOne(true)}
+          <div class="top-header-text">
+            <h1>Secret Clues</h1>
+            <div class="subtitle">${escapeHtml(guesserName)} must not peek!</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${hud}
+          <div class="card low">
+            <div class="muted-text">Each writer taps their name, holds to see Word #${(jo.currentCard?.chosenIndex ?? 0) + 1}, and enters ${jo.players.length === 3 ? "2 single-word clues" : "1 single-word clue"}.</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${jo.writerStatuses
+              .map(
+                (w, idx) => `
+              <button type="button" class="list-row card clickable ${w.cluesSubmitted ? "low" : ""}" style="flex-direction:row; padding:12px 14px;" data-jo-writer="${w.seatIndex}">
+                <span class="order-badge secondary">${idx + 1}</span>
+                <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(w.name)}</span>
+                <span class="pill ${w.cluesSubmitted ? "secondary" : "primary"}">${w.cluesSubmitted ? "Submitted" : "Write Clue"}</span>
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-secondary full" id="jo-to-review" ${allSubmitted ? "" : "disabled"}>
+            <span>Review Clues (Keep Guesser Away)</span> ${svg.forward}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (jo.phase === "PAPER_REVEAL") {
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-exit-game" aria-label="End game">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>Paper Mode</h1>
+            <div class="subtitle">Keep hidden from ${escapeHtml(guesserName)}</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${hud}
+          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px;">
+            <span class="pill secondary">Mystery Word · #${(jo.currentCard?.chosenIndex ?? 0) + 1}</span>
+            <div style="font-size:34px; font-weight:850; color:var(--secondary);">${escapeHtml(chosenWord?.word ?? "")}</div>
+            <div class="muted-text">Writers write clues on paper, cancel any matching ones, then tap Ready for Guesser.</div>
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-secondary full" id="jo-paper-to-guess">
+            <span>Ready for ${escapeHtml(guesserName)}</span> ${svg.forward}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (jo.phase === "REVIEW_CLUES") {
+    const surviving = jo.submittedClues.filter((c) => !isJustOneClueCanceled(c)).length;
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-exit-game" aria-label="End game">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>Clue Review</h1>
+            <div class="subtitle">Mystery word: ${escapeHtml(chosenWord?.word ?? "")}</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${hud}
+          <div class="card low">
+            <div class="muted-text">Identical, plural, and slight-misspelling clues are auto-canceled. Tap any clue to cancel or restore it manually.</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${jo.submittedClues
+              .map((clue) => {
+                const canceled = isJustOneClueCanceled(clue);
+                return `
+                  <button type="button" class="empire-entry ${canceled ? "fake marked" : ""}" data-jo-toggle-clue="${escapeHtml(clue.id)}">
+                    <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(clue.rawText)}</span>
+                    <span class="muted-text">${escapeHtml(clue.writerName)}</span>
+                    <span class="pill ${canceled ? "tertiary-solid" : "secondary"}">${canceled ? "Canceled" : "Valid"}</span>
+                  </button>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-secondary full" id="jo-confirm-clues">
+            <span>Show ${surviving} Valid Clues to ${escapeHtml(guesserName)}</span> ${svg.forward}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (jo.phase === "GUESS_WORD") {
+    const validClues = jo.submittedClues.filter((c) => !isJustOneClueCanceled(c));
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="jo-exit-game" aria-label="End game">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>Your Clues, ${escapeHtml(guesserName)}</h1>
+            <div class="subtitle">One guess, or skip to play it safe!</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${hud}
+          ${
+            jo.inputMode === JustOneInputMode.PAPER
+              ? `
+            <div class="card secondary-tint">
+              <div style="font-weight:750;">Paper Mode Active</div>
+              <div class="muted-text">${escapeHtml(guesserName)}, look at everyone's surviving paper clues and make your guess!</div>
+            </div>
+          `
+              : validClues.length
+              ? `
+            <div class="card secondary-tint">
+              <div style="font-weight:750;">Surviving Clues (${validClues.length})</div>
+              <div class="flow-row">
+                ${validClues.map((c) => `<span class="pill secondary" style="font-size:16px; padding:8px 16px;">${escapeHtml(c.rawText)}</span>`).join("")}
+              </div>
+            </div>
+          `
+              : `
+            <div class="card tertiary-tint">
+              <div style="font-weight:750;">All clues canceled!</div>
+              <div class="muted-text">Zero clues survived—take a wild guess or Skip!</div>
+            </div>
+          `
+          }
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-secondary full" data-jo-outcome="CORRECT">${svg.check} <span>Correct! (+1 Card)</span></button>
+          <div class="sticky-footer-row">
+            <button type="button" class="btn btn-outline flex-1" data-jo-outcome="SKIPPED">Skip (0)</button>
+            <button type="button" class="btn btn-tertiary flex-1" data-jo-outcome="WRONG">Wrong (0)</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (jo.phase === "ROUND_OUTCOME") {
+    const label =
+      jo.lastOutcome === JustOneOutcome.CORRECT
+        ? "Nice Guess! (+1)"
+        : jo.lastOutcome === JustOneOutcome.SKIPPED
+        ? "Card Skipped"
+        : "Wrong Guess";
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <div class="top-header-text" style="padding-left:8px;">
+            <h1>${label}</h1>
+            <div class="subtitle">Card #${jo.cardNumberInGame} Summary</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${hud}
+          <div class="card ${jo.lastOutcome === JustOneOutcome.CORRECT ? "secondary-tint" : "tertiary-tint"}" style="text-align:center; align-items:center; padding:24px;">
+            <span class="pill">${escapeHtml(chosenWord?.category ?? "")}</span>
+            <div class="muted-text">The mystery word was</div>
+            <div style="font-size:32px; font-weight:850;">${escapeHtml(chosenWord?.word ?? "")}</div>
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-secondary full" id="jo-next-card">
+            <span>${jo.deckRemaining > 0 ? "Next Card" : "See Final Score"}</span> ${svg.forward}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  // GAME_OVER
+  const tier = computeJustOneTierTitle(jo.wonCount, jo.deckTotalCards);
+  const correctCount = jo.history.filter((h) => h.outcome === JustOneOutcome.CORRECT).length;
+  const skippedCount = jo.history.filter((h) => h.outcome === JustOneOutcome.SKIPPED).length;
+  const wrongCount = jo.history.filter((h) => h.outcome === JustOneOutcome.WRONG).length;
+
+  return `
+    <div class="screen-frame">
+      <div class="top-header">
+        <button type="button" class="icon-btn" id="jo-over-setup" aria-label="Back to setup">${svg.back}</button>
+        ${badgeJustOne(true)}
+        <div class="top-header-text">
+          <h1>Final Score</h1>
+          <div class="subtitle">${escapeHtml(tier)}</div>
+        </div>
+      </div>
+      <div class="screen-scroll with-sticky-footer">
+        <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px;">
+          <div style="font-size:44px; font-weight:900; color:var(--secondary);">${jo.wonCount} / ${jo.deckTotalCards}</div>
+          <div style="font-weight:750; font-size:18px;">${escapeHtml(tier)}</div>
+          <div class="flow-row" style="justify-content:center;">
+            <span class="pill secondary">Correct: ${correctCount}</span>
+            <span class="pill">Skipped: ${skippedCount}</span>
+            <span class="pill tertiary">Wrong: ${wrongCount}</span>
+          </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${jo.history
+            .map(
+              (rec) => `
+            <div class="list-row">
+              <span class="order-badge secondary">${rec.cardNumber}</span>
+              <div style="flex:1;">
+                <div style="font-weight:700;">${escapeHtml(rec.mysteryWord)}</div>
+                <div class="muted-text">Guesser: ${escapeHtml(rec.guesserName)}</div>
+              </div>
+              <span class="pill ${rec.outcome === JustOneOutcome.CORRECT ? "secondary" : rec.outcome === JustOneOutcome.WRONG ? "tertiary-solid" : ""}">${rec.outcome}</span>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      </div>
+      <div class="sticky-footer">
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="jo-over-setup-btn">Edit Setup</button>
+          <button type="button" class="btn btn-secondary flex-1" id="jo-play-again">${svg.play} <span>Play Again</span></button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function bindJustOneEvents(container, state, actions) {
+  const jo = state.justOne;
+
+  document.getElementById("jo-back-hub")?.addEventListener("click", () => actions.navigate("home"));
+  document.getElementById("jo-help")?.addEventListener("click", () => showGuideModal("just_one"));
+  document.getElementById("jo-exit-game")?.addEventListener("click", () => {
+    showConfirmModal({
+      title: "End Just One Game?",
+      body: "Returning to setup will end the current deck.",
+      confirmLabel: "End Game",
+      onConfirm: () => actions.joResetToSetup()
+    });
+  });
+
+  if (jo.phase === "SETUP") {
+    const input = document.getElementById("jo-player-input");
+    input?.addEventListener("input", (e) => actions.joSetPlayerInput(e.target.value, false));
+    input?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        actions.joAddPlayerFromInput();
+      }
+    });
+    document.getElementById("jo-add-player")?.addEventListener("click", () => actions.joAddPlayerFromInput());
+    document.getElementById("jo-load-all-recent")?.addEventListener("click", () => actions.joLoadAllRecent());
+    container.querySelectorAll("[data-jo-quick]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joAddPlayer(btn.getAttribute("data-jo-quick")));
+    });
+    container.querySelectorAll("[data-jo-up]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joMovePlayer(Number(btn.getAttribute("data-jo-up")), -1));
+    });
+    container.querySelectorAll("[data-jo-down]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joMovePlayer(Number(btn.getAttribute("data-jo-down")), 1));
+    });
+    container.querySelectorAll("[data-jo-del]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joRemovePlayer(Number(btn.getAttribute("data-jo-del"))));
+    });
+    document.getElementById("jo-clear-players")?.addEventListener("click", () => actions.joClearPlayers());
+    container.querySelectorAll("[data-jo-input-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joSetInputMode(btn.getAttribute("data-jo-input-mode")));
+    });
+    container.querySelectorAll("[data-jo-deck-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joSetDeckLengthMode(btn.getAttribute("data-jo-deck-mode")));
+    });
+    container.querySelectorAll("[data-jo-pack]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joTogglePack(btn.getAttribute("data-jo-pack")));
+    });
+    document.getElementById("jo-select-all-packs")?.addEventListener("click", () => actions.joSelectAllPacks());
+    document.getElementById("jo-clear-packs")?.addEventListener("click", () => actions.joClearPacks());
+    document.getElementById("jo-start-game")?.addEventListener("click", () => actions.joStartGame());
+  }
+
+  if (jo.phase === "PICK_NUMBER") {
+    container.querySelectorAll("[data-jo-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joSelectSlot(Number(btn.getAttribute("data-jo-slot"))));
+    });
+  }
+
+  if (jo.phase === "WRITE_CLUES") {
+    container.querySelectorAll("[data-jo-writer]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joOpenWriterClue(Number(btn.getAttribute("data-jo-writer"))));
+    });
+    document.getElementById("jo-to-review")?.addEventListener("click", () => actions.joProceedToReview());
+  }
+
+  if (jo.phase === "CLUE_ENTRY") {
+    attachHoldToReveal(document.getElementById("jo-hold-card"), document.getElementById("jo-hold-bar"), () => actions.joUnlockClueView());
+    container.querySelectorAll("[data-jo-clue-draft]").forEach((el) => {
+      el.addEventListener("input", (e) => {
+        actions.joUpdateClueDraft(Number(el.getAttribute("data-jo-clue-draft")), e.target.value);
+      });
+    });
+    document.getElementById("jo-clue-cancel")?.addEventListener("click", () => actions.joCloseWriterClue());
+    document.getElementById("jo-submit-clue")?.addEventListener("click", () => actions.joSubmitWriterClue());
+  }
+
+  if (jo.phase === "PAPER_REVEAL") {
+    document.getElementById("jo-paper-to-guess")?.addEventListener("click", () => actions.joPaperToGuess());
+  }
+
+  if (jo.phase === "REVIEW_CLUES") {
+    container.querySelectorAll("[data-jo-toggle-clue]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joToggleClueCanceled(btn.getAttribute("data-jo-toggle-clue")));
+    });
+    document.getElementById("jo-confirm-clues")?.addEventListener("click", () => actions.joConfirmCluesForGuesser());
+  }
+
+  if (jo.phase === "GUESS_WORD") {
+    container.querySelectorAll("[data-jo-outcome]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joRecordOutcome(btn.getAttribute("data-jo-outcome")));
+    });
+  }
+
+  if (jo.phase === "ROUND_OUTCOME") {
+    document.getElementById("jo-next-card")?.addEventListener("click", () => actions.joAdvanceAfterOutcome());
+  }
+
+  if (jo.phase === "GAME_OVER") {
+    document.getElementById("jo-over-setup")?.addEventListener("click", () => actions.joResetToSetup());
+    document.getElementById("jo-over-setup-btn")?.addEventListener("click", () => actions.joResetToSetup());
+    document.getElementById("jo-play-again")?.addEventListener("click", () => actions.joStartGame());
+  }
+}

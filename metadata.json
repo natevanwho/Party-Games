@@ -1,0 +1,6 @@
+{
+  "name": "Party Games",
+  "description": "An all-ages pass-and-play party game hub featuring Imposter Party (Words & Questions) and Just One (cooperative 13-card word guessing) with separate word decks and background AI top-ups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

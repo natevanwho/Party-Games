@@ -1,0 +1,148 @@
+import { badgeEmpire, badgeImposter, badgeJustOne, svg } from "../icons.js";
+import { getPackUnplayedCount, isPackForImposter, isPackForJustOne } from "../logic.js";
+import { escapeHtml, renderBottomNav } from "./components.js";
+
+export function isIosSafariNotStandalone() {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = window.navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches;
+  return isIos && !isStandalone;
+}
+
+export function renderHomeScreen(state) {
+  const playedSet = new Set(state.persisted.playedKeys);
+  const freshImposter = state.allPacks
+    .filter(isPackForImposter)
+    .reduce((sum, p) => sum + getPackUnplayedCount(p, playedSet), 0);
+  const freshJustOne = state.allPacks
+    .filter(isPackForJustOne)
+    .reduce((sum, p) => sum + getPackUnplayedCount(p, playedSet), 0);
+
+  const recent = state.persisted.recentPlayers ?? [];
+  const showInstallBanner = isIosSafariNotStandalone() && !state.persisted.installDismissed;
+
+  return `
+    <div class="screen-frame">
+      <div class="screen-scroll with-bottom-nav">
+        <div>
+          <span class="pill primary">Pass &amp; Play · All Ages</span>
+          <h1 class="display-title" style="margin-top:8px;">Party Games</h1>
+          <p class="subtitle">Pick a pass-and-play game for your circle</p>
+          ${
+            recent.length
+              ? `<p class="muted-text" style="margin:6px 0 0;">Last circle saved: ${escapeHtml(recent.slice(0, 5).join(", "))}${recent.length > 5 ? ` +${recent.length - 5}` : ""}</p>`
+              : ""
+          }
+        </div>
+
+        ${
+          showInstallBanner
+            ? `
+          <div class="card primary-tint" style="padding:14px 16px;">
+            <div class="row-between">
+              <div style="font-weight:700; font-size:14px;">Install on iPhone Home Screen</div>
+              <button type="button" class="icon-btn" id="dismiss-ios-install" style="min-width:36px; min-height:36px;" aria-label="Dismiss">${svg.close}</button>
+            </div>
+            <div class="muted-text" style="font-size:13px;">
+              In Safari, tap <span style="display:inline-flex; vertical-align:middle;">${svg.shareIos}</span> <strong>Share</strong>, then <strong>Add to Home Screen</strong> for full-screen offline play.
+            </div>
+          </div>
+        `
+            : ""
+        }
+
+        <div class="card clickable" data-open-game="imposter">
+          <div class="row-gap">
+            ${badgeImposter()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Imposter</div>
+              <div class="muted-text" style="font-weight:600;">Social Deduction · Words &amp; Questions</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Pass one phone around the circle, give subtle clues or answer sneaky questions, and vote out the hidden imposter.
+          </div>
+          <div class="flow-row">
+            <span class="pill">3+ Players</span>
+            <span class="pill">Words &amp; Questions</span>
+            <span class="pill">${freshImposter} fresh prompts</span>
+          </div>
+          <button type="button" class="btn btn-primary full" data-open-game="imposter">
+            ${svg.play} <span>Play Imposter</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="just-one">
+          <div class="row-gap">
+            ${badgeJustOne()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Just One</div>
+              <div class="muted-text" style="font-weight:600;">Cooperative Word Guessing · Separate Word Deck</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Pick 1 of 5 hidden words, secretly write a one-word clue, cancel matching clues together, and play a 13-card deck (2 turns each for 8+ players)!
+          </div>
+          <div class="flow-row">
+            <span class="pill">3+ Players</span>
+            <span class="pill">13+ Card Deck</span>
+            <span class="pill">Separate Word Set</span>
+            <span class="pill">${freshJustOne} fresh words</span>
+          </div>
+          <button type="button" class="btn btn-secondary full" data-open-game="just-one">
+            ${svg.play} <span>Play Just One</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="empire">
+          <div class="row-gap">
+            ${badgeEmpire()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Empire</div>
+              <div class="muted-text" style="font-weight:600;">Memory &amp; Bluffing · Real + 3 Fake Names</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Each player secretly gives a person name, the host mixes in 3 fake names, shuffles the list to read aloud, and marks names off as players guess.
+          </div>
+          <div class="flow-row">
+            <span class="pill">3+ Players</span>
+            <span class="pill">+3 Host Fakes</span>
+            <span class="pill">Shuffled Read-Out</span>
+            <span class="pill">Tap to Mark Off</span>
+          </div>
+          <button type="button" class="btn btn-tertiary full" data-open-game="empire">
+            ${svg.play} <span>Play Empire</span>
+          </button>
+        </div>
+
+        <button type="button" class="card low clickable" style="text-align:left;" data-nav="packs">
+          <div class="row-gap" style="width:100%;">
+            <div class="order-badge tertiary" style="width:44px; height:44px; border-radius:14px;">${svg.packs}</div>
+            <div style="flex:1;">
+              <div style="font-weight:750; font-size:15px;">Shared Word &amp; Question Packs</div>
+              <div class="muted-text">${state.allPacks.length} packs ready offline · Manual AI refresh available</div>
+            </div>
+            <span>${svg.forward}</span>
+          </div>
+        </button>
+      </div>
+      ${renderBottomNav("home")}
+    </div>
+  `;
+}
+
+export function bindHomeEvents(container, actions) {
+  container.querySelectorAll("[data-open-game]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const game = el.getAttribute("data-open-game");
+      actions.openGame(game);
+    });
+  });
+  document.getElementById("dismiss-ios-install")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    actions.dismissInstallBanner();
+  });
+}

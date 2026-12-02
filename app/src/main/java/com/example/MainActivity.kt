@@ -1,0 +1,67 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.local.ImposterDatabase
+import com.example.data.repository.GameRepository
+import com.example.data.sync.CatalogSyncScheduler
+import com.example.data.sync.GitHubCatalogClient
+import com.example.ui.ImposterPartyApp
+import com.example.ui.theme.ImposterPartyTheme
+import com.example.ui.viewmodel.EmpireViewModel
+import com.example.ui.viewmodel.GameViewModel
+import com.example.ui.viewmodel.JustOneViewModel
+import com.example.ui.viewmodel.PacksViewModel
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        enableEdgeToEdge()
+
+        val database = ImposterDatabase.getInstance(applicationContext)
+        val repository = GameRepository(database.imposterDao())
+        val catalogClient = GitHubCatalogClient()
+
+        setContent {
+            ImposterPartyTheme {
+                val gameViewModel: GameViewModel = viewModel(
+                    factory = GameViewModel.Factory(repository)
+                )
+                val justOneViewModel: JustOneViewModel = viewModel(
+                    factory = JustOneViewModel.Factory(repository)
+                )
+                val empireViewModel: EmpireViewModel = viewModel(
+                    factory = EmpireViewModel.Factory()
+                )
+                val packsViewModel: PacksViewModel = viewModel(
+                    factory = PacksViewModel.Factory(repository, catalogClient)
+                )
+
+                val syncPrefs by packsViewModel.syncPreferences.collectAsStateWithLifecycle()
+
+                LaunchedEffect(syncPrefs.autoTopUpEnabled) {
+                    CatalogSyncScheduler.syncSchedule(applicationContext, syncPrefs.autoTopUpEnabled)
+                }
+
+                LaunchedEffect(Unit) {
+                    val isConnected = CatalogSyncScheduler.isNetworkConnected(applicationContext)
+                    packsViewModel.maybeRunStartupCatalogSync(isConnected)
+                }
+
+                ImposterPartyApp(
+                    gameViewModel = gameViewModel,
+                    justOneViewModel = justOneViewModel,
+                    empireViewModel = empireViewModel,
+                    packsViewModel = packsViewModel
+                )
+            }
+        }
+    }
+}

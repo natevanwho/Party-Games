@@ -1,0 +1,916 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.JustOneClue
+import com.example.data.model.JustOneOutcome
+import com.example.data.model.JustOnePhase
+import com.example.ui.components.CircleOrderBadge
+import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.PastelCard
+import com.example.ui.components.PastelPill
+import com.example.ui.viewmodel.JustOneActiveState
+import kotlinx.coroutines.delay
+
+private const val PAPER_HOLD_MS = 260
+
+@Composable
+fun JustOnePlayScreen(
+    activeState: JustOneActiveState,
+    onSelectCardSlot: (Int) -> Unit,
+    onOpenWriterClueEntry: (Int) -> Unit,
+    onProceedToReview: () -> Unit,
+    onToggleClueCanceled: (String) -> Unit,
+    onConfirmCluesForGuesser: () -> Unit,
+    onProceedFromPaperToGuess: () -> Unit,
+    onRecordOutcome: (JustOneOutcome) -> Unit,
+    onAdvanceAfterOutcome: () -> Unit,
+    onPlayAgainSameCircle: () -> Unit,
+    onBackToSetup: () -> Unit,
+    onBackToHub: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showExitDialog by remember { mutableStateOf(false) }
+
+    val allowInstantExit = activeState.phase == JustOnePhase.GAME_OVER
+    BackHandler(enabled = !allowInstantExit) {
+        showExitDialog = true
+    }
+
+    if (showExitDialog) {
+        EndRoundConfirmDialog(
+            onConfirmLeave = {
+                showExitDialog = false
+                onBackToSetup()
+            },
+            onDismiss = { showExitDialog = false },
+            title = "End Just One Game?",
+            body = "Returning to Setup will end this ${activeState.deckTotalCards}-card game and clear the current score."
+        )
+    }
+
+    when (activeState.phase) {
+        JustOnePhase.GUESS_WORD,
+        JustOnePhase.ROUND_OUTCOME,
+        JustOnePhase.GAME_OVER -> {
+            JustOneOutcomeScreen(
+                activeState = activeState,
+                onRequestExit = { showExitDialog = true },
+                onRecordOutcome = onRecordOutcome,
+                onAdvanceAfterOutcome = onAdvanceAfterOutcome,
+                onPlayAgainSameCircle = onPlayAgainSameCircle,
+                onBackToSetup = onBackToSetup,
+                onBackToHub = onBackToHub,
+                modifier = modifier
+            )
+        }
+        else -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxSize()
+                ) {
+                    JustOneTopHud(
+                        cardNumber = activeState.cardNumberInGame,
+                        deckRemaining = activeState.deckRemaining,
+                        wonCount = activeState.wonCount,
+                        onCloseClick = { showExitDialog = true }
+                    )
+
+                    when (activeState.phase) {
+                        JustOnePhase.PICK_NUMBER -> PickNumberContent(
+                            activeState = activeState,
+                            onSelectCardSlot = onSelectCardSlot,
+                            modifier = Modifier.weight(1f)
+                        )
+                        JustOnePhase.WRITE_CLUES -> WriteCluesContent(
+                            activeState = activeState,
+                            onOpenWriterClueEntry = onOpenWriterClueEntry,
+                            onProceedToReview = onProceedToReview,
+                            modifier = Modifier.weight(1f)
+                        )
+                        JustOnePhase.PAPER_REVEAL -> PaperRevealContent(
+                            activeState = activeState,
+                            onProceedFromPaperToGuess = onProceedFromPaperToGuess,
+                            modifier = Modifier.weight(1f)
+                        )
+                        JustOnePhase.REVIEW_CLUES -> ReviewCluesContent(
+                            activeState = activeState,
+                            onToggleClueCanceled = onToggleClueCanceled,
+                            onConfirmCluesForGuesser = onConfirmCluesForGuesser,
+                            modifier = Modifier.weight(1f)
+                        )
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun JustOneTopHud(
+    cardNumber: Int,
+    deckRemaining: Int,
+    wonCount: Int,
+    onCloseClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onCloseClick,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("just_one_exit_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "End Just One game"
+            )
+        }
+        PastelPill(
+            text = "Card $cardNumber · $deckRemaining left",
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        PastelPill(
+            text = "Score: $wonCount",
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    }
+}
+
+@Composable
+private fun PickNumberContent(
+    activeState: JustOneActiveState,
+    onSelectCardSlot: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            PastelCard(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PastelPill(
+                        text = "GUESSER THIS CARD",
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                    Text(
+                        text = activeState.activeGuesserName,
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = stringResource(R.string.just_one_pick_prompt),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
+        val wordCount = activeState.currentCard?.words?.size ?: 5
+        items((0 until wordCount).toList()) { slotIndex ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { onSelectCardSlot(slotIndex) }
+                    .testTag("just_one_slot_${slotIndex + 1}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircleOrderBadge(
+                        number = slotIndex + 1,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mystery Word #${slotIndex + 1}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Tap to lock in & hand to clue writers",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WriteCluesContent(
+    activeState: JustOneActiveState,
+    onOpenWriterClueEntry: (Int) -> Unit,
+    onProceedToReview: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val submittedCount = activeState.writerStatuses.count { it.cluesSubmitted }
+    val totalWriters = activeState.writerStatuses.size
+    val chosenNum = (activeState.currentCard?.chosenIndex ?: 0) + 1
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PastelPill(
+                            text = "Slot #$chosenNum chosen",
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        if (activeState.cluesPerWriter >= 2) {
+                            PastelPill(
+                                text = "3-Player Rule: 2 clues each",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Pass Phone to Clue Writers",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Keep the screen hidden from ${activeState.activeGuesserName}. Tap your name to view the mystery word and enter your clue.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            items(activeState.writerStatuses, key = { it.seatIndex }) { writer ->
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (writer.cluesSubmitted) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    border = BorderStroke(
+                        width = if (writer.cluesSubmitted) 1.5.dp else 1.dp,
+                        color = if (writer.cluesSubmitted) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onOpenWriterClueEntry(writer.seatIndex) }
+                        .testTag("just_one_writer_${writer.seatIndex}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircleOrderBadge(
+                            number = writer.seatIndex + 1,
+                            containerColor = if (writer.cluesSubmitted) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            contentColor = if (writer.cluesSubmitted) {
+                                MaterialTheme.colorScheme.onSecondary
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = writer.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (writer.cluesSubmitted) {
+                                    "Submitted (tap to edit)"
+                                } else if (activeState.cluesPerWriter >= 2) {
+                                    "Tap to enter 2 one-word clues"
+                                } else {
+                                    "Tap to enter 1 one-word clue"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (writer.cluesSubmitted) {
+                                Icons.Rounded.CheckCircle
+                            } else {
+                                Icons.Rounded.ChevronRight
+                            },
+                            contentDescription = null,
+                            tint = if (writer.cluesSubmitted) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "$submittedCount of $totalWriters clue writers ready",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onProceedToReview,
+                    enabled = activeState.allWritersSubmitted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("just_one_review_clues_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Text(
+                        text = "${activeState.activeGuesserName} Look Away — Review Clues",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaperRevealContent(
+    activeState: JustOneActiveState,
+    onProceedFromPaperToGuess: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val chosenWord = activeState.currentCard?.chosenWord
+    val chosenSlot = (activeState.currentCard?.chosenIndex ?: 0) + 1
+    var isPressing by remember(activeState.cardNumberInGame) { mutableStateOf(false) }
+    var isRevealed by remember(activeState.cardNumberInGame) { mutableStateOf(false) }
+    var hasUnlockedOnce by remember(activeState.cardNumberInGame) { mutableStateOf(false) }
+
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(isPressing, isRevealed) {
+        if (isPressing && !isRevealed) {
+            delay(PAPER_HOLD_MS.toLong())
+            isRevealed = true
+            hasUnlockedOnce = true
+            isPressing = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
+    val cardScale by animateFloatAsState(
+        targetValue = if (isPressing && !isRevealed) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "paper_hold_scale"
+    )
+    val holdProgress by animateFloatAsState(
+        targetValue = when {
+            isRevealed -> 1f
+            isPressing -> 1f
+            else -> 0f
+        },
+        animationSpec = tween(
+            durationMillis = if (isPressing && !isRevealed) PAPER_HOLD_MS else 120,
+            easing = LinearEasing
+        ),
+        label = "paper_hold_progress"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VisibilityOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = "Tabletop Mode: ${activeState.activeGuesserName} must look away while clue writers view Slot #$chosenSlot!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .heightIn(min = 240.dp)
+                .graphicsLayer {
+                    scaleX = cardScale
+                    scaleY = cardScale
+                }
+                .clip(RoundedCornerShape(28.dp))
+                .pointerInput(activeState.cardNumberInGame, isRevealed) {
+                    if (!isRevealed) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isPressing = true
+                            waitForUpOrCancellation()
+                            isPressing = false
+                        }
+                    }
+                }
+                .testTag("just_one_paper_hold_card"),
+            shape = RoundedCornerShape(28.dp),
+            color = if (isRevealed) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            border = BorderStroke(
+                width = if (isRevealed || isPressing) 2.dp else 1.dp,
+                color = if (isRevealed || isPressing) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                }
+            )
+        ) {
+            AnimatedContent(
+                targetState = isRevealed,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "paper_reveal_content"
+            ) { unlocked ->
+                if (!unlocked) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TouchApp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Writers: Hold to Reveal Word",
+                            style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Write your clues on paper, compare together, and hide matching clues before tapping Ready.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        if (isPressing || holdProgress > 0f) {
+                            LinearProgressIndicator(
+                                progress = { holdProgress },
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .width(160.dp)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        PastelPill(
+                            text = chosenWord?.category.orEmpty(),
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "MYSTERY WORD (#$chosenSlot)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = chosenWord?.word.orEmpty(),
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        TextButton(onClick = { isRevealed = false }) {
+                            Text("Re-cover Word")
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(
+            onClick = {
+                isRevealed = false
+                onProceedFromPaperToGuess()
+            },
+            enabled = hasUnlockedOnce,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .testTag("just_one_paper_ready_button"),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary
+            )
+        ) {
+            Icon(imageVector = Icons.Rounded.Check, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Clues Checked — Ready for ${activeState.activeGuesserName}",
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewCluesContent(
+    activeState: JustOneActiveState,
+    onToggleClueCanceled: (String) -> Unit,
+    onConfirmCluesForGuesser: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val mysteryWord = activeState.currentCard?.chosenWord?.word.orEmpty()
+    val keptCount = activeState.survivingClues.size
+    val canceledCount = activeState.canceledClues.size
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Column {
+                            Text(
+                                text = "${activeState.activeGuesserName} Look Away!",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "Mystery word: \"$mysteryWord\" — tap any clue below to cancel or restore it.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.just_one_review_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    PastelPill(
+                        text = "$keptCount kept · $canceledCount out",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            items(activeState.submittedClues, key = { it.id }) { clue ->
+                ReviewClueRow(
+                    clue = clue,
+                    onToggle = { onToggleClueCanceled(clue.id) }
+                )
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = if (keptCount == 0) {
+                        "All clues are canceled — ${activeState.activeGuesserName} can guess blind or Skip."
+                    } else {
+                        "$keptCount clue(s) will be shown to ${activeState.activeGuesserName}."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onConfirmCluesForGuesser,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("just_one_hand_to_guesser_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Text(
+                        text = "Hide & Hand to ${activeState.activeGuesserName}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewClueRow(
+    clue: JustOneClue,
+    onToggle: () -> Unit
+) {
+    val isCanceled = clue.isCanceled
+    val statusNote = when {
+        isCanceled && clue.isAutoCanceled -> "Auto-canceled (match)"
+        isCanceled && !clue.isAutoCanceled -> "Manually canceled"
+        !isCanceled && clue.isAutoCanceled -> "Manually restored"
+        else -> "Unique — kept"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isCanceled) {
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isCanceled) {
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
+            } else {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onToggle)
+            .testTag("just_one_review_clue_${clue.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = clue.rawText,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        textDecoration = if (isCanceled) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = if (isCanceled) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                )
+                Text(
+                    text = "${clue.writerName} · $statusNote",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isCanceled) {
+                        MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                    }
+                )
+            }
+            PastelPill(
+                text = if (isCanceled) "Restore" else "Cancel",
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = if (isCanceled) Icons.Rounded.Undo else Icons.Rounded.Block,
+                contentDescription = if (isCanceled) "Restore clue" else "Cancel clue",
+                tint = if (isCanceled) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
+            )
+        }
+    }
+}

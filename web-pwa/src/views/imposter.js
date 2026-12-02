@@ -1,0 +1,587 @@
+import { badgeImposter, svg } from "../icons.js";
+import {
+  GameMode,
+  getPackItemCount,
+  getSpeakingOrder,
+  getTurnPositionFor,
+  isPackForImposter
+} from "../logic.js";
+import { attachHoldToReveal, escapeHtml, showConfirmModal, showGuideModal } from "./components.js";
+
+function formatClock(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function renderImposterScreen(state) {
+  const imp = state.imposter;
+  const recent = state.persisted.recentPlayers ?? [];
+  const availablePacks = state.allPacks.filter(isPackForImposter);
+
+  if (imp.phase === "SETUP") {
+    const modePacks = availablePacks.filter((p) => p.mode === imp.selectedMode && getPackItemCount(p) > 0);
+    const selectedIds = imp.selectedMode === GameMode.WORDS ? imp.selectedWordPackIds : imp.selectedQuestionPackIds;
+    const totalPrompts = modePacks.filter((p) => selectedIds.has(p.id)).reduce((sum, p) => sum + getPackItemCount(p), 0);
+    const canStart = imp.circlePlayers.length >= 3 && totalPrompts > 0;
+    const quickNames = recent.filter((r) => !imp.circlePlayers.some((p) => p.toLowerCase() === r.toLowerCase()));
+
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="imp-back-hub" aria-label="Back to games hub">${svg.back}</button>
+          ${badgeImposter(true)}
+          <div class="top-header-text">
+            <h1>Imposter</h1>
+            <div class="subtitle">Clean pass-and-play social deduction</div>
+          </div>
+          <button type="button" class="icon-btn" id="imp-help" aria-label="How to play Imposter">${svg.help}</button>
+        </div>
+
+        <div class="screen-scroll with-sticky-footer">
+          <div class="card">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Players (Circle Order)</div>
+              <span class="pill primary">${imp.circlePlayers.length} players</span>
+            </div>
+            <div class="muted-text">Enter players in the order they sit around the circle.</div>
+            <div class="input-row">
+              <input id="imp-player-input" class="field" type="text" placeholder="Enter player name" value="${escapeHtml(imp.playerNameInput)}" autocomplete="off" />
+              <button type="button" class="btn btn-primary" id="imp-add-player">${svg.add} <span>Add</span></button>
+            </div>
+            ${imp.inputError ? `<div class="error-text">${escapeHtml(imp.inputError)}</div>` : ""}
+
+            ${
+              quickNames.length
+                ? `
+              <div>
+                <div class="muted-text" style="margin-bottom:6px;">Saved circle quick-add:</div>
+                <div class="flow-row">
+                  ${
+                    imp.circlePlayers.length === 0 && recent.length >= 3
+                      ? `<button type="button" class="chip selected" id="imp-load-all-recent">Load all ${recent.length}</button>`
+                      : ""
+                  }
+                  ${quickNames
+                    .slice(0, 8)
+                    .map((n) => `<button type="button" class="chip" data-imp-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
+                    .join("")}
+                </div>
+              </div>
+            `
+                : ""
+            }
+
+            ${
+              imp.circlePlayers.length
+                ? `
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <div class="row-between">
+                  <span class="muted-text">Seating order</span>
+                  <button type="button" class="btn-text" id="imp-clear-players" style="padding:2px 6px; min-height:32px;">Clear</button>
+                </div>
+                ${imp.circlePlayers
+                  .map(
+                    (name, idx) => `
+                  <div class="list-row">
+                    <span class="order-badge">${idx + 1}</span>
+                    <span style="flex:1; font-weight:650;">${escapeHtml(name)}</span>
+                    <button type="button" class="icon-btn" data-imp-up="${idx}" ${idx === 0 ? "disabled" : ""} aria-label="Move up">${svg.up}</button>
+                    <button type="button" class="icon-btn" data-imp-down="${idx}" ${idx === imp.circlePlayers.length - 1 ? "disabled" : ""} aria-label="Move down">${svg.down}</button>
+                    <button type="button" class="icon-btn" data-imp-del="${idx}" aria-label="Remove">${svg.close}</button>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `
+                : ""
+            }
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <div>
+                <div style="font-weight:750; font-size:17px;">Imposters</div>
+                <div class="muted-text">${imp.imposterCount === 0 ? "Sneaky 0-imposter round!" : "Randomly picked in secret"}</div>
+              </div>
+              <div class="row-gap">
+                <button type="button" class="btn btn-outline btn-sm" id="imp-dec-imposters" ${imp.imposterCount <= 0 ? "disabled" : ""}>−</button>
+                <span style="min-width:26px; text-align:center; font-weight:800; font-size:18px;">${imp.imposterCount}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="imp-inc-imposters" ${imp.imposterCount >= Math.max(1, imp.circlePlayers.length) ? "disabled" : ""}>+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="font-weight:750; font-size:17px;">Game Mode</div>
+            <div class="flow-row">
+              <button type="button" class="chip ${imp.selectedMode === GameMode.WORDS ? "selected" : ""}" data-imp-mode="WORDS">Words (Secret Word + Category)</button>
+              <button type="button" class="chip ${imp.selectedMode === GameMode.QUESTIONS ? "selected" : ""}" data-imp-mode="QUESTIONS">Questions (Private Answers)</button>
+            </div>
+            <div class="divider"></div>
+            <div class="row-between">
+              <div style="font-weight:700; font-size:15px;">Discussion Timer</div>
+              <div class="flow-row">
+                ${[0, 60, 90, 120]
+                  .map(
+                    (sec) =>
+                      `<button type="button" class="chip ${imp.discussionSecondsOption === sec ? "selected" : ""}" data-imp-timer="${sec}">${sec === 0 ? "Off" : `${sec}s`}</button>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Choose Packs</div>
+              <div class="row-gap">
+                <button type="button" class="btn-text" id="imp-select-all-packs" style="padding:2px 6px; min-height:32px;">All</button>
+                <button type="button" class="btn-text" id="imp-clear-packs" style="padding:2px 6px; min-height:32px;">None</button>
+              </div>
+            </div>
+            <div class="flow-row">
+              ${modePacks
+                .map((pack) => {
+                  const selected = selectedIds.has(pack.id);
+                  return `<button type="button" class="chip ${selected ? "selected" : ""}" data-imp-pack="${escapeHtml(pack.id)}">${selected ? svg.check : ""} ${escapeHtml(pack.title)} (${getPackItemCount(pack)})</button>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="sticky-footer">
+          ${!canStart ? `<div class="muted-text">${imp.circlePlayers.length < 3 ? "Add at least 3 players to start." : "Select at least 1 pack."}</div>` : ""}
+          <button type="button" class="btn btn-primary full" id="imp-start-round" ${canStart ? "" : "disabled"}>
+            ${svg.play} <span>Start Round (${totalPrompts} prompts)</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (imp.phase === "PASS_AND_REVEAL") {
+    const allViewed = imp.players.every((p) => p.hasViewedRole);
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="imp-exit-round" aria-label="End round">${svg.back}</button>
+          ${badgeImposter(true)}
+          <div class="top-header-text">
+            <h1>Pass the Phone</h1>
+            <div class="subtitle">Tap your name, then press &amp; hold to peek</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          <div class="card low">
+            <div class="row-between">
+              <span class="pill primary">${imp.mode === GameMode.WORDS ? "Words Mode" : "Questions Mode"}</span>
+              <span class="pill">${escapeHtml(imp.selectedPrompt?.packTitle ?? "")}</span>
+            </div>
+            <div class="muted-text">Checked ${imp.players.filter((p) => p.hasViewedRole).length} of ${imp.players.length} players.</div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${imp.players
+              .map(
+                (player, idx) => `
+              <button type="button" class="list-row card clickable ${player.hasViewedRole ? "low" : ""}" style="flex-direction:row; padding:12px 14px;" data-imp-reveal="${escapeHtml(player.id)}">
+                <span class="order-badge">${idx + 1}</span>
+                <span style="flex:1; font-weight:700; text-align:left; font-size:16px;">${escapeHtml(player.name)}</span>
+                <span class="pill ${player.hasViewedRole ? "secondary" : "primary"}">${player.hasViewedRole ? "Checked" : "Ready"}</span>
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-primary full" id="imp-to-discussion" ${allViewed ? "" : "disabled"}>
+            <span>Everyone Checked — Show Order</span> ${svg.forward}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (imp.phase === "HOLD_REVEAL") {
+    const player = imp.players.find((p) => p.id === imp.activeRevealPlayerId);
+    const prompt = imp.selectedPrompt;
+    if (!player || !prompt) return "";
+    const unlocked = imp.revealUnlocked;
+
+    let unlockedHtml = "";
+    if (unlocked) {
+      if (prompt.type === GameMode.WORDS) {
+        unlockedHtml = player.isImposter
+          ? `
+            <div class="card tertiary-tint" style="text-align:center; align-items:center; padding:24px;">
+              <span class="pill tertiary-solid">IMPOSTER</span>
+              <div style="font-size:20px; font-weight:800;">Blend in carefully!</div>
+              <div class="muted-text">Category Hint</div>
+              <div style="font-size:24px; font-weight:800; color:var(--tertiary);">${escapeHtml(prompt.category)}</div>
+            </div>
+          `
+          : `
+            <div class="card primary-tint" style="text-align:center; align-items:center; padding:24px;">
+              <span class="pill primary">CREW MEMBER</span>
+              <div class="muted-text">Category: ${escapeHtml(prompt.category)}</div>
+              <div class="muted-text" style="margin-top:4px;">Secret Word</div>
+              <div style="font-size:30px; font-weight:850; color:var(--primary);">${escapeHtml(prompt.word)}</div>
+            </div>
+          `;
+      } else {
+        const questionText = player.isImposter ? prompt.imposterQuestion : prompt.mainQuestion;
+        unlockedHtml = `
+          <div class="card primary-tint" style="padding:20px;">
+            <span class="pill primary">Your Question · ${escapeHtml(prompt.category)}</span>
+            <div style="font-size:20px; font-weight:750; line-height:1.3;">${escapeHtml(questionText)}</div>
+            <label class="field-label" for="imp-answer-input" style="margin-top:8px;">Type your private answer (optional or read aloud):</label>
+            <input id="imp-answer-input" class="field" type="text" placeholder="Your short answer" value="${escapeHtml(imp.revealAnswerDraft)}" autocomplete="off" />
+          </div>
+        `;
+      }
+    }
+
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="imp-reveal-back" aria-label="Back without marking">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>${escapeHtml(player.name)}</h1>
+            <div class="subtitle">Keep the screen angled away from others</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          ${
+            !unlocked
+              ? `
+            <div class="hold-card" id="imp-hold-card" role="button" tabindex="0">
+              <div style="font-size:22px; font-weight:800;">Press &amp; Hold to Reveal</div>
+              <div class="muted-text">Hold briefly to unlock — stays visible until you tap Done</div>
+              <div class="hold-progress-bar" id="imp-hold-bar" style="width:0%;"></div>
+            </div>
+          `
+              : unlockedHtml
+          }
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-primary full" id="imp-reveal-done" ${unlocked ? "" : "disabled"}>
+            ${svg.check} <span>${prompt.type === GameMode.QUESTIONS ? "Save Answer & Hide" : "Done, Hide & Pass"}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (imp.phase === "DISCUSSION_ORDER") {
+    const orderPlayers = getSpeakingOrder(imp.players, imp.starterIndex);
+    const starter = orderPlayers[0];
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="imp-exit-round" aria-label="End round">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>Circle Discussion</h1>
+            <div class="subtitle">Speaking order starts with ${escapeHtml(starter?.name ?? "")}</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          <div class="card primary-tint">
+            <div class="row-between">
+              <div>
+                <span class="pill primary">Starts First</span>
+                <div style="font-size:22px; font-weight:800; margin-top:6px;">${escapeHtml(starter?.name ?? "")}</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="imp-reroll-starter">${svg.shuffle} <span>Reroll</span></button>
+            </div>
+          </div>
+
+          ${
+            imp.timerTotalSeconds > 0
+              ? `
+            <div class="card">
+              <div class="row-between">
+                <div>
+                  <div class="muted-text">Discussion Timer</div>
+                  <div id="imp-timer-display" style="font-size:30px; font-weight:850; font-variant-numeric:tabular-nums;">${formatClock(imp.timerRemainingSeconds)}</div>
+                </div>
+                <div class="row-gap">
+                  <button type="button" class="btn btn-primary btn-sm" id="imp-timer-toggle">${imp.isTimerRunning ? "Pause" : "Start"}</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="imp-timer-reset">Reset</button>
+                </div>
+              </div>
+            </div>
+          `
+              : ""
+          }
+
+          ${
+            imp.mode === GameMode.QUESTIONS && imp.selectedPrompt
+              ? `
+            <div class="card">
+              <div class="row-between">
+                <div style="font-weight:750;">Group Question</div>
+                <button type="button" class="btn btn-outline btn-sm" id="imp-toggle-main-q">${imp.isMainQuestionRevealedInDiscussion ? "Hide" : "Reveal"}</button>
+              </div>
+              ${
+                imp.isMainQuestionRevealedInDiscussion
+                  ? `<div style="font-size:17px; font-weight:700;">${escapeHtml(imp.selectedPrompt.mainQuestion)}</div>`
+                  : `<div class="muted-text">Tap Reveal once everyone is ready to compare answers aloud.</div>`
+              }
+            </div>
+          `
+              : ""
+          }
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${imp.players
+              .map((player) => {
+                const turn = getTurnPositionFor(imp.players, imp.starterIndex, player.circleIndex);
+                const isStarter = turn === 1;
+                return `
+                  <div class="list-row ${isStarter ? "highlight" : ""}">
+                    <span class="order-badge">${turn}</span>
+                    <div style="flex:1;">
+                      <div style="font-weight:700;">${escapeHtml(player.name)}</div>
+                      ${
+                        imp.mode === GameMode.QUESTIONS && player.submittedAnswer
+                          ? `<div class="muted-text">Answer: "${escapeHtml(player.submittedAnswer)}"</div>`
+                          : ""
+                      }
+                    </div>
+                    ${isStarter ? `<span class="pill primary">First</span>` : `<span class="muted-text">Turn ${turn}</span>`}
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-primary full" id="imp-start-vote">
+            <span>Start Group Vote</span> ${svg.forward}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (imp.phase === "VOTING") {
+    const canLock = imp.selectedSuspectIds.size > 0 || imp.votedNoImposters;
+    return `
+      <div class="screen-frame">
+        <div class="top-header">
+          <button type="button" class="icon-btn" id="imp-vote-back" aria-label="Back to discussion">${svg.back}</button>
+          <div class="top-header-text">
+            <h1>Who Is the Imposter?</h1>
+            <div class="subtitle">Select everyone the group accuses</div>
+          </div>
+        </div>
+        <div class="screen-scroll with-sticky-footer">
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${imp.players
+              .map((player, idx) => {
+                const picked = imp.selectedSuspectIds.has(player.id);
+                return `
+                  <button type="button" class="list-row clickable ${picked ? "highlight" : ""}" style="width:100%;" data-imp-suspect="${escapeHtml(player.id)}">
+                    <span class="order-badge">${idx + 1}</span>
+                    <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(player.name)}</span>
+                    <span class="pill ${picked ? "tertiary-solid" : ""}">${picked ? "Accused" : "Tap to vote"}</span>
+                  </button>
+                `;
+              })
+              .join("")}
+
+            <button type="button" class="list-row clickable ${imp.votedNoImposters ? "highlight" : ""}" style="width:100%;" id="imp-vote-none">
+              <span style="flex:1; font-weight:750; text-align:left;">No Imposters (Zero-Imposter Round)</span>
+              <span class="pill ${imp.votedNoImposters ? "secondary" : ""}">${imp.votedNoImposters ? "Selected" : "Tap"}</span>
+            </button>
+          </div>
+        </div>
+        <div class="sticky-footer">
+          <button type="button" class="btn btn-primary full" id="imp-lock-vote" ${canLock ? "" : "disabled"}>
+            ${svg.check} <span>Lock In Vote</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  // RESULTS
+  const actualImposters = imp.players.filter((p) => p.isImposter);
+  const actualIds = new Set(actualImposters.map((p) => p.id));
+  const accusedIds = imp.selectedSuspectIds;
+  const crewWon =
+    (actualIds.size === 0 && imp.votedNoImposters) ||
+    (actualIds.size > 0 && actualIds.size === accusedIds.size && [...actualIds].every((id) => accusedIds.has(id)));
+  const prompt = imp.selectedPrompt;
+
+  return `
+    <div class="screen-frame">
+      <div class="top-header">
+        <button type="button" class="icon-btn" id="imp-results-home" aria-label="Back to setup">${svg.back}</button>
+        <div class="top-header-text">
+          <h1>Round Results</h1>
+          <div class="subtitle">${crewWon ? "Crew spotted the truth!" : "Imposter slipped away!"}</div>
+        </div>
+      </div>
+      <div class="screen-scroll with-sticky-footer">
+        <div class="card ${crewWon ? "secondary-tint" : "tertiary-tint"}">
+          <span class="pill ${crewWon ? "secondary" : "tertiary-solid"}">${crewWon ? "Crew Victory" : "Imposter Victory"}</span>
+          <div style="font-size:24px; font-weight:850;">
+            ${
+              actualImposters.length === 0
+                ? "There were NO Imposters!"
+                : `${actualImposters.map((p) => escapeHtml(p.name)).join(", ")} ${actualImposters.length === 1 ? "was the Imposter" : "were Imposters"}`
+            }
+          </div>
+        </div>
+
+        ${
+          prompt
+            ? `
+          <div class="card">
+            ${
+              prompt.type === GameMode.WORDS
+                ? `
+              <div class="muted-text">Category: ${escapeHtml(prompt.category)}</div>
+              <div style="font-size:24px; font-weight:800;">Secret Word: ${escapeHtml(prompt.word)}</div>
+            `
+                : `
+              <div>
+                <span class="pill primary">Crew Question</span>
+                <div style="font-weight:700; margin-top:6px;">${escapeHtml(prompt.mainQuestion)}</div>
+              </div>
+              <div class="divider"></div>
+              <div>
+                <span class="pill tertiary">Imposter Question</span>
+                <div style="font-weight:700; margin-top:6px;">${escapeHtml(prompt.imposterQuestion)}</div>
+              </div>
+            `
+            }
+          </div>
+        `
+            : ""
+        }
+
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${imp.players
+            .map(
+              (p) => `
+            <div class="list-row ${p.isImposter ? "tertiary-tint" : ""}" style="${p.isImposter ? "background:var(--tertiary-container); border-color:var(--tertiary);" : ""}">
+              <div style="flex:1;">
+                <div style="font-weight:700;">${escapeHtml(p.name)}</div>
+                ${p.submittedAnswer ? `<div class="muted-text">Answer: "${escapeHtml(p.submittedAnswer)}"</div>` : ""}
+              </div>
+              <span class="pill ${p.isImposter ? "tertiary-solid" : "secondary"}">${p.isImposter ? "Imposter" : "Crew"}</span>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      </div>
+      <div class="sticky-footer">
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="imp-edit-setup">Edit Setup</button>
+          <button type="button" class="btn btn-primary flex-1" id="imp-next-round">${svg.play} <span>Next Round</span></button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function bindImposterEvents(container, state, actions) {
+  const imp = state.imposter;
+
+  document.getElementById("imp-back-hub")?.addEventListener("click", () => actions.navigate("home"));
+  document.getElementById("imp-help")?.addEventListener("click", () => showGuideModal("imposter"));
+  document.getElementById("imp-exit-round")?.addEventListener("click", () => {
+    showConfirmModal({
+      title: "Leave Current Round?",
+      body: "Returning to Setup will end this round and clear current role assignments.",
+      confirmLabel: "End Round",
+      onConfirm: () => actions.imposterResetToSetup()
+    });
+  });
+
+  if (imp.phase === "SETUP") {
+    const input = document.getElementById("imp-player-input");
+    input?.addEventListener("input", (e) => actions.imposterSetPlayerInput(e.target.value, false));
+    input?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        actions.imposterAddPlayerFromInput();
+      }
+    });
+    document.getElementById("imp-add-player")?.addEventListener("click", () => actions.imposterAddPlayerFromInput());
+    document.getElementById("imp-load-all-recent")?.addEventListener("click", () => actions.imposterLoadAllRecent());
+    container.querySelectorAll("[data-imp-quick]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterAddPlayer(btn.getAttribute("data-imp-quick")));
+    });
+    container.querySelectorAll("[data-imp-up]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterMovePlayer(Number(btn.getAttribute("data-imp-up")), -1));
+    });
+    container.querySelectorAll("[data-imp-down]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterMovePlayer(Number(btn.getAttribute("data-imp-down")), 1));
+    });
+    container.querySelectorAll("[data-imp-del]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterRemovePlayer(Number(btn.getAttribute("data-imp-del"))));
+    });
+    document.getElementById("imp-clear-players")?.addEventListener("click", () => actions.imposterClearPlayers());
+    document.getElementById("imp-dec-imposters")?.addEventListener("click", () => actions.imposterAdjustCount(-1));
+    document.getElementById("imp-inc-imposters")?.addEventListener("click", () => actions.imposterAdjustCount(1));
+    container.querySelectorAll("[data-imp-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterSelectMode(btn.getAttribute("data-imp-mode")));
+    });
+    container.querySelectorAll("[data-imp-timer]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterSelectTimer(Number(btn.getAttribute("data-imp-timer"))));
+    });
+    container.querySelectorAll("[data-imp-pack]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterTogglePack(btn.getAttribute("data-imp-pack")));
+    });
+    document.getElementById("imp-select-all-packs")?.addEventListener("click", () => actions.imposterSelectAllPacks());
+    document.getElementById("imp-clear-packs")?.addEventListener("click", () => actions.imposterClearPacks());
+    document.getElementById("imp-start-round")?.addEventListener("click", () => actions.imposterStartRound());
+  }
+
+  if (imp.phase === "PASS_AND_REVEAL") {
+    container.querySelectorAll("[data-imp-reveal]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterOpenReveal(btn.getAttribute("data-imp-reveal")));
+    });
+    document.getElementById("imp-to-discussion")?.addEventListener("click", () => actions.imposterToDiscussion());
+  }
+
+  if (imp.phase === "HOLD_REVEAL") {
+    const holdCard = document.getElementById("imp-hold-card");
+    const holdBar = document.getElementById("imp-hold-bar");
+    attachHoldToReveal(holdCard, holdBar, () => actions.imposterUnlockReveal());
+    document.getElementById("imp-answer-input")?.addEventListener("input", (e) => actions.imposterSetAnswerDraft(e.target.value, false));
+    document.getElementById("imp-reveal-back")?.addEventListener("click", () => actions.imposterCloseRevealWithoutSave());
+    document.getElementById("imp-reveal-done")?.addEventListener("click", () => actions.imposterConfirmReveal());
+  }
+
+  if (imp.phase === "DISCUSSION_ORDER") {
+    document.getElementById("imp-reroll-starter")?.addEventListener("click", () => actions.imposterRerollStarter());
+    document.getElementById("imp-timer-toggle")?.addEventListener("click", () => actions.imposterToggleTimer());
+    document.getElementById("imp-timer-reset")?.addEventListener("click", () => actions.imposterResetTimer());
+    document.getElementById("imp-toggle-main-q")?.addEventListener("click", () => actions.imposterToggleMainQuestion());
+    document.getElementById("imp-start-vote")?.addEventListener("click", () => actions.imposterToVoting());
+  }
+
+  if (imp.phase === "VOTING") {
+    document.getElementById("imp-vote-back")?.addEventListener("click", () => actions.imposterBackToDiscussion());
+    container.querySelectorAll("[data-imp-suspect]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterToggleSuspect(btn.getAttribute("data-imp-suspect")));
+    });
+    document.getElementById("imp-vote-none")?.addEventListener("click", () => actions.imposterToggleNoImposters());
+    document.getElementById("imp-lock-vote")?.addEventListener("click", () => actions.imposterLockVote());
+  }
+
+  if (imp.phase === "RESULTS") {
+    document.getElementById("imp-results-home")?.addEventListener("click", () => actions.imposterResetToSetup());
+    document.getElementById("imp-edit-setup")?.addEventListener("click", () => actions.imposterResetToSetup());
+    document.getElementById("imp-next-round")?.addEventListener("click", () => actions.imposterStartRound());
+  }
+}

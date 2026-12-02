@@ -1,0 +1,68 @@
+{
+  "builtin_words_places": [
+    "grocery store", "airport", "public library", "coffee shop", "bowling alley", "farmer s market",
+    "movie theater", "laundromat", "post office", "train station", "hardware store", "botanical garden",
+    "bakery", "ice skating rink", "museum", "dentist office", "car wash", "bookstore"
+  ],
+  "builtin_words_food": [
+    "sourdough bread", "avocado toast", "waffle iron", "sushi roll", "popcorn", "cinnamon roll",
+    "pancake stack", "ice cream cone", "picnic basket", "grilled cheese", "taco truck", "soft pretzel",
+    "ramen bowl", "lemonade stand", "espresso machine", "watermelon", "chocolate chip cookie", "blender"
+  ],
+  "builtin_words_outdoors": [
+    "campfire", "waterfall", "lighthouse", "coral reef", "sandcastle", "northern lights",
+    "hammock", "mountain trail", "glacier", "treehouse", "tide pool", "kayak",
+    "meteor shower", "pinecone", "canyon", "sunflower field", "rainbow", "compass"
+  ],
+  "builtin_words_hobbies": [
+    "board game night", "origami", "gardening", "photography", "crossword puzzle", "pottery wheel",
+    "jigsaw puzzle", "roller skating", "karaoke", "birdwatching", "sketchbook", "escape room",
+    "mini golf", "road trip", "trivia night", "scrapbooking", "stargazing", "baking bread"
+  ],
+  "builtin_words_home": [
+    "alarm clock", "umbrella", "bookshelf", "ceiling fan", "doormat", "suitcase",
+    "flashlight", "beanbag chair", "thermostat", "dishwasher", "keychain", "throw blanket",
+    "laundry basket", "snow globe", "houseplant", "toaster", "wind chime", "backpack"
+  ],
+  "builtin_words_holidays": [
+    "gingerbread house", "pumpkin pie", "birthday candles", "sparklers", "ugly sweater", "snowman",
+    "jack o lantern", "wrapping paper", "confetti popper", "hot cocoa", "parade float", "pinata",
+    "potluck dish", "stocking stuffer", "fireworks", "photo booth", "apple cider", "greeting card"
+  ],
+  "builtin_q_food": [],
+  "builtin_q_daily": [],
+  "builtin_q_travel": [],
+  "builtin_q_imagination": [],
+  "builtin_q_popculture": [],
+  "builtin_q_gettogethers": [],
+  "builtin_justone_inventions": [
+    "telescope", "anchor", "accordion", "binoculars", "microscope", "parachute",
+    "submarine", "trampoline", "typewriter", "boomerang", "chandelier", "hourglass",
+    "kaleidoscope", "magnet", "stethoscope", "megaphone", "helicopter", "thermos"
+  ],
+  "builtin_justone_animals": [
+    "penguin", "octopus", "flamingo", "hedgehog", "chameleon", "kangaroo",
+    "dolphin", "peacock", "platypus", "squirrel", "jellyfish", "pelican",
+    "firefly", "lobster", "sloth", "cheetah", "porcupine", "giraffe"
+  ],
+  "builtin_justone_world": [
+    "volcano", "pyramid", "castle", "skyscraper", "aquarium", "greenhouse",
+    "cathedral", "dungeon", "oasis", "island", "stadium", "vineyard",
+    "harbor", "maze", "desert", "jungle", "swamp", "cave"
+  ],
+  "builtin_justone_flavors": [
+    "croissant", "papaya", "pineapple", "mango", "cupcake", "pistachio",
+    "tiramisu", "artichoke", "baguette", "blueberry", "guacamole", "macaroni",
+    "marshmallow", "strawberry", "pomegranate", "ravioli", "lasagna", "doughnut"
+  ],
+  "builtin_justone_culture": [
+    "guitar", "carousel", "mask", "treasure", "astronaut", "detective",
+    "magician", "sculpture", "dragon", "puppet", "carnival", "balloon",
+    "pirate", "crown", "trophy", "wizard", "mermaid", "robot"
+  ],
+  "builtin_justone_seasonal": [
+    "garland", "mistletoe", "reindeer", "sleigh", "scarecrow", "dreidel",
+    "costume", "barbecue", "bouquet", "ribbon", "tinsel", "wreath",
+    "chimney", "lantern", "snowflake", "cranberry", "caramel", "frosting"
+  ]
+}

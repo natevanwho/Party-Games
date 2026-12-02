@@ -1,0 +1,885 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026-12-02T09:00:00Z",
+  "updatedAt": "2026-12-02T09:00:00Z",
+  "maxPerPack": 90,
+  "itemsPerRefresh": 25,
+  "packs": [
+    {
+      "id": "builtin_words_places",
+      "title": "Everyday Places",
+      "description": "Familiar spots around town, travel hubs, and hangout destinations.",
+      "mode": "WORDS",
+      "targetGame": "IMPOSTER",
+      "category": "Everyday Places",
+      "words": [
+        { "id": "wp1", "word": "Grocery Store" },
+        { "id": "wp2", "word": "Airport" },
+        { "id": "wp3", "word": "Public Library" },
+        { "id": "wp4", "word": "Coffee Shop" },
+        { "id": "wp5", "word": "Bowling Alley" },
+        { "id": "wp6", "word": "Farmer's Market" },
+        { "id": "wp7", "word": "Movie Theater" },
+        { "id": "wp8", "word": "Laundromat" },
+        { "id": "wp9", "word": "Post Office" },
+        { "id": "wp10", "word": "Train Station" },
+        { "id": "wp11", "word": "Hardware Store" },
+        { "id": "wp12", "word": "Botanical Garden" },
+        { "id": "wp13", "word": "Bakery" },
+        { "id": "wp14", "word": "Ice Skating Rink" },
+        { "id": "wp15", "word": "Museum" },
+        { "id": "wp16", "word": "Dentist Office" },
+        { "id": "wp17", "word": "Car Wash" },
+        { "id": "wp18", "word": "Bookstore" }
+      ]
+    },
+    {
+      "id": "builtin_words_food",
+      "title": "Kitchen & Snacks",
+      "description": "Tasty dishes, sweet treats, and classic kitchen staples.",
+      "mode": "WORDS",
+      "targetGame": "IMPOSTER",
+      "category": "Kitchen & Snacks",
+      "words": [
+        { "id": "wf1", "word": "Sourdough Bread" },
+        { "id": "wf2", "word": "Avocado Toast" },
+        { "id": "wf3", "word": "Waffle Iron" },
+        { "id": "wf4", "word": "Sushi Roll" },
+        { "id": "wf5", "word": "Popcorn" },
+        { "id": "wf6", "word": "Cinnamon Roll" },
+        { "id": "wf7", "word": "Pancake Stack" },
+        { "id": "wf8", "word": "Ice Cream Cone" },
+        { "id": "wf9", "word": "Picnic Basket" },
+        { "id": "wf10", "word": "Grilled Cheese" },
+        { "id": "wf11", "word": "Taco Truck" },
+        { "id": "wf12", "word": "Soft Pretzel" },
+        { "id": "wf13", "word": "Ramen Bowl" },
+        { "id": "wf14", "word": "Lemonade Stand" },
+        { "id": "wf15", "word": "Espresso Machine" },
+        { "id": "wf16", "word": "Watermelon" },
+        { "id": "wf17", "word": "Chocolate Chip Cookie" },
+        { "id": "wf18", "word": "Blender" }
+      ]
+    },
+    {
+      "id": "builtin_words_outdoors",
+      "title": "Nature & Outdoors",
+      "description": "Scenic landscapes, outdoor gear, and natural wonders.",
+      "mode": "WORDS",
+      "targetGame": "IMPOSTER",
+      "category": "Nature & Outdoors",
+      "words": [
+        { "id": "wo1", "word": "Campfire" },
+        { "id": "wo2", "word": "Waterfall" },
+        { "id": "wo3", "word": "Lighthouse" },
+        { "id": "wo4", "word": "Coral Reef" },
+        { "id": "wo5", "word": "Sandcastle" },
+        { "id": "wo6", "word": "Northern Lights" },
+        { "id": "wo7", "word": "Hammock" },
+        { "id": "wo8", "word": "Mountain Trail" },
+        { "id": "wo9", "word": "Glacier" },
+        { "id": "wo10", "word": "Treehouse" },
+        { "id": "wo11", "word": "Tide Pool" },
+        { "id": "wo12", "word": "Kayak" },
+        { "id": "wo13", "word": "Meteor Shower" },
+        { "id": "wo14", "word": "Pinecone" },
+        { "id": "wo15", "word": "Canyon" },
+        { "id": "wo16", "word": "Sunflower Field" },
+        { "id": "wo17", "word": "Rainbow" },
+        { "id": "wo18", "word": "Compass" }
+      ]
+    },
+    {
+      "id": "builtin_words_hobbies",
+      "title": "Hobbies & Fun",
+      "description": "Creative pastimes, weekend games, and group activities.",
+      "mode": "WORDS",
+      "targetGame": "IMPOSTER",
+      "category": "Hobbies & Fun",
+      "words": [
+        { "id": "wh1", "word": "Board Game Night" },
+        { "id": "wh2", "word": "Origami" },
+        { "id": "wh3", "word": "Gardening" },
+        { "id": "wh4", "word": "Photography" },
+        { "id": "wh5", "word": "Crossword Puzzle" },
+        { "id": "wh6", "word": "Pottery Wheel" },
+        { "id": "wh7", "word": "Jigsaw Puzzle" },
+        { "id": "wh8", "word": "Roller Skating" },
+        { "id": "wh9", "word": "Karaoke" },
+        { "id": "wh10", "word": "Birdwatching" },
+        { "id": "wh11", "word": "Sketchbook" },
+        { "id": "wh12", "word": "Escape Room" },
+        { "id": "wh13", "word": "Mini Golf" },
+        { "id": "wh14", "word": "Road Trip" },
+        { "id": "wh15", "word": "Trivia Night" },
+        { "id": "wh16", "word": "Scrapbooking" },
+        { "id": "wh17", "word": "Stargazing" },
+        { "id": "wh18", "word": "Baking Bread" }
+      ]
+    },
+    {
+      "id": "builtin_words_home",
+      "title": "Around the House",
+      "description": "Everyday household objects you recognize in a heartbeat.",
+      "mode": "WORDS",
+      "targetGame": "IMPOSTER",
+      "category": "Around the House",
+      "words": [
+        { "id": "wa1", "word": "Alarm Clock" },
+        { "id": "wa2", "word": "Umbrella" },
+        { "id": "wa3", "word": "Bookshelf" },
+        { "id": "wa4", "word": "Ceiling Fan" },
+        { "id": "wa5", "word": "Doormat" },
+        { "id": "wa6", "word": "Suitcase" },
+        { "id": "wa7", "word": "Flashlight" },
+        { "id": "wa8", "word": "Beanbag Chair" },
+        { "id": "wa9", "word": "Thermostat" },
+        { "id": "wa10", "word": "Dishwasher" },
+        { "id": "wa11", "word": "Keychain" },
+        { "id": "wa12", "word": "Throw Blanket" },
+        { "id": "wa13", "word": "Laundry Basket" },
+        { "id": "wa14", "word": "Snow Globe" },
+        { "id": "wa15", "word": "Houseplant" },
+        { "id": "wa16", "word": "Toaster" },
+        { "id": "wa17", "word": "Wind Chime" },
+        { "id": "wa18", "word": "Backpack" }
+      ]
+    },
+    {
+      "id": "builtin_words_holidays",
+      "title": "Holidays & Celebrations",
+      "description": "Festive traditions, seasonal favorites, and party classics for any gathering.",
+      "mode": "WORDS",
+      "targetGame": "IMPOSTER",
+      "category": "Holidays & Celebrations",
+      "words": [
+        { "id": "whol1", "word": "Gingerbread House" },
+        { "id": "whol2", "word": "Pumpkin Pie" },
+        { "id": "whol3", "word": "Birthday Candles" },
+        { "id": "whol4", "word": "Sparklers" },
+        { "id": "whol5", "word": "Ugly Sweater" },
+        { "id": "whol6", "word": "Snowman" },
+        { "id": "whol7", "word": "Jack-o'-Lantern" },
+        { "id": "whol8", "word": "Wrapping Paper" },
+        { "id": "whol9", "word": "Confetti Popper" },
+        { "id": "whol10", "word": "Hot Cocoa" },
+        { "id": "whol11", "word": "Parade Float" },
+        { "id": "whol12", "word": "Pinata" },
+        { "id": "whol13", "word": "Potluck Dish" },
+        { "id": "whol14", "word": "Stocking Stuffer" },
+        { "id": "whol15", "word": "Fireworks" },
+        { "id": "whol16", "word": "Photo Booth" },
+        { "id": "whol17", "word": "Apple Cider" },
+        { "id": "whol18", "word": "Greeting Card" }
+      ]
+    },
+    {
+      "id": "builtin_q_food",
+      "title": "Food & Flavor",
+      "description": "Clean food prompts where one sneaky question sparks silly answers.",
+      "mode": "QUESTIONS",
+      "targetGame": "IMPOSTER",
+      "category": "Food & Flavor",
+      "questions": [
+        {
+          "id": "qf1",
+          "mainQuestion": "What's your go-to snack to eat at a movie theater?",
+          "imposterQuestion": "What snack makes way too much crunching noise during a quiet movie?"
+        },
+        {
+          "id": "qf2",
+          "mainQuestion": "What's a breakfast food you could happily eat for dinner?",
+          "imposterQuestion": "What's a food that makes the loudest crunch when you chew it?"
+        },
+        {
+          "id": "qf3",
+          "mainQuestion": "What topping belongs on your ideal pizza?",
+          "imposterQuestion": "What pizza topping do people argue about the most?"
+        },
+        {
+          "id": "qf4",
+          "mainQuestion": "What's the best drink to order at a cozy café?",
+          "imposterQuestion": "What café drink tastes great until you spill it on a white shirt?"
+        },
+        {
+          "id": "qf5",
+          "mainQuestion": "What dessert would you bring to a neighborhood potluck?",
+          "imposterQuestion": "What food is the hardest to eat neatly while walking?"
+        },
+        {
+          "id": "qf6",
+          "mainQuestion": "What fruit tastes best on a hot summer afternoon?",
+          "imposterQuestion": "What fruit would make the funniest bowling ball?"
+        },
+        {
+          "id": "qf7",
+          "mainQuestion": "What condiment do you always keep in the fridge?",
+          "imposterQuestion": "What sauce would you never want spilled on your shoes?"
+        },
+        {
+          "id": "qf8",
+          "mainQuestion": "What crunchy topping makes a salad or bowl of soup way better?",
+          "imposterQuestion": "What crunchy snack or topping always leaves crumbs everywhere?"
+        },
+        {
+          "id": "qf9",
+          "mainQuestion": "What's your favorite kind of soup on a rainy day?",
+          "imposterQuestion": "What soup do you usually only crave when you have a cold?"
+        },
+        {
+          "id": "qf10",
+          "mainQuestion": "What snack always disappears first at a party?",
+          "imposterQuestion": "What snack always gets stuck in your teeth?"
+        },
+        {
+          "id": "qf11",
+          "mainQuestion": "What's a classic picnic food everyone enjoys?",
+          "imposterQuestion": "What food would attract the most seagulls at the beach?"
+        },
+        {
+          "id": "qf12",
+          "mainQuestion": "If you ran a food truck, what would you serve?",
+          "imposterQuestion": "What takeout dish always feels way too messy to eat in the car?"
+        },
+        {
+          "id": "qf13",
+          "mainQuestion": "What's a vegetable you actually enjoy eating?",
+          "imposterQuestion": "What vegetable looks the funniest if you put googly eyes on it?"
+        },
+        {
+          "id": "qf14",
+          "mainQuestion": "What's your favorite ice cream flavor?",
+          "imposterQuestion": "What ice cream flavor sounds great until it melts into soup in 30 seconds?"
+        },
+        {
+          "id": "qf15",
+          "mainQuestion": "What's a cozy warm drink you love sipping on a chilly evening?",
+          "imposterQuestion": "What warm drink takes way too long to cool down before you burn your tongue?"
+        },
+        {
+          "id": "qf16",
+          "mainQuestion": "What's the best thing to toast over a campfire?",
+          "imposterQuestion": "What sweet treat tastes even better slightly crispy around the edges?"
+        }
+      ]
+    },
+    {
+      "id": "builtin_q_daily",
+      "title": "Daily Life & Habits",
+      "description": "Relatable everyday routines with a playful twist for one player.",
+      "mode": "QUESTIONS",
+      "targetGame": "IMPOSTER",
+      "category": "Daily Life",
+      "questions": [
+        {
+          "id": "qd1",
+          "mainQuestion": "What's the very first thing you do after waking up?",
+          "imposterQuestion": "What morning habit do you always skip when you're running five minutes late?"
+        },
+        {
+          "id": "qd2",
+          "mainQuestion": "What's a morning habit that instantly puts you in a better mood?",
+          "imposterQuestion": "What's a morning mistake that makes almost anyone instantly grumpy?"
+        },
+        {
+          "id": "qd3",
+          "mainQuestion": "What's something you always keep in your bag or backpack?",
+          "imposterQuestion": "What's the weirdest thing you've found in a coat pocket?"
+        },
+        {
+          "id": "qd4",
+          "mainQuestion": "What's something you always double-check right before leaving the house?",
+          "imposterQuestion": "What random item have you accidentally walked out of the house holding?"
+        },
+        {
+          "id": "qd5",
+          "mainQuestion": "What's your favorite way to relax on a Sunday afternoon?",
+          "imposterQuestion": "What activity makes you feel tired just thinking about it?"
+        },
+        {
+          "id": "qd6",
+          "mainQuestion": "What's your favorite pair of shoes to wear when running errands?",
+          "imposterQuestion": "What footwear would be the absolute worst choice for hiking a muddy hill?"
+        },
+        {
+          "id": "qd7",
+          "mainQuestion": "What app on your phone do you open the most?",
+          "imposterQuestion": "What app on your phone do you ignore notifications from the most?"
+        },
+        {
+          "id": "qd8",
+          "mainQuestion": "What's your favorite sound to hear in the morning?",
+          "imposterQuestion": "What morning sound instantly wakes up the whole house?"
+        },
+        {
+          "id": "qd9",
+          "mainQuestion": "What's something sitting on your desk or nightstand right now?",
+          "imposterQuestion": "What everyday item always disappears the second you actually need it?"
+        },
+        {
+          "id": "qd10",
+          "mainQuestion": "What's something you'd love to learn how to do this year?",
+          "imposterQuestion": "What's a simple task you still have to look up instructions for?"
+        },
+        {
+          "id": "qd11",
+          "mainQuestion": "What weather makes you happiest?",
+          "imposterQuestion": "What weather ruins a good outdoor hairstyle the fastest?"
+        },
+        {
+          "id": "qd12",
+          "mainQuestion": "What's a relaxing hobby you'd pick up with an extra free hour every day?",
+          "imposterQuestion": "What hobby sounds super relaxing until you mess up one tiny step?"
+        },
+        {
+          "id": "qd13",
+          "mainQuestion": "What's a small purchase under $10 that always brightens your day?",
+          "imposterQuestion": "What's something ridiculously overpriced at an airport?"
+        },
+        {
+          "id": "qd14",
+          "mainQuestion": "What store could you easily spend an entire hour browsing?",
+          "imposterQuestion": "What store do you walk into for one item and always leave with five?"
+        },
+        {
+          "id": "qd15",
+          "mainQuestion": "What's your favorite time of day?",
+          "imposterQuestion": "When are you most likely to crave a midnight snack?"
+        },
+        {
+          "id": "qd16",
+          "mainQuestion": "What color shows up the most in your wardrobe?",
+          "imposterQuestion": "What color would you never paint your living room?"
+        }
+      ]
+    },
+    {
+      "id": "builtin_q_travel",
+      "title": "Travel & Adventure",
+      "description": "Vacations, road trips, and bucket-list spots with sneaky detours.",
+      "mode": "QUESTIONS",
+      "targetGame": "IMPOSTER",
+      "category": "Travel & Adventure",
+      "questions": [
+        {
+          "id": "qt1",
+          "mainQuestion": "What's one item you never forget to pack for a trip?",
+          "imposterQuestion": "What's one item you'd grab first if you got stranded on a deserted island?"
+        },
+        {
+          "id": "qt2",
+          "mainQuestion": "Which city or country is at the top of your travel bucket list?",
+          "imposterQuestion": "Which city or country looks gorgeous in photos even though the weather is wild?"
+        },
+        {
+          "id": "qt3",
+          "mainQuestion": "What's the best kind of snack to bring on a long road trip?",
+          "imposterQuestion": "What's a terrible snack to eat while riding a roller coaster?"
+        },
+        {
+          "id": "qt4",
+          "mainQuestion": "What's the best thing to look at out the window on a scenic trip?",
+          "imposterQuestion": "What funny roadside sight would you definitely point out to the whole car?"
+        },
+        {
+          "id": "qt5",
+          "mainQuestion": "What's your favorite souvenir to bring back from vacation?",
+          "imposterQuestion": "What's something you accidentally end up collecting without meaning to?"
+        },
+        {
+          "id": "qt6",
+          "mainQuestion": "What's the best thing to listen to on a long car ride?",
+          "imposterQuestion": "What kind of music or podcast would make the driver sleepy on a highway?"
+        },
+        {
+          "id": "qt7",
+          "mainQuestion": "What's your favorite mode of transportation when exploring a new city?",
+          "imposterQuestion": "What vehicle would be the funniest way to arrive at a fancy wedding?"
+        },
+        {
+          "id": "qt8",
+          "mainQuestion": "What kind of vacation destination sounds best right now?",
+          "imposterQuestion": "What kind of vacation spot sounds relaxing until everyone gets sunburned?"
+        },
+        {
+          "id": "qt9",
+          "mainQuestion": "What landmark would you love to see in person?",
+          "imposterQuestion": "What famous place looks way smaller in real life than in photos?"
+        },
+        {
+          "id": "qt10",
+          "mainQuestion": "What outdoor spot feels the most peaceful in the morning?",
+          "imposterQuestion": "What outdoor spot has the most mosquitoes right around sunset?"
+        },
+        {
+          "id": "qt11",
+          "mainQuestion": "What's the first thing you check when you walk into a hotel room?",
+          "imposterQuestion": "What hotel room detail do you secretly inspect even when the room looks clean?"
+        },
+        {
+          "id": "qt12",
+          "mainQuestion": "If you could teleport anywhere for a quick weekend trip, where would you go?",
+          "imposterQuestion": "What famous destination would be hilarious to visit in matching tourist outfits?"
+        },
+        {
+          "id": "qt13",
+          "mainQuestion": "What song belongs on every road trip playlist?",
+          "imposterQuestion": "What song gets stuck in your head against your will?"
+        },
+        {
+          "id": "qt14",
+          "mainQuestion": "What comfort item from home do you secretly love bringing in your suitcase?",
+          "imposterQuestion": "What random object does airport security probably see way too often?"
+        },
+        {
+          "id": "qt15",
+          "mainQuestion": "What outdoor activity do you enjoy most on a sunny weekend?",
+          "imposterQuestion": "What outdoor activity looks effortless in videos until you try it yourself?"
+        },
+        {
+          "id": "qt16",
+          "mainQuestion": "What animal are you always most excited to see at a zoo or aquarium?",
+          "imposterQuestion": "What animal at a zoo always looks like it's plotting something?"
+        }
+      ]
+    },
+    {
+      "id": "builtin_q_imagination",
+      "title": "What If & Silly",
+      "description": "Lighthearted hypotheticals that create hilarious reveals.",
+      "mode": "QUESTIONS",
+      "targetGame": "IMPOSTER",
+      "category": "What If",
+      "questions": [
+        {
+          "id": "qi1",
+          "mainQuestion": "If you could instantly master any musical instrument, which one?",
+          "imposterQuestion": "What musical instrument sounds hilarious when a total beginner tries it?"
+        },
+        {
+          "id": "qi2",
+          "mainQuestion": "If you could talk to any animal, which species would you pick first?",
+          "imposterQuestion": "Which animal would probably have the silliest attitude if it could talk?"
+        },
+        {
+          "id": "qi3",
+          "mainQuestion": "What helpful superpower would make everyday life easier?",
+          "imposterQuestion": "What superpower sounds awesome until you realize it's mildly inconvenient?"
+        },
+        {
+          "id": "qi4",
+          "mainQuestion": "If you opened a cozy neighborhood shop, what would you sell?",
+          "imposterQuestion": "What's something you'd probably buy on impulse at a yard sale?"
+        },
+        {
+          "id": "qi5",
+          "mainQuestion": "What fictional world from a book or movie would be fun to visit?",
+          "imposterQuestion": "What movie setting would have terrible weather year-round?"
+        },
+        {
+          "id": "qi6",
+          "mainQuestion": "If your life had a theme song whenever you entered a room, what would it be?",
+          "imposterQuestion": "What song is guaranteed to make everyone groan in a karaoke room?"
+        },
+        {
+          "id": "qi7",
+          "mainQuestion": "If you won a tiny trophy for an everyday skill, what would it say?",
+          "imposterQuestion": "What's a useless talent you can accidentally do pretty well?"
+        },
+        {
+          "id": "qi8",
+          "mainQuestion": "If you could invent a silly new national holiday, what would it be called?",
+          "imposterQuestion": "What fake holiday sounds completely believable if you put it on a calendar?"
+        },
+        {
+          "id": "qi9",
+          "mainQuestion": "If a friendly robot did one chore for you forever, which chore?",
+          "imposterQuestion": "What simple chore are you weirdly picky about doing yourself?"
+        },
+        {
+          "id": "qi10",
+          "mainQuestion": "What game or pastime would keep everyone entertained in a cabin without Wi-Fi?",
+          "imposterQuestion": "What game or activity always starts calm and ends with someone dramatic?"
+        },
+        {
+          "id": "qi11",
+          "mainQuestion": "If you could shrink one animal to pocket size as a pet, which one?",
+          "imposterQuestion": "Which animal would be terrifying if it were the size of a school bus?"
+        },
+        {
+          "id": "qi12",
+          "mainQuestion": "What's a board game or party game you never get tired of playing?",
+          "imposterQuestion": "What game always makes everyone argue over the rules?"
+        },
+        {
+          "id": "qi13",
+          "mainQuestion": "What costume or uniform would be surprisingly fun to wear to the grocery store?",
+          "imposterQuestion": "What costume would be almost impossible to sit down in at a movie theater?"
+        },
+        {
+          "id": "qi14",
+          "mainQuestion": "What's the best thing to build with a giant pile of cardboard boxes?",
+          "imposterQuestion": "What giant kid project looks way easier on TV than in real life?"
+        },
+        {
+          "id": "qi15",
+          "mainQuestion": "If you could rename one month of the year, which one?",
+          "imposterQuestion": "Which month of the year always feels like it lasts twice as long as the others?"
+        },
+        {
+          "id": "qi16",
+          "mainQuestion": "If harmless snacks could fall from the sky like rain, what treat would you pick?",
+          "imposterQuestion": "What bite-sized snack would make the funniest confetti at a party?"
+        }
+      ]
+    },
+    {
+      "id": "builtin_q_popculture",
+      "title": "Games & Favorites",
+      "description": "Clean picks covering movies, music, sports, and classic favorites.",
+      "mode": "QUESTIONS",
+      "targetGame": "IMPOSTER",
+      "category": "Games & Favorites",
+      "questions": [
+        {
+          "id": "qp1",
+          "mainQuestion": "What animated movie can you watch over and over again?",
+          "imposterQuestion": "What cartoon character has the funniest voice?"
+        },
+        {
+          "id": "qp2",
+          "mainQuestion": "What sport is the most fun to watch with friends?",
+          "imposterQuestion": "What sport looks way harder than people think?"
+        },
+        {
+          "id": "qp3",
+          "mainQuestion": "Who is a fictional hero you'd want on your trivia team?",
+          "imposterQuestion": "Which cartoon villain always has the worst backup plan?"
+        },
+        {
+          "id": "qp4",
+          "mainQuestion": "What's a classic childhood game you loved playing outside?",
+          "imposterQuestion": "What playground game always led to someone claiming they weren't tagged?"
+        },
+        {
+          "id": "qp5",
+          "mainQuestion": "What genre of music puts you in a good mood right away?",
+          "imposterQuestion": "What kind of music do you usually hear inside an elevator?"
+        },
+        {
+          "id": "qp6",
+          "mainQuestion": "What's your favorite season of the year?",
+          "imposterQuestion": "Which season has the most unpredictable weather?"
+        },
+        {
+          "id": "qp7",
+          "mainQuestion": "What board or card game are you secretly the most competitive at?",
+          "imposterQuestion": "What board or card game always ends with someone debating the house rules?"
+        },
+        {
+          "id": "qp8",
+          "mainQuestion": "What's a book or series you'd recommend to anyone?",
+          "imposterQuestion": "What's the thickest book you've ever tried to carry in a backpack?"
+        },
+        {
+          "id": "qp9",
+          "mainQuestion": "What classic arcade or video game could you play for hours?",
+          "imposterQuestion": "What classic game looks super simple until you lose to a 7-year-old?"
+        },
+        {
+          "id": "qp10",
+          "mainQuestion": "What hobby looks super relaxing to try on a weekend?",
+          "imposterQuestion": "What hobby requires buying way too many supplies before you even start?"
+        },
+        {
+          "id": "qp11",
+          "mainQuestion": "What's your favorite treat, ride, or game at a fair or carnival?",
+          "imposterQuestion": "What part of a carnival always leaves you dizzy or sticky afterward?"
+        },
+        {
+          "id": "qp12",
+          "mainQuestion": "What snack or drink feels mandatory for a great movie night?",
+          "imposterQuestion": "What movie theater snack makes way too much noise during a quiet scene?"
+        },
+        {
+          "id": "qp13",
+          "mainQuestion": "What's your favorite holiday tradition?",
+          "imposterQuestion": "What holiday tradition sounds relaxing on paper but always ends up chaotic?"
+        },
+        {
+          "id": "qp14",
+          "mainQuestion": "What animal mascot would fit our friend group best?",
+          "imposterQuestion": "What animal always acts like it owns the entire neighborhood?"
+        },
+        {
+          "id": "qp15",
+          "mainQuestion": "What's a fun rainy-day indoor activity?",
+          "imposterQuestion": "What indoor activity usually ends with someone losing a tiny piece under the sofa?"
+        },
+        {
+          "id": "qp16",
+          "mainQuestion": "If you could be a contestant on any game show, which one?",
+          "imposterQuestion": "What game show looks way easier from the couch than under the studio lights?"
+        }
+      ]
+    },
+    {
+      "id": "builtin_q_gettogethers",
+      "title": "Holidays & Get-Togethers",
+      "description": "Warm, silly prompts built for family dinners, holidays, and group hangouts.",
+      "mode": "QUESTIONS",
+      "targetGame": "IMPOSTER",
+      "category": "Holidays & Get-Togethers",
+      "questions": [
+        {
+          "id": "qgt1",
+          "mainQuestion": "What dish or treat do you look forward to most at a holiday dinner?",
+          "imposterQuestion": "What leftover stays in the fridge way longer than anyone wants to admit?"
+        },
+        {
+          "id": "qgt2",
+          "mainQuestion": "What's the best gift you've ever received or given?",
+          "imposterQuestion": "What household item would make the funniest gift wrapped in shiny paper?"
+        },
+        {
+          "id": "qgt3",
+          "mainQuestion": "What holiday tradition do you hope never changes?",
+          "imposterQuestion": "What family holiday tradition always takes way longer than planned?"
+        },
+        {
+          "id": "qgt4",
+          "mainQuestion": "What's a crowd-pleasing appetizer or finger food that always fits the table?",
+          "imposterQuestion": "What food is nearly impossible to eat gracefully while standing and chatting?"
+        },
+        {
+          "id": "qgt5",
+          "mainQuestion": "What's your favorite seasonal drink when the weather gets chilly?",
+          "imposterQuestion": "What drink spills the easiest when everyone is laughing at the table?"
+        },
+        {
+          "id": "qgt6",
+          "mainQuestion": "What classic song gets everyone humming at a family gathering?",
+          "imposterQuestion": "What catchy song gets stuck in everyone's head for three days after a party?"
+        },
+        {
+          "id": "qgt7",
+          "mainQuestion": "What board or card game always comes out after dinner?",
+          "imposterQuestion": "What board or card game always causes a friendly debate about the rules?"
+        },
+        {
+          "id": "qgt8",
+          "mainQuestion": "What's your favorite seasonal decoration to put up around the house?",
+          "imposterQuestion": "What storage bin item always ends up tangled in a giant knot by next year?"
+        },
+        {
+          "id": "qgt9",
+          "mainQuestion": "What pie or dessert disappears the fastest at a party?",
+          "imposterQuestion": "What vegetable side dish always has plenty of leftovers?"
+        },
+        {
+          "id": "qgt10",
+          "mainQuestion": "What's the coziest way to spend a winter snow day or long weekend?",
+          "imposterQuestion": "What weekend activity sounds super cozy until everybody gets restless halfway through?"
+        },
+        {
+          "id": "qgt11",
+          "mainQuestion": "What themed costume party would be fun to host?",
+          "imposterQuestion": "What costume idea sounds hilarious until you realize nobody can sit down in it?"
+        },
+        {
+          "id": "qgt12",
+          "mainQuestion": "What's a classic kitchen tool or serving dish every host hunts for before dinner?",
+          "imposterQuestion": "What random kitchen gadget sits in a drawer and gets used once a year?"
+        },
+        {
+          "id": "qgt13",
+          "mainQuestion": "What's your favorite outdoor game to play at a summer cookout?",
+          "imposterQuestion": "What backyard game always ends with someone launching a ball into the bushes?"
+        },
+        {
+          "id": "qgt14",
+          "mainQuestion": "What's something thoughtful you love bringing when visiting someone's home?",
+          "imposterQuestion": "What item do guests almost always leave behind by accident?"
+        },
+        {
+          "id": "qgt15",
+          "mainQuestion": "What's a movie the whole group can agree on watching together?",
+          "imposterQuestion": "What movie spoiler does somehow everybody already know?"
+        },
+        {
+          "id": "qgt16",
+          "mainQuestion": "What's a fun tradition or goodbye routine when friends start heading home?",
+          "imposterQuestion": "What's the funniest excuse someone uses to grab one last plate of leftovers?"
+        }
+      ]
+    },
+    {
+      "id": "builtin_justone_inventions",
+      "title": "Objects & Gadgets",
+      "description": "Classic single-word inventions and objects tuned for Just One.",
+      "mode": "WORDS",
+      "targetGame": "JUST_ONE",
+      "category": "Objects & Gadgets",
+      "words": [
+        { "id": "jo1", "word": "Telescope" },
+        { "id": "jo2", "word": "Anchor" },
+        { "id": "jo3", "word": "Accordion" },
+        { "id": "jo4", "word": "Binoculars" },
+        { "id": "jo5", "word": "Microscope" },
+        { "id": "jo6", "word": "Parachute" },
+        { "id": "jo7", "word": "Submarine" },
+        { "id": "jo8", "word": "Trampoline" },
+        { "id": "jo9", "word": "Typewriter" },
+        { "id": "jo10", "word": "Boomerang" },
+        { "id": "jo11", "word": "Chandelier" },
+        { "id": "jo12", "word": "Hourglass" },
+        { "id": "jo13", "word": "Kaleidoscope" },
+        { "id": "jo14", "word": "Magnet" },
+        { "id": "jo15", "word": "Stethoscope" },
+        { "id": "jo16", "word": "Megaphone" },
+        { "id": "jo17", "word": "Helicopter" },
+        { "id": "jo18", "word": "Thermos" }
+      ]
+    },
+    {
+      "id": "builtin_justone_animals",
+      "title": "Animals & Wildlife",
+      "description": "Distinctive creatures and wildlife ideal for one-word clues.",
+      "mode": "WORDS",
+      "targetGame": "JUST_ONE",
+      "category": "Animals & Wildlife",
+      "words": [
+        { "id": "ja1", "word": "Penguin" },
+        { "id": "ja2", "word": "Octopus" },
+        { "id": "ja3", "word": "Flamingo" },
+        { "id": "ja4", "word": "Hedgehog" },
+        { "id": "ja5", "word": "Chameleon" },
+        { "id": "ja6", "word": "Kangaroo" },
+        { "id": "ja7", "word": "Dolphin" },
+        { "id": "ja8", "word": "Peacock" },
+        { "id": "ja9", "word": "Platypus" },
+        { "id": "ja10", "word": "Squirrel" },
+        { "id": "ja11", "word": "Jellyfish" },
+        { "id": "ja12", "word": "Pelican" },
+        { "id": "ja13", "word": "Firefly" },
+        { "id": "ja14", "word": "Lobster" },
+        { "id": "ja15", "word": "Sloth" },
+        { "id": "ja16", "word": "Cheetah" },
+        { "id": "ja17", "word": "Porcupine" },
+        { "id": "ja18", "word": "Giraffe" }
+      ]
+    },
+    {
+      "id": "builtin_justone_world",
+      "title": "Landmarks & Worlds",
+      "description": "Memorable places, biomes, and landmarks separate from Imposter.",
+      "mode": "WORDS",
+      "targetGame": "JUST_ONE",
+      "category": "Landmarks & Worlds",
+      "words": [
+        { "id": "jw1", "word": "Volcano" },
+        { "id": "jw2", "word": "Pyramid" },
+        { "id": "jw3", "word": "Castle" },
+        { "id": "jw4", "word": "Skyscraper" },
+        { "id": "jw5", "word": "Aquarium" },
+        { "id": "jw6", "word": "Greenhouse" },
+        { "id": "jw7", "word": "Cathedral" },
+        { "id": "jw8", "word": "Dungeon" },
+        { "id": "jw9", "word": "Oasis" },
+        { "id": "jw10", "word": "Island" },
+        { "id": "jw11", "word": "Stadium" },
+        { "id": "jw12", "word": "Vineyard" },
+        { "id": "jw13", "word": "Harbor" },
+        { "id": "jw14", "word": "Maze" },
+        { "id": "jw15", "word": "Desert" },
+        { "id": "jw16", "word": "Jungle" },
+        { "id": "jw17", "word": "Swamp" },
+        { "id": "jw18", "word": "Cave" }
+      ]
+    },
+    {
+      "id": "builtin_justone_flavors",
+      "title": "Flavors & Pantry",
+      "description": "Single-word dishes, fruits, and bakery picks exclusive to Just One.",
+      "mode": "WORDS",
+      "targetGame": "JUST_ONE",
+      "category": "Flavors & Pantry",
+      "words": [
+        { "id": "jf1", "word": "Croissant" },
+        { "id": "jf2", "word": "Papaya" },
+        { "id": "jf3", "word": "Pineapple" },
+        { "id": "jf4", "word": "Mango" },
+        { "id": "jf5", "word": "Cupcake" },
+        { "id": "jf6", "word": "Pistachio" },
+        { "id": "jf7", "word": "Tiramisu" },
+        { "id": "jf8", "word": "Artichoke" },
+        { "id": "jf9", "word": "Baguette" },
+        { "id": "jf10", "word": "Blueberry" },
+        { "id": "jf11", "word": "Guacamole" },
+        { "id": "jf12", "word": "Macaroni" },
+        { "id": "jf13", "word": "Marshmallow" },
+        { "id": "jf14", "word": "Strawberry" },
+        { "id": "jf15", "word": "Pomegranate" },
+        { "id": "jf16", "word": "Ravioli" },
+        { "id": "jf17", "word": "Lasagna" },
+        { "id": "jf18", "word": "Doughnut" }
+      ]
+    },
+    {
+      "id": "builtin_justone_culture",
+      "title": "Stories, Arts & Fun",
+      "description": "Vivid characters, instruments, and classic things anyone can describe.",
+      "mode": "WORDS",
+      "targetGame": "JUST_ONE",
+      "category": "Stories, Arts & Fun",
+      "words": [
+        { "id": "jc1", "word": "Guitar" },
+        { "id": "jc2", "word": "Carousel" },
+        { "id": "jc3", "word": "Mask" },
+        { "id": "jc4", "word": "Treasure" },
+        { "id": "jc5", "word": "Astronaut" },
+        { "id": "jc6", "word": "Detective" },
+        { "id": "jc7", "word": "Magician" },
+        { "id": "jc8", "word": "Sculpture" },
+        { "id": "jc9", "word": "Dragon" },
+        { "id": "jc10", "word": "Puppet" },
+        { "id": "jc11", "word": "Carnival" },
+        { "id": "jc12", "word": "Balloon" },
+        { "id": "jc13", "word": "Pirate" },
+        { "id": "jc14", "word": "Crown" },
+        { "id": "jc15", "word": "Trophy" },
+        { "id": "jc16", "word": "Wizard" },
+        { "id": "jc17", "word": "Mermaid" },
+        { "id": "jc18", "word": "Robot" }
+      ]
+    },
+    {
+      "id": "builtin_justone_seasonal",
+      "title": "Seasonal & Party",
+      "description": "Holiday and celebration single words kept separate from Imposter.",
+      "mode": "WORDS",
+      "targetGame": "JUST_ONE",
+      "category": "Seasonal & Party",
+      "words": [
+        { "id": "js1", "word": "Garland" },
+        { "id": "js2", "word": "Mistletoe" },
+        { "id": "js3", "word": "Reindeer" },
+        { "id": "js4", "word": "Sleigh" },
+        { "id": "js5", "word": "Scarecrow" },
+        { "id": "js6", "word": "Dreidel" },
+        { "id": "js7", "word": "Costume" },
+        { "id": "js8", "word": "Barbecue" },
+        { "id": "js9", "word": "Bouquet" },
+        { "id": "js10", "word": "Ribbon" },
+        { "id": "js11", "word": "Tinsel" },
+        { "id": "js12", "word": "Wreath" },
+        { "id": "js13", "word": "Chimney" },
+        { "id": "js14", "word": "Lantern" },
+        { "id": "js15", "word": "Snowflake" },
+        { "id": "js16", "word": "Cranberry" },
+        { "id": "js17", "word": "Caramel" },
+        { "id": "js18", "word": "Frosting" }
+      ]
+    }
+  ]
+}
