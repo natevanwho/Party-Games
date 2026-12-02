@@ -2,12 +2,14 @@ package com.example.data.model
 
 enum class GameMode {
     WORDS,
-    QUESTIONS
+    QUESTIONS,
+    AGE_QUESTIONS
 }
 
 enum class PackTargetGame {
     IMPOSTER,
     JUST_ONE,
+    ACT_YOUR_AGE,
     SHARED
 }
 
@@ -36,17 +38,21 @@ data class ContentPack(
     val unplayedCountOverride: Int? = null
 ) {
     val itemCount: Int
-        get() = if (mode == GameMode.WORDS) wordItems.size else questionItems.size
+        get() = if (mode == GameMode.QUESTIONS) questionItems.size else wordItems.size
 
     val unplayedCount: Int
         get() = (unplayedCountOverride ?: itemCount).coerceIn(0, itemCount)
 
     fun isForImposter(): Boolean =
-        targetGame == PackTargetGame.IMPOSTER || targetGame == PackTargetGame.SHARED
+        mode != GameMode.AGE_QUESTIONS &&
+            (targetGame == PackTargetGame.IMPOSTER || targetGame == PackTargetGame.SHARED)
 
     fun isForJustOne(): Boolean =
         mode == GameMode.WORDS &&
             (targetGame == PackTargetGame.JUST_ONE || targetGame == PackTargetGame.SHARED)
+
+    fun isForActYourAge(): Boolean =
+        mode == GameMode.AGE_QUESTIONS || targetGame == PackTargetGame.ACT_YOUR_AGE
 }
 
 data class PlayerRole(
@@ -89,7 +95,18 @@ private val SIMPLE_NUMBER_QUESTION_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 
+private val DIRECT_AGE_GIVEAWAY_REGEX = Regex(
+    """\b(?:how old are you|what(?:'s| is) your age|what year were you born|when were you born|what decade were you born|what grade are you in|what generation are you|are you a (?:boomer|millennial|gen ?z|gen ?x|baby boomer|teenager|toddler|senior citizen))\b""",
+    RegexOption.IGNORE_CASE
+)
+
 fun isSimpleNumberQuestion(question: String): Boolean {
     return SIMPLE_NUMBER_QUESTION_REGEX.containsMatchIn(question.trim())
+}
+
+fun isActYourAgeQuestionValid(question: String): Boolean {
+    val trimmed = question.trim()
+    if (trimmed.length !in 10..150) return false
+    return !DIRECT_AGE_GIVEAWAY_REGEX.containsMatchIn(trimmed)
 }
 

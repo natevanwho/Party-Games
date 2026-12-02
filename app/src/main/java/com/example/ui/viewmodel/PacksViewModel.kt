@@ -120,11 +120,21 @@ class PacksViewModel(
         initialMode: GameMode = GameMode.WORDS,
         initialTargetGame: PackTargetGame = PackTargetGame.SHARED
     ) {
+        val resolvedMode = if (initialTargetGame == PackTargetGame.ACT_YOUR_AGE) {
+            GameMode.AGE_QUESTIONS
+        } else {
+            initialMode
+        }
+        val resolvedTarget = when (resolvedMode) {
+            GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
+            GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+            GameMode.WORDS -> initialTargetGame
+        }
         _editorState.value = PackEditorState(
             isOpen = true,
             editingPackDbId = null,
-            mode = initialMode,
-            targetGame = if (initialMode == GameMode.QUESTIONS) PackTargetGame.IMPOSTER else initialTargetGame
+            mode = resolvedMode,
+            targetGame = resolvedTarget
         )
     }
 
@@ -179,9 +189,18 @@ class PacksViewModel(
             if (it.editingPackDbId != null) {
                 it
             } else {
+                val resolvedTarget = when (mode) {
+                    GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
+                    GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+                    GameMode.WORDS -> if (it.targetGame == PackTargetGame.ACT_YOUR_AGE) {
+                        PackTargetGame.SHARED
+                    } else {
+                        it.targetGame
+                    }
+                }
                 it.copy(
                     mode = mode,
-                    targetGame = if (mode == GameMode.QUESTIONS) PackTargetGame.IMPOSTER else it.targetGame,
+                    targetGame = resolvedTarget,
                     errorMessage = null
                 )
             }
@@ -190,7 +209,7 @@ class PacksViewModel(
 
     fun updateEditorTargetGame(targetGame: PackTargetGame) {
         _editorState.update {
-            if (it.mode == GameMode.QUESTIONS) it else it.copy(targetGame = targetGame)
+            if (it.mode != GameMode.WORDS) it else it.copy(targetGame = targetGame)
         }
     }
 
@@ -215,7 +234,12 @@ class PacksViewModel(
         val word = state.newWordInput.trim()
         val category = state.defaultCategory.trim().ifEmpty { state.title.trim() }
         if (word.isEmpty()) {
-            _editorState.update { it.copy(errorMessage = "Enter a secret word to add.") }
+            val msg = if (state.mode == GameMode.AGE_QUESTIONS) {
+                "Enter an Act Your Age question to add."
+            } else {
+                "Enter a secret word to add."
+            }
+            _editorState.update { it.copy(errorMessage = msg) }
             return
         }
         if (category.isEmpty()) {
@@ -285,7 +309,7 @@ class PacksViewModel(
             _editorState.update { it.copy(errorMessage = "Give your pack a name.") }
             return
         }
-        val itemCount = if (state.mode == GameMode.WORDS) state.wordDrafts.size else state.questionDrafts.size
+        val itemCount = if (state.mode == GameMode.QUESTIONS) state.questionDrafts.size else state.wordDrafts.size
         if (itemCount == 0) {
             _editorState.update { it.copy(errorMessage = "Add at least one item before saving.") }
             return

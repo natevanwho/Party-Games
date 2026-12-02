@@ -131,6 +131,7 @@ fun PacksScreen(
                     null -> true
                     PackTargetGame.IMPOSTER -> pack.isForImposter()
                     PackTargetGame.JUST_ONE -> pack.isForJustOne()
+                    PackTargetGame.ACT_YOUR_AGE -> pack.isForActYourAge()
                     PackTargetGame.SHARED -> pack.targetGame == PackTargetGame.SHARED
                 }
                 matchesMode && matchesTarget
@@ -332,13 +333,13 @@ fun PacksScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 PastelPill(
-                                    text = "Fridays · 90/pack",
+                                    text = "Fridays · Weekly Drops",
                                     containerColor = MaterialTheme.colorScheme.surface,
                                     contentColor = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Text(
-                                text = "Fresh prompts download automatically in under a second on startup over Wi-Fi or cellular (~45 KB). Played history stays private on this device.",
+                                text = "Fresh prompts download automatically in under a second on startup over Wi-Fi or cellular (~65 KB). Played history stays private on this device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -487,6 +488,13 @@ fun PacksScreen(
                                 label = { Text("Just One") }
                             )
                             FilterChip(
+                                selected = targetFilter == PackTargetGame.ACT_YOUR_AGE,
+                                onClick = {
+                                    targetFilter = if (targetFilter == PackTargetGame.ACT_YOUR_AGE) null else PackTargetGame.ACT_YOUR_AGE
+                                },
+                                label = { Text("Act Your Age") }
+                            )
+                            FilterChip(
                                 selected = modeFilter == GameMode.WORDS,
                                 onClick = {
                                     modeFilter = if (modeFilter == GameMode.WORDS) null else GameMode.WORDS
@@ -605,21 +613,28 @@ private fun PackLibraryCard(
                             text = when (pack.targetGame) {
                                 PackTargetGame.JUST_ONE -> "Just One"
                                 PackTargetGame.IMPOSTER -> "Imposter"
+                                PackTargetGame.ACT_YOUR_AGE -> "Act Your Age"
                                 PackTargetGame.SHARED -> "Both Games"
                             },
                             containerColor = when (pack.targetGame) {
                                 PackTargetGame.JUST_ONE -> MaterialTheme.colorScheme.secondaryContainer
                                 PackTargetGame.IMPOSTER -> MaterialTheme.colorScheme.primaryContainer
+                                PackTargetGame.ACT_YOUR_AGE -> MaterialTheme.colorScheme.tertiaryContainer
                                 PackTargetGame.SHARED -> MaterialTheme.colorScheme.surfaceVariant
                             },
                             contentColor = when (pack.targetGame) {
                                 PackTargetGame.JUST_ONE -> MaterialTheme.colorScheme.onSecondaryContainer
                                 PackTargetGame.IMPOSTER -> MaterialTheme.colorScheme.onPrimaryContainer
+                                PackTargetGame.ACT_YOUR_AGE -> MaterialTheme.colorScheme.onTertiaryContainer
                                 PackTargetGame.SHARED -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                         PastelPill(
-                            text = if (pack.mode == GameMode.WORDS) "Words" else "Questions",
+                            text = when (pack.mode) {
+                                GameMode.WORDS -> "Words"
+                                GameMode.QUESTIONS -> "Questions"
+                                GameMode.AGE_QUESTIONS -> "Age Deck"
+                            },
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -630,9 +645,18 @@ private fun PackLibraryCard(
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                         }
-                        val lowMark = if (pack.targetGame == PackTargetGame.JUST_ONE) 12 else 8
+                        val lowMark = when (pack.targetGame) {
+                            PackTargetGame.JUST_ONE -> 12
+                            PackTargetGame.ACT_YOUR_AGE -> 30
+                            else -> 8
+                        }
+                        val countLabel = if (pack.mode == GameMode.AGE_QUESTIONS) {
+                            "${pack.itemCount} cards"
+                        } else {
+                            "${pack.unplayedCount}/${pack.itemCount} fresh"
+                        }
                         Text(
-                            text = "${pack.unplayedCount}/${pack.itemCount} fresh",
+                            text = countLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (pack.unplayedCount < lowMark) {
                                 MaterialTheme.colorScheme.tertiary
@@ -706,6 +730,20 @@ private fun PackLibraryCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                } else if (pack.mode == GameMode.AGE_QUESTIONS) {
+                    pack.wordItems.take(5).forEach { item ->
+                        Text(
+                            text = "• ${item.word}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    if (pack.wordItems.size > 5) {
+                        Text(
+                            text = "+ ${pack.wordItems.size - 5} more age questions",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
                     pack.questionItems.take(3).forEach { item ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -733,6 +771,7 @@ private fun PackLibraryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PackEditorDialog(
     state: PackEditorState,
@@ -809,7 +848,10 @@ private fun PackEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (state.editingPackDbId == null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         FilterChip(
                             selected = state.mode == GameMode.WORDS,
                             onClick = { onModeChange(GameMode.WORDS) },
@@ -818,7 +860,12 @@ private fun PackEditorDialog(
                         FilterChip(
                             selected = state.mode == GameMode.QUESTIONS,
                             onClick = { onModeChange(GameMode.QUESTIONS) },
-                            label = { Text("Questions Pack") }
+                            label = { Text("Imposter Q&A") }
+                        )
+                        FilterChip(
+                            selected = state.mode == GameMode.AGE_QUESTIONS,
+                            onClick = { onModeChange(GameMode.AGE_QUESTIONS) },
+                            label = { Text("Act Your Age") }
                         )
                     }
                 }
@@ -894,9 +941,13 @@ private fun PackEditorDialog(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (state.mode == GameMode.WORDS) {
+                        if (state.mode == GameMode.WORDS || state.mode == GameMode.AGE_QUESTIONS) {
                             Text(
-                                text = "Add Secret Words",
+                                text = if (state.mode == GameMode.AGE_QUESTIONS) {
+                                    "Add Age Questions"
+                                } else {
+                                    "Add Secret Words"
+                                },
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Row(
@@ -907,8 +958,16 @@ private fun PackEditorDialog(
                                 OutlinedTextField(
                                     value = state.newWordInput,
                                     onValueChange = onWordInputChange,
-                                    placeholder = { Text("e.g. Marshmallow") },
-                                    singleLine = true,
+                                    placeholder = {
+                                        Text(
+                                            if (state.mode == GameMode.AGE_QUESTIONS) {
+                                                "e.g. What time do you usually eat dinner?"
+                                            } else {
+                                                "e.g. Marshmallow"
+                                            }
+                                        )
+                                    },
+                                    singleLine = state.mode == GameMode.WORDS,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pack_word_input"),
@@ -921,7 +980,7 @@ private fun PackEditorDialog(
                                         .testTag("pack_add_word_button"),
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Add word")
+                                    Icon(Icons.Rounded.Add, contentDescription = "Add item")
                                 }
                             }
                         } else {
@@ -965,9 +1024,13 @@ private fun PackEditorDialog(
                     }
                 }
 
-                if (state.mode == GameMode.WORDS) {
+                if (state.mode == GameMode.WORDS || state.mode == GameMode.AGE_QUESTIONS) {
                     Text(
-                        text = "Words in Pack (${state.wordDrafts.size})",
+                        text = if (state.mode == GameMode.AGE_QUESTIONS) {
+                            "Questions in Deck (${state.wordDrafts.size})"
+                        } else {
+                            "Words in Pack (${state.wordDrafts.size})"
+                        },
                         style = MaterialTheme.typography.titleSmall
                     )
                     state.wordDrafts.forEach { draft ->
@@ -994,7 +1057,7 @@ private fun PackEditorDialog(
                                     onClick = { onRemoveWord(draft.localId) },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove word")
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove item")
                                 }
                             }
                         }

@@ -1,33 +1,61 @@
 package com.example
 
 import com.example.data.catalog.BuiltInContentCatalog
+import com.example.data.local.ImposterDao
+import com.example.data.model.ACT_YOUR_AGE_HAND_SIZE
+import com.example.data.model.ActYourAgePhase
+import com.example.data.model.ActYourAgePlayer
+import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.ContentPack
 import com.example.data.model.EmpirePhase
 import com.example.data.model.GameMode
 import com.example.data.model.JustOneClue
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.JustOneOutcome
+import com.example.data.model.MafiaEliminationReason
+import com.example.data.model.MafiaPlayer
+import com.example.data.model.MafiaRole
+import com.example.data.model.MafiaRoleConfig
+import com.example.data.model.MafiaWinner
 import com.example.data.model.PackTargetGame
 import com.example.data.model.PlayerRole
 import com.example.data.model.QuestionItem
 import com.example.data.model.WordItem
+import com.example.data.model.buildMafiaRolePool
+import com.example.data.model.dealMafiaPlayers
+import com.example.data.model.evaluateMafiaWinner
+import com.example.data.model.resolveMafiaNight
+import com.example.data.model.validateMafiaRoleConfig
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.autoFlagDuplicateClues
 import com.example.data.model.buildShuffledEmpireList
 import com.example.data.model.clueStemKey
 import com.example.data.model.cluesMatchMysteryWord
+import com.example.data.model.isActYourAgeQuestionValid
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
+import com.example.data.model.playCardAndDrawReplacement
 import com.example.data.model.resolveJustOneDeckSize
+import com.example.data.model.scoreActYourAgeTurn
 import com.example.data.model.validateEmpireFakeNames
+import com.example.data.repository.GameRepository
+import com.example.data.repository.filterUnseenRemoteAgeQuestions
 import com.example.data.repository.filterUnseenRemoteQuestions
 import com.example.data.repository.filterUnseenRemoteWords
 import com.example.data.sync.formatCatalogSourceDisplay
 import com.example.data.sync.resolveGitHubCatalogUrl
 import com.example.ui.screens.computeJustOneTierTitle
+import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.ActiveRoundState
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.applyJustOneScoreStep
+import java.lang.reflect.Proxy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -395,5 +423,294 @@ class GameLogicTest {
         vm.resetNewGame()
         assertEquals(EmpirePhase.ENTER_PLAYER_NAMES, vm.uiState.value.phase)
         assertTrue(vm.uiState.value.realNames.isEmpty())
+    }
+
+    @Test
+    fun `mafia role pool validates counts and builds core plus optional roles`() {
+        val coreConfig = MafiaRoleConfig(mafiaCount = 2, includeDoctor = true, includeDetective = true)
+        assertNotNull(validateMafiaRoleConfig(4, coreConfig)) // 2 Mafia + 2 Town violates maxAllowedMafiaCount
+        assertNull(validateMafiaRoleConfig(7, coreConfig))
+
+        val expandedConfig = MafiaRoleConfig(
+            mafiaCount = 2,
+            includeDoctor = true,
+            includeDetective = true,
+            includeGodfather = true,
+            includeJester = true,
+            includeMayor = true
+        )
+        val pool = buildMafiaRolePool(playerCount = 7, config = expandedConfig)
+        assertEquals(7, pool.size)
+        assertEquals(1, pool.count { it == MafiaRole.GODFATHER })
+        assertEquals(1, pool.count { it == MafiaRole.MAFIA })
+        assertEquals(1, pool.count { it == MafiaRole.DOCTOR })
+        assertEquals(1, pool.count { it == MafiaRole.DETECTIVE })
+        assertEquals(1, pool.count { it == MafiaRole.JESTER })
+        assertEquals(1, pool.count { it == MafiaRole.MAYOR })
+        assertEquals(1, pool.count { it == MafiaRole.VILLAGER })
+
+        assertFalse(MafiaRole.GODFATHER.detectiveResultIsMafia)
+        assertTrue(MafiaRole.MAFIA.detectiveResultIsMafia)
+    }
+
+    @Test
+    fun `mafia night resolution protects saved target and eliminates unsaved target`() {
+        val players = dealMafiaPlayers(
+            playerNames = listOf("Alice", "Bob", "Cara", "Dan", "Eli"),
+            config = MafiaRoleConfig(mafiaCount = 1, includeDoctor = true, includeDetective = true)
+        )
+        val target = players.first { it.role != MafiaRole.MAFIA }
+
+        val savedResolution = resolveMafiaNight(
+            players = players,
+            mafiaTargetId = target.id,
+            doctorSaveId = target.id,
+            roundNumber = 1
+        )
+        assertTrue(savedResolution.wasSaved)
+        assertNull(savedResolution.eliminatedPlayer)
+        assertTrue(savedResolution.updatedPlayers.all { it.isAlive })
+
+        val killResolution = resolveMafiaNight(
+            players = players,
+            mafiaTargetId = target.id,
+            doctorSaveId = players.first { it.id != target.id }.id,
+            roundNumber = 2
+        )
+        assertFalse(killResolution.wasSaved)
+        assertEquals(target.id, killResolution.eliminatedPlayer?.id)
+        val updatedVictim = killResolution.updatedPlayers.first { it.id == target.id }
+        assertFalse(updatedVictim.isAlive)
+        assertEquals(2, updatedVictim.eliminatedRound)
+        assertEquals(MafiaEliminationReason.NIGHT_KILL, updatedVictim.eliminatedReason)
+    }
+
+    @Test
+    fun `mafia win evaluator detects jester day vote win, town win, and mafia parity win`() {
+        val p1 = MafiaPlayer("1", "A", 0, MafiaRole.MAFIA, isAlive = true)
+        val p2 = MafiaPlayer("2", "B", 1, MafiaRole.DOCTOR, isAlive = true)
+        val p3 = MafiaPlayer("3", "C", 2, MafiaRole.JESTER, isAlive = false, eliminatedReason = MafiaEliminationReason.DAY_VOTE)
+        val p4 = MafiaPlayer("4", "D", 3, MafiaRole.VILLAGER, isAlive = true)
+
+        // Jester voted out triggers immediate Jester solo win
+        val jesterWin = evaluateMafiaWinner(listOf(p1, p2, p3, p4), justEliminatedDayVotePlayer = p3)
+        assertEquals(MafiaWinner.JESTER, jesterWin?.first)
+
+        // Mafia eliminated -> Town wins
+        val townWin = evaluateMafiaWinner(listOf(p1.copy(isAlive = false), p2, p4))
+        assertEquals(MafiaWinner.TOWN, townWin?.first)
+
+        // 1 living Mafia vs 1 living Villager -> Mafia equals Town -> Mafia wins
+        val mafiaWin = evaluateMafiaWinner(listOf(p1, p4))
+        assertEquals(MafiaWinner.MAFIA, mafiaWin?.first)
+    }
+
+    @Test
+    fun `act your age built-in deck has 150 plus valid unique questions isolated from other games`() {
+        val agePacks = BuiltInContentCatalog.builtInPacks.filter { it.isForActYourAge() }
+        assertEquals(1, agePacks.size)
+        val mixedPack = agePacks.first()
+        assertEquals("builtin_act_your_age_mixed", mixedPack.id)
+        assertEquals(GameMode.AGE_QUESTIONS, mixedPack.mode)
+        assertEquals(PackTargetGame.ACT_YOUR_AGE, mixedPack.targetGame)
+        assertFalse(mixedPack.isForImposter())
+        assertFalse(mixedPack.isForJustOne())
+
+        assertTrue(mixedPack.wordItems.size >= 150)
+        assertEquals(
+            mixedPack.wordItems.size,
+            mixedPack.wordItems.map { it.word.trim().lowercase() }.distinct().size
+        )
+        assertTrue(mixedPack.wordItems.all { isActYourAgeQuestionValid(it.word) })
+    }
+
+    @Test
+    fun `act your age question validation filters direct age giveaways`() {
+        assertFalse(isActYourAgeQuestionValid("How old are you right now?"))
+        assertFalse(isActYourAgeQuestionValid("What year were you born?"))
+        assertFalse(isActYourAgeQuestionValid("What grade are you in?"))
+        assertFalse(isActYourAgeQuestionValid("Are you a millennial or Gen Z?"))
+        assertTrue(isActYourAgeQuestionValid("What is your go-to Saturday morning routine?"))
+
+        val existing = ContentPack(
+            id = "builtin_act_your_age_mixed",
+            title = "Mixed",
+            description = "Desc",
+            mode = GameMode.AGE_QUESTIONS,
+            targetGame = PackTargetGame.ACT_YOUR_AGE,
+            wordItems = listOf(WordItem("aya1", "Act Your Age", "What is your go-to Saturday morning routine?"))
+        )
+        val filtered = filterUnseenRemoteAgeQuestions(
+            existingPack = existing,
+            remoteQuestions = listOf(
+                WordItem("r1", "Act Your Age", "What is your go-to Saturday morning routine?"),
+                WordItem("r2", "Act Your Age", "How old are you?"),
+                WordItem("r3", "Act Your Age", "What snack can you never turn down?")
+            )
+        )
+        assertEquals(listOf("What snack can you never turn down?"), filtered.map { it.word })
+    }
+
+    @Test
+    fun `act your age hand replacement keeps 4 cards, draws 1, and recycles discards safely`() {
+        val hand = (1..5).map { ActYourAgeQuestionCard("c$it", "Age", "Question $it?") }
+        val drawPile = listOf(ActYourAgeQuestionCard("c6", "Age", "Question 6?"))
+        val discardPile = listOf(ActYourAgeQuestionCard("c7", "Age", "Question 7?"))
+
+        val firstDraw = playCardAndDrawReplacement(
+            currentHand = hand,
+            playedCardId = "c2",
+            drawPile = drawPile,
+            discardPile = discardPile
+        )
+        assertEquals(listOf("c1", "c3", "c4", "c5", "c6"), firstDraw.updatedHand.map { it.id })
+        assertEquals("c6", firstDraw.drawnReplacementCard?.id)
+        assertTrue(firstDraw.updatedDrawPile.isEmpty())
+        assertEquals(listOf("c7", "c2"), firstDraw.updatedDiscardPile.map { it.id })
+
+        // Now drawPile is empty; playing another card should recycle prior discards (never cards in hand)
+        val secondDraw = playCardAndDrawReplacement(
+            currentHand = firstDraw.updatedHand,
+            playedCardId = "c4",
+            drawPile = firstDraw.updatedDrawPile,
+            discardPile = firstDraw.updatedDiscardPile
+        )
+        assertEquals(5, secondDraw.updatedHand.size)
+        assertTrue(secondDraw.drawnReplacementCard?.id in setOf("c7", "c2"))
+        assertFalse(secondDraw.updatedHand.any { it.id == "c4" })
+    }
+
+    @Test
+    fun `act your age scoring awards closest, ties both +1, and gives actor +1 on exact hit`() {
+        val alice = ActYourAgePlayer("p1", "Alice", 0)
+        val bob = ActYourAgePlayer("p2", "Bob", 1)
+        val cara = ActYourAgePlayer("p3", "Cara", 2)
+
+        // Tie case: Bob guesses 35, Cara guesses 45 around secret age 40 (both distance 5) -> both +1, Actor 0
+        val tieResult = scoreActYourAgeTurn(
+            turnNumber = 1,
+            rotationNumber = 1,
+            actor = alice,
+            secretAge = 40,
+            guessers = listOf(bob, cara),
+            guesses = mapOf(bob.id to 35, cara.id to 45),
+            askedQuestions = emptyList()
+        )
+        assertEquals(5, tieResult.minDistance)
+        assertEquals(setOf(bob.id, cara.id), tieResult.closestPlayerIds)
+        assertFalse(tieResult.exactMatchAwardedToActor)
+        assertEquals(1, tieResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
+        assertEquals(1, tieResult.guessOutcomes.first { it.playerId == cara.id }.pointsAwarded)
+
+        // Exact hit case: Bob guesses 40 -> Bob +1 AND Actor Alice +1
+        val exactResult = scoreActYourAgeTurn(
+            turnNumber = 2,
+            rotationNumber = 1,
+            actor = alice,
+            secretAge = 40,
+            guessers = listOf(bob, cara),
+            guesses = mapOf(bob.id to 40, cara.id to 38),
+            askedQuestions = emptyList()
+        )
+        assertEquals(0, exactResult.minDistance)
+        assertTrue(exactResult.exactMatchAwardedToActor)
+        assertEquals(setOf(bob.id), exactResult.closestPlayerIds)
+        assertEquals(1, exactResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
+        assertEquals(0, exactResult.guessOutcomes.first { it.playerId == cara.id }.pointsAwarded)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `act your age viewmodel plays full 1 rotation session keeping 5 card hands and awarding points`() {
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            val stubDao = Proxy.newProxyInstance(
+                ImposterDao::class.java.classLoader,
+                arrayOf(ImposterDao::class.java)
+            ) { _, method, _ ->
+                when (method.name) {
+                    "observeCustomPacksWithItems",
+                    "observeAllPackExpansions",
+                    "observePackOverrideStates",
+                    "observePlayedPromptKeys",
+                    "observePackFreshness",
+                    "observeRecentPlayers" -> flowOf(emptyList<Any>())
+                    "observeSyncPreferences" -> flowOf(null)
+                    else -> Unit
+                }
+            } as ImposterDao
+
+            val vm = ActYourAgeViewModel(GameRepository(stubDao))
+            val sourceCards = (1..40).map {
+                ActYourAgeQuestionCard("aya$it", "Act Your Age", "Sample question #$it about daily life?")
+            }
+
+            assertTrue(
+                vm.startNewSession(
+                    playerNames = listOf("Alice", "Bob", "Cara"),
+                    rotations = 1,
+                    sourceCards = sourceCards
+                )
+            )
+
+            // 15 cards dealt to 3 hands (5 each), 25 left in drawPile, 3 unique ages from 1..100
+            val initial = vm.roundState.value
+            assertEquals(ActYourAgePhase.ACTOR_REVEAL, initial.phase)
+            assertEquals(3, initial.totalTurns)
+            assertEquals(25, initial.drawPile.size)
+            assertTrue(initial.players.all { initial.playerHands[it.id]?.size == ACT_YOUR_AGE_HAND_SIZE })
+            assertEquals(100, initial.ageDeck.distinct().size)
+
+            // Play all 3 turns
+            repeat(3) { turnIdx ->
+                assertEquals(ActYourAgePhase.ACTOR_REVEAL, vm.roundState.value.phase)
+                val secretAge = vm.roundState.value.currentSecretAge
+                vm.proceedFromActorRevealToQuestions()
+
+                // Both guessers pick 1 card and draw replacement
+                repeat(2) {
+                    assertEquals(ActYourAgePhase.QUESTION_HANDOFF, vm.roundState.value.phase)
+                    val guesserId = vm.roundState.value.activeQuestionPlayer!!.id
+                    val oldHandIds = vm.roundState.value.playerHands.getValue(guesserId).map { it.id }
+                    vm.openActiveGuesserHand()
+                    assertEquals(ActYourAgePhase.QUESTION_PICK, vm.roundState.value.phase)
+                    val pickedId = oldHandIds.first()
+                    vm.selectQuestionCard(pickedId)
+                    vm.confirmQuestionAskedAndDrawReplacement()
+
+                    val newHandIds = vm.roundState.value.playerHands.getValue(guesserId).map { it.id }
+                    assertEquals(ACT_YOUR_AGE_HAND_SIZE, newHandIds.size)
+                    assertFalse(pickedId in newHandIds)
+                    assertEquals(4, (oldHandIds.toSet() intersect newHandIds.toSet()).size)
+                }
+
+                // Both guessers enter secret guesses; first guesser hits exact secretAge on Turn 0
+                repeat(2) { guessIdx ->
+                    assertEquals(ActYourAgePhase.GUESS_HANDOFF, vm.roundState.value.phase)
+                    vm.openActiveGuesserInput()
+                    assertEquals(ActYourAgePhase.GUESS_INPUT, vm.roundState.value.phase)
+                    if (turnIdx == 0 && guessIdx == 0) {
+                        secretAge.toString().forEach { ch -> vm.appendGuessDigit(ch) }
+                    } else {
+                        vm.nudgeGuessAge(10) // sets default 30 + 10 = 40
+                    }
+                    vm.submitActivePlayerGuess()
+                }
+
+                assertEquals(ActYourAgePhase.TURN_RESULTS, vm.roundState.value.phase)
+                if (turnIdx == 0) {
+                    // Turn 0 Actor Alice gets +1 bonus, first guesser Bob gets +1 exact
+                    assertTrue(vm.roundState.value.lastTurnResult!!.exactMatchAwardedToActor)
+                    assertTrue(vm.roundState.value.players[0].score >= 1)
+                    assertTrue(vm.roundState.value.players[1].score >= 1)
+                }
+                vm.advanceAfterTurnResults()
+            }
+
+            assertEquals(ActYourAgePhase.GAME_OVER, vm.roundState.value.phase)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

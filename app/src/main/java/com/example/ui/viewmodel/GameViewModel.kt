@@ -234,6 +234,7 @@ class GameViewModel(
                     if (!updated.add(packId)) updated.remove(packId)
                     state.copy(selectedQuestionPackIds = updated)
                 }
+                GameMode.AGE_QUESTIONS -> state
             }
         }
     }
@@ -252,6 +253,7 @@ class GameViewModel(
                         .filter { it.mode == GameMode.QUESTIONS && it.questionItems.isNotEmpty() }
                         .map { it.id }.toSet()
                 )
+                GameMode.AGE_QUESTIONS -> state
             }
         }
     }
@@ -261,6 +263,7 @@ class GameViewModel(
             when (state.selectedMode) {
                 GameMode.WORDS -> state.copy(selectedWordPackIds = emptySet())
                 GameMode.QUESTIONS -> state.copy(selectedQuestionPackIds = emptySet())
+                GameMode.AGE_QUESTIONS -> state
             }
         }
     }
@@ -395,6 +398,7 @@ class GameViewModel(
                     packId = chosenPack.id
                 )
             }
+            GameMode.AGE_QUESTIONS -> null
         }
     }
 

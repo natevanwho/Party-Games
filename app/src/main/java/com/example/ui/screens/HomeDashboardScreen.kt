@@ -44,9 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.ContentPack
+import com.example.ui.components.ActYourAgeGameBadge
 import com.example.ui.components.EmpireGameBadge
 import com.example.ui.components.ImposterGameBadge
 import com.example.ui.components.JustOneGameBadge
+import com.example.ui.components.MafiaGameBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 
@@ -58,6 +60,8 @@ fun HomeDashboardScreen(
     onOpenImposterParty: () -> Unit,
     onOpenJustOne: () -> Unit,
     onOpenEmpire: () -> Unit,
+    onOpenMafia: () -> Unit,
+    onOpenActYourAge: () -> Unit,
     onOpenPacks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -66,6 +70,9 @@ fun HomeDashboardScreen(
     }
     val totalFreshJustOneWords = remember(allPacks) {
         allPacks.filter { it.isForJustOne() }.sumOf { it.unplayedCount }
+    }
+    val totalActYourAgeCards = remember(allPacks) {
+        allPacks.filter { it.isForActYourAge() }.sumOf { it.itemCount }
     }
 
     Box(
@@ -184,6 +191,50 @@ fun HomeDashboardScreen(
                     buttonContentColor = MaterialTheme.colorScheme.onTertiary,
                     onClick = onOpenEmpire,
                     testTag = "dashboard_empire_card"
+                )
+            }
+
+            // Game 4: Mafia
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.mafia_title),
+                    tagline = "Night & Day Deduction · Dedicated Moderator",
+                    description = "Deal secret Mafia, Doctor, Detective, and bonus roles, pass the phone to peek, then let your Moderator guide every Night, Morning news, and Day vote.",
+                    badges = listOf(
+                        "4+ Players",
+                        "Moderator Console",
+                        "Doctor & Detective",
+                        "Optional Roles"
+                    ),
+                    buttonLabel = "Play Mafia",
+                    badgeIcon = { MafiaGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.primary,
+                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
+                    onClick = onOpenMafia,
+                    testTag = "dashboard_mafia_card"
+                )
+            }
+
+            // Game 5: Act Your Age
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.act_your_age_title),
+                    tagline = stringResource(R.string.act_your_age_subtitle),
+                    description = "Get a secret age 1–100, answer one question from each player's 5-card hand, then guess closest to score (exact hits award the actor +1 too!).",
+                    badges = listOf(
+                        "3+ Players",
+                        "1–100 Age Deck",
+                        "5-Card Hands",
+                        "$totalActYourAgeCards questions"
+                    ),
+                    buttonLabel = "Play Act Your Age",
+                    badgeIcon = { ActYourAgeGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.secondary,
+                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    onClick = onOpenActYourAge,
+                    testTag = "dashboard_act_your_age_card"
                 )
             }
 

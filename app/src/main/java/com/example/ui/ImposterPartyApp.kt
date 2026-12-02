@@ -26,21 +26,34 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.data.model.ActYourAgePhase
+import com.example.ui.screens.ActYourAgeGameOverScreen
+import com.example.ui.screens.ActYourAgePlayScreen
+import com.example.ui.screens.ActYourAgeSetupScreen
+import com.example.ui.screens.ActYourAgeTurnResultsScreen
 import com.example.ui.screens.EmpireScreen
 import com.example.ui.screens.HoldRevealScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.JustOneClueEntryScreen
 import com.example.ui.screens.JustOnePlayScreen
 import com.example.ui.screens.JustOneSetupScreen
+import com.example.ui.screens.MafiaHoldRevealScreen
+import com.example.ui.screens.MafiaModeratorConsoleScreen
+import com.example.ui.screens.MafiaModeratorHandoffScreen
+import com.example.ui.screens.MafiaPassRosterScreen
+import com.example.ui.screens.MafiaResultsScreen
+import com.example.ui.screens.MafiaSetupScreen
 import com.example.ui.screens.PacksScreen
 import com.example.ui.screens.PassAndPlayScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SpeakingOrderScreen
 import com.example.ui.screens.VotingScreen
+import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.JustOneViewModel
+import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.PacksViewModel
 
 object AppRoutes {
@@ -59,8 +72,19 @@ object AppRoutes {
 
     const val EMPIRE = "empire"
 
+    const val MAFIA_SETUP = "mafia_setup"
+    const val MAFIA_PASS = "mafia_pass"
+    const val MAFIA_HOLD_REVEAL = "mafia_hold/{playerId}"
+    const val MAFIA_HANDOFF = "mafia_handoff"
+    const val MAFIA_CONSOLE = "mafia_console"
+    const val MAFIA_RESULTS = "mafia_results"
+
+    const val ACT_YOUR_AGE_SETUP = "act_your_age_setup"
+    const val ACT_YOUR_AGE_PLAY = "act_your_age_play"
+
     fun holdReveal(playerId: String): String = "hold_reveal/$playerId"
     fun justOneClueEntry(seatIndex: Int): String = "just_one_clue/$seatIndex"
+    fun mafiaHoldReveal(playerId: String): String = "mafia_hold/$playerId"
 }
 
 @Composable
@@ -68,6 +92,8 @@ fun ImposterPartyApp(
     gameViewModel: GameViewModel,
     justOneViewModel: JustOneViewModel,
     empireViewModel: EmpireViewModel,
+    mafiaViewModel: MafiaViewModel,
+    actYourAgeViewModel: ActYourAgeViewModel,
     packsViewModel: PacksViewModel
 ) {
     val navController = rememberNavController()
@@ -87,6 +113,14 @@ fun ImposterPartyApp(
     val justOneRecentPlayers by justOneViewModel.recentPlayers.collectAsStateWithLifecycle()
 
     val empireUiState by empireViewModel.uiState.collectAsStateWithLifecycle()
+
+    val mafiaSetupState by mafiaViewModel.setupState.collectAsStateWithLifecycle()
+    val mafiaRoundState by mafiaViewModel.roundState.collectAsStateWithLifecycle()
+    val mafiaRecentPlayers by mafiaViewModel.recentPlayers.collectAsStateWithLifecycle()
+
+    val actYourAgeSetupState by actYourAgeViewModel.setupState.collectAsStateWithLifecycle()
+    val actYourAgeRoundState by actYourAgeViewModel.roundState.collectAsStateWithLifecycle()
+    val actYourAgeRecentPlayers by actYourAgeViewModel.recentPlayers.collectAsStateWithLifecycle()
 
     val allPacks by packsViewModel.allPacks.collectAsStateWithLifecycle()
     val editorState by packsViewModel.editorState.collectAsStateWithLifecycle()
@@ -174,6 +208,12 @@ fun ImposterPartyApp(
                     },
                     onOpenEmpire = {
                         navController.navigate(AppRoutes.EMPIRE)
+                    },
+                    onOpenMafia = {
+                        navController.navigate(AppRoutes.MAFIA_SETUP)
+                    },
+                    onOpenActYourAge = {
+                        navController.navigate(AppRoutes.ACT_YOUR_AGE_SETUP)
                     },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
@@ -454,6 +494,221 @@ fun ImposterPartyApp(
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
                     }
                 )
+            }
+
+            // ==================== MAFIA ROUTES ====================
+
+            composable(AppRoutes.MAFIA_SETUP) {
+                MafiaSetupScreen(
+                    setupState = mafiaSetupState,
+                    recentPlayers = mafiaRecentPlayers,
+                    onNameInputChange = mafiaViewModel::updatePlayerNameInput,
+                    onModeratorNameChange = mafiaViewModel::updateModeratorName,
+                    onAddPlayerFromInput = mafiaViewModel::addPlayerFromInput,
+                    onAddQuickPlayer = { name -> mafiaViewModel.addPlayerName(name) },
+                    onUseRecentCircle = { mafiaViewModel.loadRecentCircleIfEmpty(mafiaRecentPlayers) },
+                    onRemovePlayerAt = mafiaViewModel::removePlayerAt,
+                    onMovePlayerUp = mafiaViewModel::movePlayerUp,
+                    onMovePlayerDown = mafiaViewModel::movePlayerDown,
+                    onClearPlayers = mafiaViewModel::clearPlayers,
+                    onIncrementMafia = mafiaViewModel::incrementMafiaCount,
+                    onDecrementMafia = mafiaViewModel::decrementMafiaCount,
+                    onToggleDoctor = mafiaViewModel::toggleDoctor,
+                    onToggleDetective = mafiaViewModel::toggleDetective,
+                    onToggleGodfather = mafiaViewModel::toggleGodfather,
+                    onToggleJester = mafiaViewModel::toggleJester,
+                    onToggleMayor = mafiaViewModel::toggleMayor,
+                    onSelectTimerSeconds = mafiaViewModel::setDiscussionTimerOption,
+                    onDealRoles = {
+                        if (mafiaViewModel.startRound()) {
+                            navController.navigate(AppRoutes.MAFIA_PASS)
+                        }
+                    },
+                    onBackToHub = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable(AppRoutes.MAFIA_PASS) {
+                MafiaPassRosterScreen(
+                    roundState = mafiaRoundState,
+                    onSelectPlayer = { playerId ->
+                        navController.navigate(AppRoutes.mafiaHoldReveal(playerId))
+                    },
+                    onProceedToModeratorHandoff = {
+                        mafiaViewModel.proceedToModeratorHandoff()
+                        navController.navigate(AppRoutes.MAFIA_HANDOFF)
+                    },
+                    onConfirmExitRound = {
+                        mafiaViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.MAFIA_SETUP, inclusive = false)
+                    }
+                )
+            }
+
+            composable(
+                route = AppRoutes.MAFIA_HOLD_REVEAL,
+                arguments = listOf(navArgument("playerId") { type = NavType.StringType })
+            ) { entry ->
+                val playerId = entry.arguments?.getString("playerId").orEmpty()
+                val player = mafiaViewModel.getPlayerById(playerId)
+                if (player != null) {
+                    MafiaHoldRevealScreen(
+                        player = player,
+                        teammates = mafiaViewModel.getMafiaTeammatesFor(player),
+                        onDoneAndPass = {
+                            mafiaViewModel.markPlayerViewed(player.id)
+                            navController.popBackStack()
+                        },
+                        onBackWithoutDone = {
+                            navController.popBackStack()
+                        }
+                    )
+                }
+            }
+
+            composable(AppRoutes.MAFIA_HANDOFF) {
+                MafiaModeratorHandoffScreen(
+                    roundState = mafiaRoundState,
+                    onBeginNightOne = {
+                        mafiaViewModel.beginNightPhase()
+                        navController.navigate(AppRoutes.MAFIA_CONSOLE)
+                    },
+                    onConfirmExitRound = {
+                        mafiaViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.MAFIA_SETUP, inclusive = false)
+                    }
+                )
+            }
+
+            composable(AppRoutes.MAFIA_CONSOLE) {
+                MafiaModeratorConsoleScreen(
+                    roundState = mafiaRoundState,
+                    onToggleRoster = mafiaViewModel::toggleModeratorRoster,
+                    onConfirmMafiaTarget = mafiaViewModel::selectMafiaTarget,
+                    onConfirmDoctorSave = mafiaViewModel::selectDoctorSave,
+                    onSelectDetectiveTarget = mafiaViewModel::selectDetectiveTarget,
+                    onFinishDetectiveNight = mafiaViewModel::finishDetectiveAndOpenMorning,
+                    onProceedFromMorning = {
+                        val ended = mafiaRoundState.winner != null
+                        mafiaViewModel.proceedFromMorning()
+                        if (ended) {
+                            navController.navigate(AppRoutes.MAFIA_RESULTS)
+                        }
+                    },
+                    onToggleTimer = mafiaViewModel::toggleTimerRunning,
+                    onResetTimer = mafiaViewModel::resetTimer,
+                    onRevealMayor = mafiaViewModel::revealMayor,
+                    onConfirmDayElimination = mafiaViewModel::confirmDayElimination,
+                    onProceedFromDayResolution = {
+                        val ended = mafiaRoundState.winner != null
+                        mafiaViewModel.proceedFromDayResolution()
+                        if (ended) {
+                            navController.navigate(AppRoutes.MAFIA_RESULTS)
+                        }
+                    },
+                    onConfirmExitRound = {
+                        mafiaViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.MAFIA_SETUP, inclusive = false)
+                    }
+                )
+            }
+
+            composable(AppRoutes.MAFIA_RESULTS) {
+                MafiaResultsScreen(
+                    roundState = mafiaRoundState,
+                    onPlayAgainSameCircle = {
+                        mafiaViewModel.playAgainSameCircle()
+                        navController.navigate(AppRoutes.MAFIA_PASS) {
+                            popUpTo(AppRoutes.MAFIA_SETUP) { inclusive = false }
+                        }
+                    },
+                    onEditSetup = {
+                        mafiaViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.MAFIA_SETUP, inclusive = false)
+                    },
+                    onBackToHub = {
+                        mafiaViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
+            }
+
+            // ==================== ACT YOUR AGE ROUTES ====================
+
+            composable(AppRoutes.ACT_YOUR_AGE_SETUP) {
+                ActYourAgeSetupScreen(
+                    setupState = actYourAgeSetupState,
+                    recentPlayers = actYourAgeRecentPlayers,
+                    onNameInputChange = actYourAgeViewModel::updatePlayerNameInput,
+                    onAddPlayerFromInput = actYourAgeViewModel::addPlayerFromInput,
+                    onAddQuickPlayer = { name -> actYourAgeViewModel.addPlayerName(name) },
+                    onUseRecentCircle = { actYourAgeViewModel.loadRecentCircleIfEmpty(actYourAgeRecentPlayers) },
+                    onRemovePlayerAt = actYourAgeViewModel::removePlayerAt,
+                    onMovePlayerUp = actYourAgeViewModel::movePlayerUp,
+                    onMovePlayerDown = actYourAgeViewModel::movePlayerDown,
+                    onClearPlayers = actYourAgeViewModel::clearPlayers,
+                    onSelectRotations = actYourAgeViewModel::selectRotations,
+                    onStartGame = {
+                        if (actYourAgeViewModel.startGame()) {
+                            navController.navigate(AppRoutes.ACT_YOUR_AGE_PLAY)
+                        }
+                    },
+                    onBackToHub = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable(AppRoutes.ACT_YOUR_AGE_PLAY) {
+                when (actYourAgeRoundState.phase) {
+                    ActYourAgePhase.TURN_RESULTS -> {
+                        ActYourAgeTurnResultsScreen(
+                            roundState = actYourAgeRoundState,
+                            onAdvanceNextTurn = actYourAgeViewModel::advanceAfterTurnResults,
+                            onConfirmExitGame = {
+                                actYourAgeViewModel.resetToSetup()
+                                navController.popBackStack(AppRoutes.ACT_YOUR_AGE_SETUP, inclusive = false)
+                            }
+                        )
+                    }
+                    ActYourAgePhase.GAME_OVER -> {
+                        ActYourAgeGameOverScreen(
+                            roundState = actYourAgeRoundState,
+                            onPlayAgainSameCircle = {
+                                actYourAgeViewModel.playAgainSameCircle()
+                            },
+                            onEditSetup = {
+                                actYourAgeViewModel.resetToSetup()
+                                navController.popBackStack(AppRoutes.ACT_YOUR_AGE_SETUP, inclusive = false)
+                            },
+                            onBackToHub = {
+                                actYourAgeViewModel.resetToSetup()
+                                navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                            }
+                        )
+                    }
+                    else -> {
+                        ActYourAgePlayScreen(
+                            roundState = actYourAgeRoundState,
+                            onReadyForQuestions = actYourAgeViewModel::proceedFromActorRevealToQuestions,
+                            onOpenGuesserHand = actYourAgeViewModel::openActiveGuesserHand,
+                            onSelectQuestionCard = actYourAgeViewModel::selectQuestionCard,
+                            onConfirmQuestionAsked = actYourAgeViewModel::confirmQuestionAskedAndDrawReplacement,
+                            onOpenGuesserInput = actYourAgeViewModel::openActiveGuesserInput,
+                            onAppendDigit = actYourAgeViewModel::appendGuessDigit,
+                            onBackspaceDigit = actYourAgeViewModel::backspaceGuessDigit,
+                            onClearGuess = actYourAgeViewModel::clearGuessInput,
+                            onNudgeGuess = actYourAgeViewModel::nudgeGuessAge,
+                            onSubmitGuess = actYourAgeViewModel::submitActivePlayerGuess,
+                            onConfirmExitGame = {
+                                actYourAgeViewModel.resetToSetup()
+                                navController.popBackStack(AppRoutes.ACT_YOUR_AGE_SETUP, inclusive = false)
+                            }
+                        )
+                    }
+                }
             }
         }
     }

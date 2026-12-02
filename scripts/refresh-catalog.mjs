@@ -19,7 +19,7 @@ const MODEL_CANDIDATES = [
 ].filter(Boolean);
 
 const SYSTEM_INSTRUCTION = [
-  "You create clean, clever, all-ages prompts for a social party game hub called Party Games (Imposter & Just One).",
+  "You create clean, clever, all-ages prompts for a social party game hub called Party Games (Imposter, Just One & Act Your Age).",
   "STRICT CONTENT RULES:",
   "- Everything MUST be 100% clean, PG, and suitable for friends, families, teens, and classrooms.",
   "- ZERO profanity, crude humor, adult themes, dating/romance innuendo, alcohol/drugs, politics, or dark/violent topics.",
@@ -90,6 +90,27 @@ const GROUPED_QUESTIONS_SCHEMA = {
           }
         },
         required: ["packId", "pairs"]
+      }
+    }
+  },
+  required: ["groups"]
+};
+
+const GROUPED_AGE_QUESTIONS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    groups: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          packId: { type: "STRING" },
+          questions: {
+            type: "ARRAY",
+            items: { type: "STRING" }
+          }
+        },
+        required: ["packId", "questions"]
       }
     }
   },
@@ -212,13 +233,40 @@ function buildQuestionsPrompt(packs, countPerPack, historyMap) {
   ].join("\n");
 }
 
-async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap, crossGameWords }) {
-  const prompt =
-    mode === "WORDS"
-      ? buildWordsPrompt(packs, countPerPack, historyMap, crossGameWords)
-      : buildQuestionsPrompt(packs, countPerPack, historyMap);
+function buildAgeQuestionsPrompt(packs, countPerPack, historyMap) {
+  const specs = packs
+    .map((pack) => {
+      const currentAvoid = (pack.prompts ?? [])
+        .slice(-45)
+        .map((p) => p.question ?? p.word ?? "");
+      const historyAvoid = (historyMap[pack.id] ?? []).slice(-60);
+      const avoidList = Array.from(new Set([...currentAvoid, ...historyAvoid]))
+        .slice(-80)
+        .join(" | ");
+      return `- packId="${pack.id}", theme="${pack.title}" (${pack.description}), avoid=[${avoidList}]`;
+    })
+    .join("\n");
 
-  const schema = mode === "WORDS" ? GROUPED_WORDS_SCHEMA : GROUPED_QUESTIONS_SCHEMA;
+  return [
+    `Generate ${countPerPack} fresh, clean question cards for the party game Act Your Age for EACH of the following pack(s).`,
+    "HOW THE GAME WORKS: One player secretly pretends to be a random age between 1 and 100. Other players ask one of these questions aloud to guess that secret age based on how they answer in character.",
+    "RULES FOR EVERY QUESTION:",
+    "1. Open-ended, playful, all-ages questions about habits, daily routines, favorite snacks, tech/media familiarity, travel, weekend energy, memories, or hypothetical choices where a 5-year-old, 16-year-old, 35-year-old, and 75-year-old would naturally answer differently.",
+    "2. STRICTLY FORBIDDEN: Never ask 'How old are you?', 'What is your age?', 'What year were you born?', or generation labels like Millennial / Gen Z / Boomer.",
+    "3. Keep each question concise (1 sentence, 10–140 chars), 100% clean PG, and completely distinct from the avoid list:",
+    specs
+  ].join("\n");
+}
+
+async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap, crossGameWords }) {
+  const prompt = whenPrompt(mode, packs, countPerPack, historyMap, crossGameWords);
+
+  const schema =
+    mode === "WORDS"
+      ? GROUPED_WORDS_SCHEMA
+      : mode === "AGE_QUESTIONS"
+        ? GROUPED_AGE_QUESTIONS_SCHEMA
+        : GROUPED_QUESTIONS_SCHEMA;
   const parsed = await callGemini({ apiKey, prompt, responseSchema: schema });
   const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
   const result = new Map();
@@ -226,12 +274,23 @@ async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap,
   for (const group of groups) {
     const id = String(group?.packId ?? "").trim();
     if (!id) continue;
-    const candidates = mode === "WORDS" ? group?.words : group?.pairs;
+    const candidates =
+      mode === "WORDS"
+        ? group?.words
+        : mode === "AGE_QUESTIONS"
+          ? group?.questions
+          : group?.pairs;
     if (Array.isArray(candidates) && candidates.length > 0) {
       result.set(id, candidates);
     }
   }
   return result;
+}
+
+function whenPrompt(mode, packs, countPerPack, historyMap, crossGameWords) {
+  if (mode === "WORDS") return buildWordsPrompt(packs, countPerPack, historyMap, crossGameWords);
+  if (mode === "AGE_QUESTIONS") return buildAgeQuestionsPrompt(packs, countPerPack, historyMap);
+  return buildQuestionsPrompt(packs, countPerPack, historyMap);
 }
 
 async function main() {
@@ -272,13 +331,19 @@ async function main() {
         ? collectCrossGameWords(Array.from(updatedById.values()), batch.targetGame)
         : [];
 
+    const batchItemsPerPack =
+      batch.mode === "AGE_QUESTIONS" ? Math.max(options.itemsPerPack, 35) : options.itemsPerPack;
+    const batchMaxPerPack =
+      batch.mode === "AGE_QUESTIONS" ? Math.max(options.maxPerPack, 250) : options.maxPerPack;
+    const batchMaxHistory = batch.mode === "AGE_QUESTIONS" ? 500 : 360;
+
     let candidateMap = new Map();
     try {
       candidateMap = await generateBatchMap({
         apiKey,
         mode: batch.mode,
         packs: batch.packs,
-        countPerPack: options.itemsPerPack,
+        countPerPack: batchItemsPerPack,
         historyMap,
         crossGameWords
       });
@@ -295,7 +360,7 @@ async function main() {
             apiKey,
             mode: pack.mode,
             packs: [pack],
-            countPerPack: options.itemsPerPack,
+            countPerPack: batchItemsPerPack,
             historyMap,
             crossGameWords
           });
@@ -312,14 +377,20 @@ async function main() {
           candidates,
           historyKeys: historyMap[pack.id] ?? [],
           crossGameWords,
-          maxPerPack: options.maxPerPack,
-          maxHistory: 360,
+          maxPerPack: batchMaxPerPack,
+          maxHistory: batchMaxHistory,
           stamp
         });
         updatedById.set(pack.id, merged.updatedPack);
         historyMap[pack.id] = merged.updatedHistory;
         totalAdded += merged.addedCount;
-        console.log(`  -> ${pack.title}: +${merged.addedCount} accepted (pool size ${batch.mode === "WORDS" ? merged.updatedPack.words.length : merged.updatedPack.questions.length}/${options.maxPerPack})`);
+        const poolLen =
+          batch.mode === "WORDS"
+            ? merged.updatedPack.words.length
+            : batch.mode === "AGE_QUESTIONS"
+              ? merged.updatedPack.prompts.length
+              : merged.updatedPack.questions.length;
+        console.log(`  -> ${pack.title}: +${merged.addedCount} accepted (pool size ${poolLen}/${batchMaxPerPack})`);
       }
     }
 

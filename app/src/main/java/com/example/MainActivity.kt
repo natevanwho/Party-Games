@@ -14,9 +14,11 @@ import com.example.data.sync.CatalogSyncScheduler
 import com.example.data.sync.GitHubCatalogClient
 import com.example.ui.ImposterPartyApp
 import com.example.ui.theme.ImposterPartyTheme
+import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.JustOneViewModel
+import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.PacksViewModel
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +42,12 @@ class MainActivity : ComponentActivity() {
                 val empireViewModel: EmpireViewModel = viewModel(
                     factory = EmpireViewModel.Factory()
                 )
+                val mafiaViewModel: MafiaViewModel = viewModel(
+                    factory = MafiaViewModel.Factory(repository)
+                )
+                val actYourAgeViewModel: ActYourAgeViewModel = viewModel(
+                    factory = ActYourAgeViewModel.Factory(repository)
+                )
                 val packsViewModel: PacksViewModel = viewModel(
                     factory = PacksViewModel.Factory(repository, catalogClient)
                 )
@@ -59,6 +67,8 @@ class MainActivity : ComponentActivity() {
                     gameViewModel = gameViewModel,
                     justOneViewModel = justOneViewModel,
                     empireViewModel = empireViewModel,
+                    mafiaViewModel = mafiaViewModel,
+                    actYourAgeViewModel = actYourAgeViewModel,
                     packsViewModel = packsViewModel
                 )
             }

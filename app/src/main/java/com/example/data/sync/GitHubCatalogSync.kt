@@ -6,6 +6,7 @@ import com.example.data.model.PackTargetGame
 import com.example.data.model.QuestionItem
 import com.example.data.model.WordItem
 import com.example.data.model.clueStemKey
+import com.example.data.model.isActYourAgeQuestionValid
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import kotlinx.coroutines.Dispatchers
@@ -107,90 +108,134 @@ fun parseCatalogPayload(jsonText: String): RemoteCatalogPayload {
             val targetStr = obj.optString("targetGame", "IMPOSTER").trim().uppercase()
             val parsedTarget = runCatching { PackTargetGame.valueOf(targetStr) }
                 .getOrDefault(PackTargetGame.IMPOSTER)
-            val targetGame = if (mode == GameMode.QUESTIONS) PackTargetGame.IMPOSTER else parsedTarget
+            val targetGame = when (mode) {
+                GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
+                GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+                GameMode.WORDS -> parsedTarget
+            }
             val category = obj.optString("category", title).trim().ifEmpty { title }
             val description = obj.optString("description", "").trim()
 
-            if (mode == GameMode.WORDS) {
-                val wordsArray = obj.optJSONArray("words") ?: continue
-                val seenKeys = mutableSetOf<String>()
-                val words = buildList {
-                    for (wIdx in 0 until wordsArray.length()) {
-                        val wordObj = wordsArray.optJSONObject(wIdx)
-                        val wordId = wordObj?.optString("id", "")?.trim().orEmpty()
-                        val wordText = (wordObj?.optString("word", "") ?: wordsArray.optString(wIdx, ""))
-                            .trim()
-                        if (wordText.isEmpty()) continue
-                        if (targetGame == PackTargetGame.JUST_ONE && !isSingleWordClueValid(wordText)) {
-                            continue
-                        }
-                        val key = if (targetGame == PackTargetGame.JUST_ONE) {
-                            clueStemKey(wordText)
-                        } else {
-                            normalizePromptKey(wordText)
-                        }
-                        if (key.isNotEmpty() && seenKeys.add(key)) {
-                            add(
-                                WordItem(
-                                    id = wordId.ifEmpty { "gh_w_${id}_$wIdx" },
-                                    category = category,
-                                    word = wordText
+            when (mode) {
+                GameMode.WORDS -> {
+                    val wordsArray = obj.optJSONArray("words") ?: continue
+                    val seenKeys = mutableSetOf<String>()
+                    val words = buildList {
+                        for (wIdx in 0 until wordsArray.length()) {
+                            val wordObj = wordsArray.optJSONObject(wIdx)
+                            val wordId = wordObj?.optString("id", "")?.trim().orEmpty()
+                            val wordText = (wordObj?.optString("word", "") ?: wordsArray.optString(wIdx, ""))
+                                .trim()
+                            if (wordText.isEmpty()) continue
+                            if (targetGame == PackTargetGame.JUST_ONE && !isSingleWordClueValid(wordText)) {
+                                continue
+                            }
+                            val key = if (targetGame == PackTargetGame.JUST_ONE) {
+                                clueStemKey(wordText)
+                            } else {
+                                normalizePromptKey(wordText)
+                            }
+                            if (key.isNotEmpty() && seenKeys.add(key)) {
+                                add(
+                                    WordItem(
+                                        id = wordId.ifEmpty { "gh_w_${id}_$wIdx" },
+                                        category = category,
+                                        word = wordText
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
-                }
-                if (words.isNotEmpty()) {
-                    add(
-                        RemoteCatalogPack(
-                            id = id,
-                            title = title,
-                            description = description,
-                            mode = mode,
-                            targetGame = targetGame,
-                            category = category,
-                            words = words
+                    if (words.isNotEmpty()) {
+                        add(
+                            RemoteCatalogPack(
+                                id = id,
+                                title = title,
+                                description = description,
+                                mode = mode,
+                                targetGame = targetGame,
+                                category = category,
+                                words = words
+                            )
                         )
-                    )
+                    }
                 }
-            } else {
-                val qArray = obj.optJSONArray("questions") ?: continue
-                val seenKeys = mutableSetOf<String>()
-                val questions = buildList {
-                    for (qIdx in 0 until qArray.length()) {
-                        val qObj = qArray.optJSONObject(qIdx) ?: continue
-                        val qId = qObj.optString("id", "").trim()
-                        val mainQ = qObj.optString("mainQuestion", "").trim()
-                        val imposterQ = qObj.optString("imposterQuestion", "").trim()
-                        if (mainQ.isEmpty() || imposterQ.isEmpty()) continue
-                        if (normalizePromptKey(mainQ) == normalizePromptKey(imposterQ)) continue
-                        if (isSimpleNumberQuestion(mainQ) || isSimpleNumberQuestion(imposterQ)) continue
+                GameMode.AGE_QUESTIONS -> {
+                    val promptArray = obj.optJSONArray("prompts") ?: obj.optJSONArray("words") ?: continue
+                    val seenKeys = mutableSetOf<String>()
+                    val prompts = buildList {
+                        for (pIdx in 0 until promptArray.length()) {
+                            val pObj = promptArray.optJSONObject(pIdx)
+                            val pId = pObj?.optString("id", "")?.trim().orEmpty()
+                            val rawText = pObj?.optString("question", "")?.trim()
+                                ?.ifEmpty { pObj.optString("word", "").trim() }
+                                ?: promptArray.optString(pIdx, "").trim()
+                            if (!isActYourAgeQuestionValid(rawText)) continue
+                            val key = normalizePromptKey(rawText)
+                            if (key.isNotEmpty() && seenKeys.add(key)) {
+                                add(
+                                    WordItem(
+                                        id = pId.ifEmpty { "gh_aya_${id}_$pIdx" },
+                                        category = category,
+                                        word = rawText
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (prompts.isNotEmpty()) {
+                        add(
+                            RemoteCatalogPack(
+                                id = id,
+                                title = title,
+                                description = description,
+                                mode = mode,
+                                targetGame = targetGame,
+                                category = category,
+                                words = prompts
+                            )
+                        )
+                    }
+                }
+                GameMode.QUESTIONS -> {
+                    val qArray = obj.optJSONArray("questions") ?: continue
+                    val seenKeys = mutableSetOf<String>()
+                    val questions = buildList {
+                        for (qIdx in 0 until qArray.length()) {
+                            val qObj = qArray.optJSONObject(qIdx) ?: continue
+                            val qId = qObj.optString("id", "").trim()
+                            val mainQ = qObj.optString("mainQuestion", "").trim()
+                            val imposterQ = qObj.optString("imposterQuestion", "").trim()
+                            if (mainQ.isEmpty() || imposterQ.isEmpty()) continue
+                            if (normalizePromptKey(mainQ) == normalizePromptKey(imposterQ)) continue
+                            if (isSimpleNumberQuestion(mainQ) || isSimpleNumberQuestion(imposterQ)) continue
 
-                        val key = normalizePromptKey(mainQ)
-                        if (key.isNotEmpty() && seenKeys.add(key)) {
-                            add(
-                                QuestionItem(
-                                    id = qId.ifEmpty { "gh_q_${id}_$qIdx" },
-                                    category = category,
-                                    mainQuestion = mainQ,
-                                    imposterQuestion = imposterQ
+                            val key = normalizePromptKey(mainQ)
+                            if (key.isNotEmpty() && seenKeys.add(key)) {
+                                add(
+                                    QuestionItem(
+                                        id = qId.ifEmpty { "gh_q_${id}_$qIdx" },
+                                        category = category,
+                                        mainQuestion = mainQ,
+                                        imposterQuestion = imposterQ
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
-                }
-                if (questions.isNotEmpty()) {
-                    add(
-                        RemoteCatalogPack(
-                            id = id,
-                            title = title,
-                            description = description,
-                            mode = mode,
-                            targetGame = targetGame,
-                            category = category,
-                            questions = questions
+                    if (questions.isNotEmpty()) {
+                        add(
+                            RemoteCatalogPack(
+                                id = id,
+                                title = title,
+                                description = description,
+                                mode = mode,
+                                targetGame = targetGame,
+                                category = category,
+                                questions = questions
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

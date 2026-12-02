@@ -34,6 +34,9 @@ export function pluralStemKey(raw) {
   return clean;
 }
 
+export const DIRECT_AGE_GIVEAWAY_REGEX =
+  /\b(?:how old are you|what(?:'s| is) your age|what year were you born|when were you born|what decade were you born|what grade are you in|what generation are you|are you a (?:boomer|millennial|gen ?z|gen ?x|baby boomer|teenager|toddler|senior citizen))\b/i;
+
 export function isSingleWordClueValid(word) {
   const trimmed = String(word ?? "").trim();
   if (!trimmed || WHITESPACE_REGEX.test(trimmed)) return false;
@@ -42,6 +45,12 @@ export function isSingleWordClueValid(word) {
 
 export function isSimpleNumberQuestion(question) {
   return SIMPLE_NUMBER_QUESTION_REGEX.test(String(question ?? "").trim());
+}
+
+export function isAgeQuestionValid(question) {
+  const trimmed = String(question ?? "").trim();
+  if (trimmed.length < 10 || trimmed.length > 150) return false;
+  return !DIRECT_AGE_GIVEAWAY_REGEX.test(trimmed);
 }
 
 export function isQuestionPairValid(mainQuestion, imposterQuestion) {
@@ -108,11 +117,20 @@ export function mergePackRefresh({
   maxHistory = 360,
   stamp = Date.now()
 }) {
-  const isWords = pack.mode === "WORDS";
-  const currentItems = isWords ? (pack.words ?? []) : (pack.questions ?? []);
+  const mode = pack.mode;
+  const isWords = mode === "WORDS";
+  const isAgeQuestions = mode === "AGE_QUESTIONS";
+
+  const currentItems = isWords
+    ? (pack.words ?? [])
+    : isAgeQuestions
+      ? (pack.prompts ?? pack.words ?? [])
+      : (pack.questions ?? []);
   const currentTexts = isWords
     ? currentItems.map((item) => item.word)
-    : currentItems.map((item) => item.mainQuestion);
+    : isAgeQuestions
+      ? currentItems.map((item) => item.question ?? item.word)
+      : currentItems.map((item) => item.mainQuestion);
 
   const forbidden = buildForbiddenKeys({
     currentTexts,
@@ -139,6 +157,21 @@ export function mergePackRefresh({
       accepted.push({
         id: `gh_w_${shortTag}_${stamp}_${idx}`,
         word
+      });
+    });
+  } else if (isAgeQuestions) {
+    candidates.forEach((rawQuestion, idx) => {
+      const question = String(rawQuestion ?? "").trim().replace(/\s+/g, " ");
+      if (!isAgeQuestionValid(question)) return;
+      if (hasDuplicateKey(question, forbidden, false)) return;
+
+      markUsedKey(question, forbidden);
+      const normKey = normalizePromptKey(question);
+      if (normKey) nextHistory.push(normKey);
+
+      accepted.push({
+        id: `gh_aya_${shortTag}_${stamp}_${idx}`,
+        question
       });
     });
   } else {
@@ -170,7 +203,9 @@ export function mergePackRefresh({
 
   const updatedPack = isWords
     ? { ...pack, words: trimmed }
-    : { ...pack, questions: trimmed };
+    : isAgeQuestions
+      ? { ...pack, prompts: trimmed }
+      : { ...pack, questions: trimmed };
 
   return {
     updatedPack,

@@ -498,3 +498,213 @@ fun EmpireHowToPlaySheet(onDismiss: () -> Unit) {
     }
 }
 
+@Composable
+fun MafiaGameBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp
+) {
+    val cardWidth = size * 0.72f
+    val cardHeight = size * 0.88f
+    val corner = (size.value * 0.22f).dp
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = -10f
+                    translationX = -size.value * 0.14f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+        ) {}
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = 6f
+                    translationX = size.value * 0.06f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.primary,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+            shadowElevation = 2.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_mafia_fedora),
+                    contentDescription = "Mafia game icon",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(size * 0.56f)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MafiaHowToPlaySheet(onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "How to Play Mafia",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            GuideRow(
+                icon = Icons.Rounded.TouchApp,
+                title = "1. Pass & Hold to Peek Your Role",
+                body = "Add players in seating order and choose one Dedicated Moderator outside the circle. Pass the phone around so each player holds to read their secret role and Mafia teammates."
+            )
+            GuideRow(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "2. Night Phase (Moderator Guided)",
+                body = "Everyone closes their eyes. The Moderator silently collects the Mafia's target, the Doctor's save (never the same person two nights in a row), and the Detective's check."
+            )
+            GuideRow(
+                icon = Icons.Rounded.Forum,
+                title = "3. Morning News & Day Discussion",
+                body = "The Moderator announces if someone was saved or eliminated—and immediately reveals an eliminated player's role. Then the living Town debates!"
+            )
+            GuideRow(
+                icon = Icons.Rounded.HowToVote,
+                title = "4. Day Vote & Win Conditions",
+                body = "Town votes to eliminate one suspect (or skips). Town wins when all Mafia are out; Mafia wins when they equal or outnumber remaining players; Jester wins if Town votes them out!"
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("Got It")
+            }
+        }
+    }
+}
+
+@Composable
+fun ActYourAgeGameBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp
+) {
+    val cardWidth = size * 0.72f
+    val cardHeight = size * 0.88f
+    val corner = (size.value * 0.22f).dp
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = 10f
+                    translationX = size.value * 0.14f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {}
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = -6f
+                    translationX = -size.value * 0.06f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.secondary,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+            shadowElevation = 2.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_act_your_age_cake),
+                    contentDescription = "Act Your Age icon",
+                    tint = MaterialTheme.colorScheme.onSecondary,
+                    modifier = Modifier.size(size * 0.56f)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActYourAgeHowToPlaySheet(onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "How to Play Act Your Age",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            GuideRow(
+                icon = Icons.Rounded.TouchApp,
+                title = "1. Peek Your Secret Age (1–100)",
+                body = "One player is the Actor each turn and holds to reveal a non-repeating age from 1 to 100. Stay in character for that age—never say the number directly!"
+            )
+            GuideRow(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "2. Persistent 5-Card Question Hands",
+                body = "Every player starts with 5 question cards. On your turn, pick 1 card to ask the Actor aloud, keep your other 4 cards, and automatically draw 1 new card!"
+            )
+            GuideRow(
+                icon = Icons.Rounded.Forum,
+                title = "3. Lock In Secret Guesses",
+                body = "After everyone asks a question and hears the Actor's answers, pass the phone around so each guesser secretly enters an age from 1 to 100."
+            )
+            GuideRow(
+                icon = Icons.Rounded.HowToVote,
+                title = "4. Closest Wins + Exact Bonus",
+                body = "The closest guesser earns 1 point (ties both earn 1 point!). If anyone hits the exact age, the Actor ALSO earns 1 bonus point!"
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("Got It")
+            }
+        }
+    }
+}
+
+
+

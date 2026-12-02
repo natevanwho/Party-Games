@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   collectCrossGameWords,
+  isAgeQuestionValid,
   isQuestionPairValid,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
@@ -27,6 +28,17 @@ test("isQuestionPairValid blocks numbers, duplicates, and blanks", () => {
       "What's your favorite ice cream flavor?",
       "What ice cream flavor melts way too fast?"
     ),
+    true
+  );
+});
+
+test("isAgeQuestionValid blocks direct age/birthyear giveaways and accepts playful questions", () => {
+  assert.equal(isAgeQuestionValid("How old are you right now?"), false);
+  assert.equal(isAgeQuestionValid("What year were you born?"), false);
+  assert.equal(isAgeQuestionValid("Are you a Millennial or older?"), false);
+  assert.equal(isAgeQuestionValid("Too short"), false);
+  assert.equal(
+    isAgeQuestionValid("What time did you wake up this morning, and how did you feel about it?"),
     true
   );
 });
@@ -73,6 +85,42 @@ test("mergePackRefresh deduplicates plurals, isolates cross-game words, and caps
   assert.equal(updatedHistory.includes("narwhal"), true);
 });
 
+test("mergePackRefresh supports AGE_QUESTIONS up to 250 cards and blocks direct age giveaways", () => {
+  const pack = {
+    id: "builtin_act_your_age_mixed",
+    title: "Act Your Age: All-Ages Mix",
+    mode: "AGE_QUESTIONS",
+    targetGame: "ACT_YOUR_AGE",
+    prompts: Array.from({ length: 230 }, (_, idx) => ({
+      id: `aya_${idx}`,
+      question: `Sample age acting prompt number ${idx}?`
+    }))
+  };
+
+  const candidates = [
+    "How old are you really?", // blocked direct giveaway
+    "What year were you born?", // blocked direct giveaway
+    "Sample age acting prompt number 5?", // duplicate -> blocked
+    ...Array.from({ length: 30 }, (_, idx) => `Fresh question about weekend habits #${idx}?`)
+  ];
+
+  const { updatedPack, addedCount } = mergePackRefresh({
+    pack,
+    candidates,
+    historyKeys: [],
+    maxPerPack: 250,
+    maxHistory: 500,
+    stamp: 1700000000
+  });
+
+  assert.equal(addedCount, 30);
+  assert.equal(updatedPack.prompts.length, 250);
+  assert.equal(
+    updatedPack.prompts.some((p) => p.question === "Fresh question about weekend habits #29?"),
+    true
+  );
+});
+
 test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs", () => {
   const packs = [
     { id: "w1", mode: "WORDS", targetGame: "IMPOSTER" },
@@ -80,14 +128,15 @@ test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs
     { id: "w3", mode: "WORDS", targetGame: "IMPOSTER" },
     { id: "j1", mode: "WORDS", targetGame: "JUST_ONE" },
     { id: "j2", mode: "WORDS", targetGame: "JUST_ONE" },
-    { id: "q1", mode: "QUESTIONS", targetGame: "IMPOSTER" }
+    { id: "q1", mode: "QUESTIONS", targetGame: "IMPOSTER" },
+    { id: "a1", mode: "AGE_QUESTIONS", targetGame: "ACT_YOUR_AGE" }
   ];
 
   const batches = pairPacksIntoBatches(packs, 2);
-  assert.equal(batches.length, 4);
+  assert.equal(batches.length, 5);
   assert.deepEqual(
     batches.map((b) => b.packs.map((p) => p.id)),
-    [["w1", "w2"], ["w3"], ["j1", "j2"], ["q1"]]
+    [["w1", "w2"], ["w3"], ["j1", "j2"], ["q1"], ["a1"]]
   );
   assert.deepEqual(
     collectCrossGameWords(
@@ -96,4 +145,5 @@ test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs
     ),
     ["Campfire"]
   );
+  assert.deepEqual(collectCrossGameWords(packs, "ACT_YOUR_AGE"), []);
 });
