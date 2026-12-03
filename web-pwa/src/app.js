@@ -1750,9 +1750,28 @@ async function init() {
   });
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {
-      // Service worker requires HTTPS or localhost
-    });
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((reg) => {
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") {
+            reg.update().catch(() => {});
+            const last = state.persisted.syncConfig?.lastSyncedAt
+              ? Date.parse(state.persisted.syncConfig.lastSyncedAt)
+              : 0;
+            if (
+              state.persisted.syncConfig?.autoSync &&
+              navigator.onLine !== false &&
+              Date.now() - last > 3600_000
+            ) {
+              actions.packsSyncNow(false);
+            }
+          }
+        });
+      })
+      .catch(() => {
+        // Service worker requires HTTPS or localhost
+      });
   }
 
   if (state.persisted.syncConfig?.autoSync && (typeof navigator === "undefined" || navigator.onLine !== false)) {

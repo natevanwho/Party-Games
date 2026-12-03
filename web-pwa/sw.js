@@ -1,4 +1,4 @@
-const CACHE_NAME = "party-games-pwa-v2";
+const CACHE_NAME = "party-games-pwa-__PWA_CACHE_VERSION__";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -42,6 +42,30 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+async function networkFirstWithTimeout(request, cacheKeyOverride = null, timeoutMs = 2500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(request.url, {
+      cache: "no-cache",
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (response && response.ok) {
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(cacheKeyOverride || request, copy));
+      return response;
+    }
+  } catch {
+    clearTimeout(timer);
+  }
+  const cached =
+    (await caches.match(request)) ||
+    (cacheKeyOverride ? await caches.match(cacheKeyOverride) : null);
+  if (cached) return cached;
+  return fetch(request);
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -52,37 +76,24 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Catalog JSON is always network-first with offline cache fallback
-  if (url.pathname.endsWith("/catalog.json")) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request))
-    );
-    return;
-  }
-
-  // Navigation requests fall back to cached index.html offline
+  // Navigation requests & app shell/code/catalog use network-first with fast offline fallback
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
-          return response;
-        })
-        .catch(() => caches.match("./index.html"))
-    );
+    event.respondWith(networkFirstWithTimeout(request, "./index.html"));
     return;
   }
 
-  // Stale-while-revalidate for local static assets
+  if (
+    url.pathname.endsWith("/catalog.json") ||
+    url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".css") ||
+    url.pathname.endsWith(".webmanifest") ||
+    url.pathname.endsWith(".html")
+  ) {
+    event.respondWith(networkFirstWithTimeout(request));
+    return;
+  }
+
+  // Stale-while-revalidate for static icon images
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

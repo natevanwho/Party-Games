@@ -36,6 +36,7 @@ jobs:
           cp -r web-pwa/. _site/
           rm -rf _site/tests
           cp catalog.json _site/catalog.json
+          sed -i "s/__PWA_CACHE_VERSION__/${{ github.sha }}/g" _site/sw.js
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
