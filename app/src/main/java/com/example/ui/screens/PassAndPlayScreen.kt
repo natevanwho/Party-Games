@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Visibility
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.HowToPlaySheet
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.ActiveRoundState
 
@@ -59,9 +61,14 @@ fun PassAndPlayScreen(
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
 
     BackHandler {
         showExitDialog = true
+    }
+
+    if (showGuideSheet) {
+        HowToPlaySheet(onDismiss = { showGuideSheet = false })
     }
 
     if (showExitDialog) {
@@ -108,6 +115,17 @@ fun PassAndPlayScreen(
                         text = stringResource(R.string.pass_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = { showGuideSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("imposter_pass_help_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = "How to play Imposter"
                     )
                 }
                 IconButton(

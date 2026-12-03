@@ -5,32 +5,53 @@ import {
   GameMode,
   JustOneDeckLengthMode,
   JustOneOutcome,
+  MafiaRole,
+  MafiaWinner,
+  PackTargetGame,
   applyJustOneScoreStep,
   areJustOneWordsSimilar,
   autoFlagDuplicateClues,
+  buildShuffledAgeDeck,
   buildShuffledEmpireList,
   cluesMatchMysteryWord,
   computeJustOneTierTitle,
+  dealMafiaPlayers,
+  evaluateMafiaWinner,
   getSpeakingOrder,
   getTurnPositionFor,
+  isActYourAgeQuestionValid,
   isJustOneClueCanceled,
+  isPackForActYourAge,
   isPackForImposter,
   isPackForJustOne,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
+  playCardAndDrawReplacement,
   resolveJustOneDeckSize,
-  validateEmpireFakeNames
+  resolveMafiaNight,
+  scoreActYourAgeTurn,
+  validateEmpireFakeNames,
+  validateMafiaRoleConfig
 } from "../src/logic.js";
+import {
+  DEFAULT_GITHUB_RAW_URL,
+  formatCatalogSourceDisplay,
+  mergeRemoteCatalogIntoOverlays,
+  resolveGitHubCatalogUrl
+} from "../src/sync.js";
 
-test("built-in catalog has 18 packs with disjoint Imposter and Just One word sets", () => {
-  assert.equal(BUILT_IN_PACKS.length, 18);
+test("built-in catalog has 19 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
+  assert.equal(BUILT_IN_PACKS.length, 19);
   const imposterWords = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.WORDS);
   const imposterQuestions = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.QUESTIONS);
   const justOneWords = BUILT_IN_PACKS.filter((p) => isPackForJustOne(p));
+  const actYourAgeDecks = BUILT_IN_PACKS.filter((p) => isPackForActYourAge(p));
 
   assert.equal(imposterWords.length, 6);
   assert.equal(imposterQuestions.length, 6);
   assert.equal(justOneWords.length, 6);
+  assert.equal(actYourAgeDecks.length, 1);
+  assert.equal(actYourAgeDecks[0].wordItems.length, 160);
 
   const impSet = new Set(imposterWords.flatMap((p) => p.wordItems.map((w) => w.word.trim().toLowerCase())));
   for (const pack of justOneWords) {
@@ -46,6 +67,15 @@ test("built-in catalog has 18 packs with disjoint Imposter and Just One word set
       assert.ok(!isSimpleNumberQuestion(q.imposterQuestion), q.imposterQuestion);
     }
   }
+
+  for (const item of actYourAgeDecks[0].wordItems) {
+    assert.ok(isActYourAgeQuestionValid(item.word), `Invalid AYA question: ${item.word}`);
+  }
+
+  const sharedPack = { mode: GameMode.WORDS, targetGame: PackTargetGame.SHARED };
+  assert.ok(isPackForImposter(sharedPack));
+  assert.ok(isPackForJustOne(sharedPack));
+  assert.ok(!isPackForActYourAge(sharedPack));
 });
 
 test("imposter speaking order preserves exact seating from starter", () => {
@@ -110,4 +140,131 @@ test("empire validation and shuffle combine real names + 3 fake names cleanly", 
   assert.equal(entries.filter((e) => !e.isFake).length, 4);
   assert.equal(entries.filter((e) => e.isFake).length, 3);
   assert.ok(entries.every((e) => !e.isMarkedOff));
+});
+
+test("mafia roles, night resolution, godfather read, jester solo win, and win conditions work", () => {
+  const names = ["Alice", "Bob", "Cara", "Dan", "Eli", "Fay"];
+  const config = {
+    mafiaCount: 2,
+    includeDoctor: true,
+    includeDetective: true,
+    includeGodfather: true,
+    includeJester: true,
+    includeMayor: true
+  };
+  assert.equal(validateMafiaRoleConfig(names.length, config), null);
+  const dealt = dealMafiaPlayers(names, config);
+  assert.equal(dealt.length, 6);
+  const gf = dealt.find((p) => p.role.id === MafiaRole.GODFATHER.id);
+  assert.ok(gf);
+  assert.equal(gf.role.detectiveResultIsMafia, false);
+
+  const villager = dealt.find((p) => p.role.faction === "TOWN");
+  const savedNight = resolveMafiaNight(dealt, villager.id, villager.id, 1);
+  assert.equal(savedNight.wasSaved, true);
+  assert.equal(savedNight.eliminatedPlayer, null);
+
+  const lethalNight = resolveMafiaNight(dealt, villager.id, gf.id, 1);
+  assert.equal(lethalNight.wasSaved, false);
+  assert.equal(lethalNight.eliminatedPlayer.id, villager.id);
+
+  const jester = dealt.find((p) => p.role.id === MafiaRole.JESTER.id);
+  const jesterWin = evaluateMafiaWinner(dealt, jester);
+  assert.equal(jesterWin.winner.id, MafiaWinner.JESTER.id);
+
+  const noMafiaPlayers = dealt.map((p) =>
+    p.role.faction === "MAFIA" ? { ...p, isAlive: false } : p
+  );
+  assert.equal(evaluateMafiaWinner(noMafiaPlayers, null).winner.id, MafiaWinner.TOWN.id);
+});
+
+test("act your age deck, discard recycling, tie scoring, and exact actor bonus work", () => {
+  const ages = buildShuffledAgeDeck();
+  assert.equal(ages.length, 100);
+  assert.equal(new Set(ages).size, 100);
+
+  assert.ok(!isActYourAgeQuestionValid("How old are you right now?"));
+  assert.ok(isActYourAgeQuestionValid("What does your ideal Saturday morning look like?"));
+
+  const hand = [
+    { id: "c1", question: "Q1" },
+    { id: "c2", question: "Q2" },
+    { id: "c3", question: "Q3" },
+    { id: "c4", question: "Q4" },
+    { id: "c5", question: "Q5" }
+  ];
+  const recycled = playCardAndDrawReplacement(hand, "c1", [], [{ id: "d1", question: "D1" }]);
+  assert.equal(recycled.updatedHand.length, 5);
+  assert.equal(recycled.drawnReplacementCard.id, "d1");
+
+  const actor = { id: "a", name: "Alice", circleIndex: 0 };
+  const guessers = [
+    { id: "b", name: "Bob", circleIndex: 1 },
+    { id: "c", name: "Cara", circleIndex: 2 },
+    { id: "d", name: "Dan", circleIndex: 3 }
+  ];
+
+  // Tie scenario
+  const tieResult = scoreActYourAgeTurn({
+    turnNumber: 1,
+    rotationNumber: 1,
+    actor,
+    secretAge: 40,
+    guessers,
+    guesses: { b: 37, c: 43, d: 20 },
+    askedQuestions: []
+  });
+  assert.deepEqual([...tieResult.closestPlayerIds].sort(), ["b", "c"]);
+  assert.equal(tieResult.exactMatchAwardedToActor, false);
+
+  // Exact scenario awards actor bonus
+  const exactResult = scoreActYourAgeTurn({
+    turnNumber: 2,
+    rotationNumber: 1,
+    actor,
+    secretAge: 65,
+    guessers,
+    guesses: { b: 65, c: 60, d: 70 },
+    askedQuestions: []
+  });
+  assert.deepEqual([...exactResult.closestPlayerIds], ["b"]);
+  assert.equal(exactResult.exactMatchAwardedToActor, true);
+});
+
+test("github catalog sync resolves sources and merges non-duplicate words and age prompts", () => {
+  assert.equal(resolveGitHubCatalogUrl(""), DEFAULT_GITHUB_RAW_URL);
+  assert.equal(
+    resolveGitHubCatalogUrl("natevanwho/Party-Games"),
+    "https://raw.githubusercontent.com/natevanwho/Party-Games/main/catalog.json"
+  );
+  assert.equal(formatCatalogSourceDisplay(""), "natevanwho/Party-Games");
+
+  const remoteCatalog = {
+    catalogVersion: "2026-12-04",
+    packs: [
+      {
+        id: "builtin_justone_inventions",
+        category: "Objects & Gadgets",
+        words: [
+          { id: "gh_jo_1", word: "Gyroscope" },
+          { id: "gh_jo_dup", word: "Popcorn" }, // overlapping Imposter word rejected!
+          { id: "gh_jo_two", word: "Two Words" } // multi-word Just One rejected!
+        ]
+      },
+      {
+        id: "builtin_act_your_age_mixed",
+        category: "Mixed Questions",
+        prompts: [
+          { id: "gh_aya_1", question: "What kind of dessert would you never turn down at a party?" },
+          { id: "gh_aya_bad", question: "What year were you born?" } // direct giveaway rejected!
+        ]
+      }
+    ]
+  };
+
+  const merged = mergeRemoteCatalogIntoOverlays(BUILT_IN_PACKS, {}, remoteCatalog);
+  assert.equal(merged.addedCount, 2);
+  assert.equal(merged.updatedPacksCount, 2);
+  assert.equal(merged.nextOverlays.builtin_justone_inventions.wordItems.length, 1);
+  assert.equal(merged.nextOverlays.builtin_act_your_age_mixed.wordItems.length, 1);
 });

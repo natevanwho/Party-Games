@@ -5,16 +5,18 @@ import {
   JustOneOutcome,
   computeJustOneTierTitle,
   getPackItemCount,
+  getPackUnplayedCount,
   isJustOneClueCanceled,
   isPackForJustOne,
   isSingleWordClueValid,
   resolveJustOneDeckSize
 } from "../logic.js";
-import { attachHoldToReveal, escapeHtml, showConfirmModal, showGuideModal } from "./components.js";
+import { attachHoldToReveal, escapeHtml, showConfirmModal } from "./components.js";
 
 export function renderJustOneScreen(state) {
   const jo = state.justOne;
   const recent = state.persisted.recentPlayers ?? [];
+  const playedSet = new Set(state.persisted.playedKeys);
   const wordPacks = state.allPacks.filter((p) => isPackForJustOne(p) && getPackItemCount(p) > 0);
 
   if (jo.phase === "SETUP") {
@@ -33,7 +35,7 @@ export function renderJustOneScreen(state) {
             <h1>Just One</h1>
             <div class="subtitle">Cooperative word guessing · Separate word deck</div>
           </div>
-          <button type="button" class="icon-btn" id="jo-help" aria-label="How to play Just One">${svg.help}</button>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
 
         <div class="screen-scroll with-sticky-footer">
@@ -43,6 +45,11 @@ export function renderJustOneScreen(state) {
               <span class="pill secondary">${jo.circlePlayers.length} players</span>
             </div>
             <div class="muted-text">Guesser rotates clockwise around this circle each card.</div>
+            ${
+              jo.circlePlayers.length === 0 && recent.length >= 3
+                ? `<button type="button" class="btn btn-outline btn-sm" id="jo-load-all-recent">${svg.groups} <span>Use Recent Circle (${recent.length} players)</span></button>`
+                : ""
+            }
             <div class="input-row">
               <input id="jo-player-input" class="field secondary" type="text" placeholder="Enter player name" value="${escapeHtml(jo.playerNameInput)}" autocomplete="off" />
               <button type="button" class="btn btn-secondary" id="jo-add-player">${svg.add} <span>Add</span></button>
@@ -50,14 +57,15 @@ export function renderJustOneScreen(state) {
             ${jo.inputError ? `<div class="error-text">${escapeHtml(jo.inputError)}</div>` : ""}
 
             ${
-              quickNames.length
+              jo.circlePlayers.length === 3
+                ? `<div class="card secondary-tint" style="padding:10px 12px;"><div style="font-size:13px; font-weight:650;">3-Player Rule: Both writers give 2 separate clues per card!</div></div>`
+                : ""
+            }
+
+            ${
+              quickNames.length && jo.circlePlayers.length > 0
                 ? `
               <div class="flow-row">
-                ${
-                  jo.circlePlayers.length === 0 && recent.length >= 3
-                    ? `<button type="button" class="chip selected-secondary" id="jo-load-all-recent">Load all ${recent.length}</button>`
-                    : ""
-                }
                 ${quickNames
                   .slice(0, 8)
                   .map((n) => `<button type="button" class="chip" data-jo-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
@@ -97,7 +105,7 @@ export function renderJustOneScreen(state) {
           <div class="card">
             <div style="font-weight:750; font-size:17px;">Clue Style</div>
             <div class="flow-row">
-              <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PASS_AND_PLAY ? "selected-secondary" : ""}" data-jo-input-mode="PASS_AND_PLAY">Pass &amp; Play on iPhone</button>
+              <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PASS_AND_PLAY ? "selected-secondary" : ""}" data-jo-input-mode="PASS_AND_PLAY">Pass &amp; Play on Device</button>
               <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PAPER ? "selected-secondary" : ""}" data-jo-input-mode="PAPER">Paper Mode (Reveal for Writers)</button>
             </div>
             <div class="divider"></div>
@@ -122,7 +130,9 @@ export function renderJustOneScreen(state) {
               ${wordPacks
                 .map((pack) => {
                   const selected = jo.selectedWordPackIds.has(pack.id);
-                  return `<button type="button" class="chip ${selected ? "selected-secondary" : ""}" data-jo-pack="${escapeHtml(pack.id)}">${selected ? svg.check : ""} ${escapeHtml(pack.title)} (${getPackItemCount(pack)})</button>`;
+                  const total = getPackItemCount(pack);
+                  const unplayed = getPackUnplayedCount(pack, playedSet);
+                  return `<button type="button" class="chip ${selected ? "selected-secondary" : ""}" data-jo-pack="${escapeHtml(pack.id)}">${selected ? svg.check : ""} ${escapeHtml(pack.title)} (${unplayed}/${total} fresh)</button>`;
                 })
                 .join("")}
             </div>
@@ -160,6 +170,7 @@ export function renderJustOneScreen(state) {
             <h1>Card #${jo.cardNumberInGame}</h1>
             <div class="subtitle">Guesser: ${escapeHtml(guesserName)}</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll">
           ${hud}
@@ -203,6 +214,7 @@ export function renderJustOneScreen(state) {
             <h1>${escapeHtml(writer?.name ?? "")}'s Clue</h1>
             <div class="subtitle">Keep hidden from ${escapeHtml(guesserName)}</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${
@@ -249,11 +261,12 @@ export function renderJustOneScreen(state) {
             <h1>Secret Clues</h1>
             <div class="subtitle">${escapeHtml(guesserName)} must not peek!</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
           <div class="card low">
-            <div class="muted-text">Each writer taps their name, holds to see Word #${(jo.currentCard?.chosenIndex ?? 0) + 1}, and enters ${jo.players.length === 3 ? "2 single-word clues" : "1 single-word clue"}.</div>
+            <div class="muted-text">Each writer taps their name, holds to see Word #${(jo.currentCard?.chosenIndex ?? 0) + 1}, and enters ${jo.players.length === 3 ? "2 single-word clues (official 3-player rule)" : "1 single-word clue"}.</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${jo.writerStatuses
@@ -287,13 +300,14 @@ export function renderJustOneScreen(state) {
             <h1>Paper Mode</h1>
             <div class="subtitle">Keep hidden from ${escapeHtml(guesserName)}</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
           <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px;">
             <span class="pill secondary">Mystery Word · #${(jo.currentCard?.chosenIndex ?? 0) + 1}</span>
             <div style="font-size:34px; font-weight:850; color:var(--secondary);">${escapeHtml(chosenWord?.word ?? "")}</div>
-            <div class="muted-text">Writers write clues on paper, cancel any matching ones, then tap Ready for Guesser.</div>
+            <div class="muted-text">Writers write clues on paper${jo.players.length === 3 ? " (2 clues each for 3 players)" : ""}, cancel any matching ones, then tap Ready for Guesser.</div>
           </div>
         </div>
         <div class="sticky-footer">
@@ -315,6 +329,7 @@ export function renderJustOneScreen(state) {
             <h1>Clue Review</h1>
             <div class="subtitle">Mystery word: ${escapeHtml(chosenWord?.word ?? "")}</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
@@ -355,6 +370,7 @@ export function renderJustOneScreen(state) {
             <h1>Your Clues, ${escapeHtml(guesserName)}</h1>
             <div class="subtitle">One guess, or skip to play it safe!</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
@@ -404,10 +420,12 @@ export function renderJustOneScreen(state) {
     return `
       <div class="screen-frame">
         <div class="top-header">
-          <div class="top-header-text" style="padding-left:8px;">
+          <button type="button" class="icon-btn" id="jo-exit-game" aria-label="End game">${svg.back}</button>
+          <div class="top-header-text">
             <h1>${label}</h1>
             <div class="subtitle">Card #${jo.cardNumberInGame} Summary</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
@@ -441,6 +459,7 @@ export function renderJustOneScreen(state) {
           <h1>Final Score</h1>
           <div class="subtitle">${escapeHtml(tier)}</div>
         </div>
+        <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
       </div>
       <div class="screen-scroll with-sticky-footer">
         <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px;">
@@ -483,7 +502,6 @@ export function bindJustOneEvents(container, state, actions) {
   const jo = state.justOne;
 
   document.getElementById("jo-back-hub")?.addEventListener("click", () => actions.navigate("home"));
-  document.getElementById("jo-help")?.addEventListener("click", () => showGuideModal("just_one"));
   document.getElementById("jo-exit-game")?.addEventListener("click", () => {
     showConfirmModal({
       title: "End Just One Game?",

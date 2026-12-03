@@ -552,6 +552,28 @@ button, input, textarea, select {
   transform: translateX(-3px) rotate(-5deg);
 }
 
+.game-badge.mafia .game-badge-back {
+  background: var(--primary-container);
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+  transform: translateX(-7px) rotate(-10deg);
+}
+.game-badge.mafia .game-badge-front {
+  background: var(--primary);
+  color: var(--on-primary);
+  transform: translateX(3px) rotate(6deg);
+}
+
+.game-badge.act-your-age .game-badge-back {
+  background: var(--secondary-container);
+  border: 1px solid color-mix(in srgb, var(--secondary) 35%, transparent);
+  transform: translateX(7px) rotate(10deg);
+}
+.game-badge.act-your-age .game-badge-front {
+  background: var(--secondary);
+  color: var(--on-secondary);
+  transform: translateX(-3px) rotate(-6deg);
+}
+
 /* Hold-to-Reveal Card (iOS Safari touch-callout safe!) */
 .hold-card {
   -webkit-touch-callout: none !important;
@@ -562,7 +584,7 @@ button, input, textarea, select {
   border: 2px dashed var(--primary);
   background: color-mix(in srgb, var(--primary-container) 48%, var(--surface));
   padding: 28px 20px;
-  min-height: 210px;
+  min-height: 240px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -579,6 +601,11 @@ button, input, textarea, select {
   background: color-mix(in srgb, var(--secondary-container) 52%, var(--surface));
 }
 
+.hold-card.tertiary {
+  border-color: var(--tertiary);
+  background: color-mix(in srgb, var(--tertiary-container) 52%, var(--surface));
+}
+
 .hold-progress-bar {
   position: absolute;
   left: 0;
@@ -590,6 +617,10 @@ button, input, textarea, select {
 
 .hold-card.secondary .hold-progress-bar {
   background: var(--secondary);
+}
+
+.hold-card.tertiary .hold-progress-bar {
+  background: var(--tertiary);
 }
 
 /* List Rows */
@@ -604,9 +635,30 @@ button, input, textarea, select {
   min-height: 56px;
 }
 
+.list-row.clickable {
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+
 .list-row.highlight {
   background: var(--primary-container);
   border-color: var(--primary);
+}
+
+.list-row.secondary-tint {
+  background: color-mix(in srgb, var(--secondary-container) 58%, var(--surface));
+  border-color: color-mix(in srgb, var(--secondary) 55%, var(--outline-variant));
+}
+
+.list-row.tertiary-tint {
+  background: color-mix(in srgb, var(--tertiary-container) 58%, var(--surface));
+  border-color: color-mix(in srgb, var(--tertiary) 55%, var(--outline-variant));
+}
+
+.list-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Empire Board Cards */
@@ -770,3 +822,120 @@ button, input, textarea, select {
   background: var(--outline-variant);
   width: 100%;
 }
+
+/* Rules Sheet Rows */
+.rules-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.rules-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Toggle Switch */
+.switch-btn {
+  width: 50px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--surface-variant);
+  padding: 3px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+  flex-shrink: 0;
+}
+
+.switch-btn .switch-knob {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.switch-btn.on {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.switch-btn.on .switch-knob {
+  background: var(--on-primary);
+  transform: translateX(20px);
+}
+
+/* Handoff & Hero Circle Icon */
+.hero-circle {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-circle.secondary {
+  background: var(--secondary);
+  color: var(--on-secondary);
+}
+
+/* Act Your Age Numeric Keypad & Age Display */
+.age-hero-num {
+  font-size: 68px;
+  line-height: 1.05;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.nudge-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.keypad-btn {
+  min-height: 54px;
+  border-radius: 16px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.keypad-btn:active {
+  background: var(--primary-container);
+  border-color: var(--primary);
+}
+
+.keypad-btn.muted {
+  background: var(--surface-variant);
+  font-size: 14px;
+}
+

@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -80,6 +81,7 @@ import com.example.data.model.JustOneOutcome
 import com.example.data.model.JustOnePhase
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.JustOneHowToPlaySheet
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.JustOneActiveState
@@ -197,6 +199,12 @@ fun JustOneTopHud(
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showGuideSheet by remember { mutableStateOf(false) }
+
+    if (showGuideSheet) {
+        JustOneHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -220,11 +228,24 @@ fun JustOneTopHud(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
-        PastelPill(
-            text = "Score: $wonCount",
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PastelPill(
+                text = "Score: $wonCount",
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            IconButton(
+                onClick = { showGuideSheet = true },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("just_one_play_help_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                    contentDescription = "How to play Just One"
+                )
+            }
+        }
     }
 }
 

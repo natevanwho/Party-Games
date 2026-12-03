@@ -696,6 +696,8 @@ fun ImposterPartyApp(
                             onOpenGuesserHand = actYourAgeViewModel::openActiveGuesserHand,
                             onSelectQuestionCard = actYourAgeViewModel::selectQuestionCard,
                             onConfirmQuestionAsked = actYourAgeViewModel::confirmQuestionAskedAndDrawReplacement,
+                            onToggleReadoutChecked = actYourAgeViewModel::toggleQuestionReadoutChecked,
+                            onStartGuessing = actYourAgeViewModel::proceedFromReadoutToGuessing,
                             onOpenGuesserInput = actYourAgeViewModel::openActiveGuesserInput,
                             onAppendDigit = actYourAgeViewModel::appendGuessDigit,
                             onBackspaceDigit = actYourAgeViewModel::backspaceGuessDigit,

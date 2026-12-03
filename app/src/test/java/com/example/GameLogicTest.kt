@@ -685,6 +685,14 @@ class GameLogicTest {
                     assertEquals(4, (oldHandIds.toSet() intersect newHandIds.toSet()).size)
                 }
 
+                // All secret picks are done -> enters Group Q&A Read-Out before guessing
+                assertEquals(ActYourAgePhase.QUESTION_READOUT, vm.roundState.value.phase)
+                assertEquals(2, vm.roundState.value.askedQuestionsThisTurn.size)
+                val firstGuesserId = vm.roundState.value.askedQuestionsThisTurn.first().guesserId
+                vm.toggleQuestionReadoutChecked(firstGuesserId)
+                assertTrue(firstGuesserId in vm.roundState.value.readoutCheckedPlayerIds)
+                vm.proceedFromReadoutToGuessing()
+
                 // Both guessers enter secret guesses; first guesser hits exact secretAge on Turn 0
                 repeat(2) { guessIdx ->
                     assertEquals(ActYourAgePhase.GUESS_HANDOFF, vm.roundState.value.phase)

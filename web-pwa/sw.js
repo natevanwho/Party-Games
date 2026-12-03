@@ -1,4 +1,4 @@
-const CACHE_NAME = "party-games-pwa-v1";
+const CACHE_NAME = "party-games-pwa-v2";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -12,13 +12,15 @@ const PRECACHE_URLS = [
   "./src/catalog.js",
   "./src/logic.js",
   "./src/storage.js",
-  "./src/ai.js",
+  "./src/sync.js",
   "./src/icons.js",
   "./src/views/components.js",
   "./src/views/home.js",
   "./src/views/imposter.js",
   "./src/views/just-one.js",
   "./src/views/empire.js",
+  "./src/views/mafia.js",
+  "./src/views/act-your-age.js",
   "./src/views/packs.js"
 ];
 
@@ -45,8 +47,24 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
 
-  // Never intercept external API calls (Gemini API) or serverless API routes
-  if (url.origin !== self.location.origin || url.pathname.includes("/api/")) {
+  // Never intercept cross-origin requests (e.g. raw.githubusercontent.com)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Catalog JSON is always network-first with offline cache fallback
+  if (url.pathname.endsWith("/catalog.json")) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
     return;
   }
 

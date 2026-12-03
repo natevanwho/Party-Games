@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -84,6 +85,7 @@ import com.example.data.model.MafiaPlayer
 import com.example.data.model.MafiaRole
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.MafiaHowToPlaySheet
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.MafiaRoundState
@@ -100,8 +102,13 @@ fun MafiaPassRosterScreen(
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
 
     BackHandler { showExitDialog = true }
+
+    if (showGuideSheet) {
+        MafiaHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
 
     if (showExitDialog) {
         EndRoundConfirmDialog(
@@ -146,6 +153,17 @@ fun MafiaPassRosterScreen(
                         text = "Tap your name, then press & hold to learn your Mafia role.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = { showGuideSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("mafia_pass_help_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = "How to play Mafia"
                     )
                 }
                 IconButton(
@@ -657,8 +675,13 @@ fun MafiaModeratorHandoffScreen(
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
 
     BackHandler { showExitDialog = true }
+
+    if (showGuideSheet) {
+        MafiaHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
 
     if (showExitDialog) {
         EndRoundConfirmDialog(
@@ -690,6 +713,17 @@ fun MafiaModeratorHandoffScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
+                IconButton(
+                    onClick = { showGuideSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("mafia_handoff_help_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = "How to play Mafia"
+                    )
+                }
                 IconButton(
                     onClick = { showExitDialog = true },
                     modifier = Modifier.minimumInteractiveComponentSize()

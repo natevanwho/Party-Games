@@ -2,11 +2,12 @@ import { badgeImposter, svg } from "../icons.js";
 import {
   GameMode,
   getPackItemCount,
+  getPackUnplayedCount,
   getSpeakingOrder,
   getTurnPositionFor,
   isPackForImposter
 } from "../logic.js";
-import { attachHoldToReveal, escapeHtml, showConfirmModal, showGuideModal } from "./components.js";
+import { attachHoldToReveal, escapeHtml, showConfirmModal } from "./components.js";
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -17,6 +18,7 @@ function formatClock(totalSeconds) {
 export function renderImposterScreen(state) {
   const imp = state.imposter;
   const recent = state.persisted.recentPlayers ?? [];
+  const playedSet = new Set(state.persisted.playedKeys);
   const availablePacks = state.allPacks.filter(isPackForImposter);
 
   if (imp.phase === "SETUP") {
@@ -35,7 +37,7 @@ export function renderImposterScreen(state) {
             <h1>Imposter</h1>
             <div class="subtitle">Clean pass-and-play social deduction</div>
           </div>
-          <button type="button" class="icon-btn" id="imp-help" aria-label="How to play Imposter">${svg.help}</button>
+          <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
         </div>
 
         <div class="screen-scroll with-sticky-footer">
@@ -45,6 +47,11 @@ export function renderImposterScreen(state) {
               <span class="pill primary">${imp.circlePlayers.length} players</span>
             </div>
             <div class="muted-text">Enter players in the order they sit around the circle.</div>
+            ${
+              imp.circlePlayers.length === 0 && recent.length >= 3
+                ? `<button type="button" class="btn btn-outline btn-sm" id="imp-load-all-recent">${svg.groups} <span>Use Recent Circle (${recent.length} players)</span></button>`
+                : ""
+            }
             <div class="input-row">
               <input id="imp-player-input" class="field" type="text" placeholder="Enter player name" value="${escapeHtml(imp.playerNameInput)}" autocomplete="off" />
               <button type="button" class="btn btn-primary" id="imp-add-player">${svg.add} <span>Add</span></button>
@@ -52,16 +59,11 @@ export function renderImposterScreen(state) {
             ${imp.inputError ? `<div class="error-text">${escapeHtml(imp.inputError)}</div>` : ""}
 
             ${
-              quickNames.length
+              quickNames.length && imp.circlePlayers.length > 0
                 ? `
               <div>
                 <div class="muted-text" style="margin-bottom:6px;">Saved circle quick-add:</div>
                 <div class="flow-row">
-                  ${
-                    imp.circlePlayers.length === 0 && recent.length >= 3
-                      ? `<button type="button" class="chip selected" id="imp-load-all-recent">Load all ${recent.length}</button>`
-                      : ""
-                  }
                   ${quickNames
                     .slice(0, 8)
                     .map((n) => `<button type="button" class="chip" data-imp-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
@@ -145,7 +147,9 @@ export function renderImposterScreen(state) {
               ${modePacks
                 .map((pack) => {
                   const selected = selectedIds.has(pack.id);
-                  return `<button type="button" class="chip ${selected ? "selected" : ""}" data-imp-pack="${escapeHtml(pack.id)}">${selected ? svg.check : ""} ${escapeHtml(pack.title)} (${getPackItemCount(pack)})</button>`;
+                  const total = getPackItemCount(pack);
+                  const unplayed = getPackUnplayedCount(pack, playedSet);
+                  return `<button type="button" class="chip ${selected ? "selected" : ""}" data-imp-pack="${escapeHtml(pack.id)}">${selected ? svg.check : ""} ${escapeHtml(pack.title)} (${unplayed}/${total} fresh)</button>`;
                 })
                 .join("")}
             </div>
@@ -173,6 +177,7 @@ export function renderImposterScreen(state) {
             <h1>Pass the Phone</h1>
             <div class="subtitle">Tap your name, then press &amp; hold to peek</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           <div class="card low">
@@ -253,6 +258,7 @@ export function renderImposterScreen(state) {
             <h1>${escapeHtml(player.name)}</h1>
             <div class="subtitle">Keep the screen angled away from others</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${
@@ -287,6 +293,7 @@ export function renderImposterScreen(state) {
             <h1>Circle Discussion</h1>
             <div class="subtitle">Speaking order starts with ${escapeHtml(starter?.name ?? "")}</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           <div class="card primary-tint">
@@ -378,6 +385,7 @@ export function renderImposterScreen(state) {
             <h1>Who Is the Imposter?</h1>
             <div class="subtitle">Select everyone the group accuses</div>
           </div>
+          <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
           <div style="display:flex; flex-direction:column; gap:10px;">
@@ -385,7 +393,7 @@ export function renderImposterScreen(state) {
               .map((player, idx) => {
                 const picked = imp.selectedSuspectIds.has(player.id);
                 return `
-                  <button type="button" class="list-row clickable ${picked ? "highlight" : ""}" style="width:100%;" data-imp-suspect="${escapeHtml(player.id)}">
+                  <button type="button" class="list-row clickable ${picked ? "highlight" : ""}" data-imp-suspect="${escapeHtml(player.id)}">
                     <span class="order-badge">${idx + 1}</span>
                     <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(player.name)}</span>
                     <span class="pill ${picked ? "tertiary-solid" : ""}">${picked ? "Accused" : "Tap to vote"}</span>
@@ -394,7 +402,7 @@ export function renderImposterScreen(state) {
               })
               .join("")}
 
-            <button type="button" class="list-row clickable ${imp.votedNoImposters ? "highlight" : ""}" style="width:100%;" id="imp-vote-none">
+            <button type="button" class="list-row clickable ${imp.votedNoImposters ? "highlight" : ""}" id="imp-vote-none">
               <span style="flex:1; font-weight:750; text-align:left;">No Imposters (Zero-Imposter Round)</span>
               <span class="pill ${imp.votedNoImposters ? "secondary" : ""}">${imp.votedNoImposters ? "Selected" : "Tap"}</span>
             </button>
@@ -426,6 +434,7 @@ export function renderImposterScreen(state) {
           <h1>Round Results</h1>
           <div class="subtitle">${crewWon ? "Crew spotted the truth!" : "Imposter slipped away!"}</div>
         </div>
+        <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
       </div>
       <div class="screen-scroll with-sticky-footer">
         <div class="card ${crewWon ? "secondary-tint" : "tertiary-tint"}">
@@ -470,7 +479,7 @@ export function renderImposterScreen(state) {
           ${imp.players
             .map(
               (p) => `
-            <div class="list-row ${p.isImposter ? "tertiary-tint" : ""}" style="${p.isImposter ? "background:var(--tertiary-container); border-color:var(--tertiary);" : ""}">
+            <div class="list-row ${p.isImposter ? "tertiary-tint" : ""}">
               <div style="flex:1;">
                 <div style="font-weight:700;">${escapeHtml(p.name)}</div>
                 ${p.submittedAnswer ? `<div class="muted-text">Answer: "${escapeHtml(p.submittedAnswer)}"</div>` : ""}
@@ -496,7 +505,6 @@ export function bindImposterEvents(container, state, actions) {
   const imp = state.imposter;
 
   document.getElementById("imp-back-hub")?.addEventListener("click", () => actions.navigate("home"));
-  document.getElementById("imp-help")?.addEventListener("click", () => showGuideModal("imposter"));
   document.getElementById("imp-exit-round")?.addEventListener("click", () => {
     showConfirmModal({
       title: "Leave Current Round?",

@@ -1,23 +1,21 @@
 # Party Games — iOS Safari Companion PWA
 
-This folder contains a self-contained Progressive Web App (PWA) version of **Party Games** (**Imposter**, **Just One**, and **Empire**) tailored for **iPhone / iPad Safari**, while leaving the native Android project untouched.
+This folder contains a self-contained Progressive Web App (PWA) version of **Party Games** with 1:1 feature parity across all 5 pass-and-play games (**Imposter**, **Just One**, **Empire**, **Mafia**, and **Act Your Age**) tailored for **iPhone / iPad Safari**.
 
 ## What's Included
-- **Imposter**: Circle seating order, Words & Questions modes, iOS-safe Press & Hold reveal, starter highlighting, discussion timer, voting, and results.
-- **Just One**: Separate single-word deck, dynamic deck length (`Auto 13 / 2× if 8+`, `Classic 13`, `2 Turns Each`), typo-tolerant duplicate clue cancellation, Paper & Pass-and-Play modes, and non-penalizing Correct / Skipped / Wrong counting.
+- **Imposter**: Circle seating order, Words & Questions modes, iOS-safe Press & Hold reveal, starter highlighting, discussion timer, voting, and in-game rules menu.
+- **Just One**: Separate single-word deck, dynamic deck length (`Auto 13 / 2× if 8+`, `Classic 13`, `2 Turns Each`), official 3-player 2-clue mode, typo-tolerant duplicate clue cancellation, Paper & Pass-and-Play modes, and non-penalizing scoring.
 - **Empire**: Player-given name entry with privacy mask toggle, 3 host fake names, shuffled read-out board with distinct coral fake-name highlights, and tap-to-mark-off tracking.
-- **Offline Built-In Packs + Manual AI Refresh**: All 18 built-in packs and custom packs are stored offline via Service Worker + IndexedDB. Manual AI pack creation/refresh works with either:
-  1. Deploying `/web-pwa` to Vercel with `GEMINI_API_KEY` set in project environment variables (handled by `api/gemini.js`), OR
-  2. Entering your Gemini API key locally in **Packs -> AI Settings** when using static hosting (Netlify Drop, Cloudflare Pages, GitHub Pages).
+- **Mafia**: 4+ players + dedicated Moderator Console, Doctor & Detective core roles, Godfather/Jester/Mayor add-ins, Day timer, and full role reveal + round timeline.
+- **Act Your Age**: 1–100 non-repeating secret age deck, 5-card question hands, secret question pick before group Q&A read-out, 1–100 keypad guessing, tie & exact-age bonus scoring, and 160 built-in questions.
+- **Zero-Key GitHub Catalog Sync**: Automatically syncs weekly Friday drops (`catalog.json`) directly from `natevanwho/Party-Games` (or any custom `owner/repo` / `https://` URL configured in Packs).
 
-## Deploy & Install on iPhone (iOS Safari)
+## Deploy Free to GitHub Pages & Install on iPhone
 
-1. Host the `web-pwa/` folder over **HTTPS** (required by iOS Safari for Service Workers and offline Home Screen PWAs):
-   - **Vercel**: Set Root Directory to `web-pwa`, optionally add `GEMINI_API_KEY` in Environment Variables, and deploy.
-   - **Netlify / Cloudflare Pages / GitHub Pages**: Publish the `web-pwa/` directory directly.
-2. Open the deployed HTTPS URL in **Safari on iPhone**.
-3. Tap the **Share** button (`□↑`) -> **Add to Home Screen**.
-4. Launch **Party Games** from your Home Screen for full-screen, offline-ready pass-and-play!
+1. In your GitHub repo (`natevanwho/Party-Games`), go to **Settings -> Pages -> Build and deployment** and set **Source** to **GitHub Actions**.
+2. Push to `main` (or trigger **Deploy Party Games PWA to GitHub Pages** under **Actions**).
+3. Open `https://natevanwho.github.io/Party-Games/` in **Safari on iPhone**.
+4. Tap the **Share** button (`□↑`) -> **Add to Home Screen**.
 
 ## Local Preview & Tests
 

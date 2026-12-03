@@ -1,12 +1,29 @@
-import { badgeEmpire, badgeImposter, badgeJustOne, svg } from "../icons.js";
-import { getPackUnplayedCount, isPackForImposter, isPackForJustOne } from "../logic.js";
+import {
+  badgeActYourAge,
+  badgeEmpire,
+  badgeImposter,
+  badgeJustOne,
+  badgeMafia,
+  svg
+} from "../icons.js";
+import {
+  getPackItemCount,
+  getPackUnplayedCount,
+  isPackForActYourAge,
+  isPackForImposter,
+  isPackForJustOne
+} from "../logic.js";
 import { escapeHtml, renderBottomNav } from "./components.js";
 
 export function isIosSafariNotStandalone() {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
-  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isStandalone = window.navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches;
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone =
+    window.navigator.standalone === true ||
+    window.matchMedia?.("(display-mode: standalone)")?.matches;
   return isIos && !isStandalone;
 }
 
@@ -18,6 +35,9 @@ export function renderHomeScreen(state) {
   const freshJustOne = state.allPacks
     .filter(isPackForJustOne)
     .reduce((sum, p) => sum + getPackUnplayedCount(p, playedSet), 0);
+  const totalActYourAgeCards = state.allPacks
+    .filter(isPackForActYourAge)
+    .reduce((sum, p) => sum + getPackItemCount(p), 0);
 
   const recent = state.persisted.recentPlayers ?? [];
   const showInstallBanner = isIosSafariNotStandalone() && !state.persisted.installDismissed;
@@ -117,12 +137,56 @@ export function renderHomeScreen(state) {
           </button>
         </div>
 
+        <div class="card clickable" data-open-game="mafia">
+          <div class="row-gap">
+            ${badgeMafia()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Mafia</div>
+              <div class="muted-text" style="font-weight:600;">Hidden Roles · Dedicated Moderator Console</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Night kills, Doctor saves, Detective checks, and Day votes guided cleanly by a neutral Moderator.
+          </div>
+          <div class="flow-row">
+            <span class="pill">4+ Players</span>
+            <span class="pill">Moderator Console</span>
+            <span class="pill">Doctor &amp; Detective</span>
+            <span class="pill">Optional Roles</span>
+          </div>
+          <button type="button" class="btn btn-primary full" data-open-game="mafia">
+            ${svg.play} <span>Play Mafia</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="act-your-age">
+          <div class="row-gap">
+            ${badgeActYourAge()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Act Your Age</div>
+              <div class="muted-text" style="font-weight:600;">Secret Age 1–100 · Character Improv</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Adopt a secret age from 1–100, everyone secretly picks a question from their 5-card hand, then read them aloud and guess the closest age!
+          </div>
+          <div class="flow-row">
+            <span class="pill">3+ Players</span>
+            <span class="pill">1–100 Age Deck</span>
+            <span class="pill">5-Card Hands</span>
+            <span class="pill">${totalActYourAgeCards} questions</span>
+          </div>
+          <button type="button" class="btn btn-secondary full" data-open-game="act-your-age">
+            ${svg.play} <span>Play Act Your Age</span>
+          </button>
+        </div>
+
         <button type="button" class="card low clickable" style="text-align:left;" data-nav="packs">
           <div class="row-gap" style="width:100%;">
             <div class="order-badge tertiary" style="width:44px; height:44px; border-radius:14px;">${svg.packs}</div>
             <div style="flex:1;">
               <div style="font-weight:750; font-size:15px;">Shared Word &amp; Question Packs</div>
-              <div class="muted-text">${state.allPacks.length} packs ready offline · Manual AI refresh available</div>
+              <div class="muted-text">Your ${state.allPacks.length} packs auto-sync from GitHub and stay no-repeat on this device.</div>
             </div>
             <span>${svg.forward}</span>
           </div>

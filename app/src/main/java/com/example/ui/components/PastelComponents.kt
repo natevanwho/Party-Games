@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.HowToVote
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -109,9 +113,21 @@ fun CircleOrderBadge(
     }
 }
 
+private data class RuleSection(
+    val icon: ImageVector,
+    val title: String,
+    val body: String
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HowToPlaySheet(onDismiss: () -> Unit) {
+private fun GameRulesBottomSheet(
+    title: String,
+    playerBadge: String,
+    introText: String,
+    rules: List<RuleSection>,
+    onDismiss: () -> Unit
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -121,36 +137,76 @@ fun HowToPlaySheet(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                PastelPill(text = playerBadge)
+            }
+
+            PastelCard(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                cornerRadius = 18.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Introduction",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = introText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
             Text(
-                text = "How to Play",
-                style = MaterialTheme.typography.headlineMedium,
+                text = "Official Rules",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            GuideRow(
-                icon = Icons.Rounded.TouchApp,
-                title = "1. Pass & Hold to Reveal",
-                body = "Enter players in seating order around the circle. Pass the device around—tap your name, press & hold briefly to unlock your card, then tap Done when finished."
-            )
-            GuideRow(
-                icon = Icons.Rounded.AutoAwesome,
-                title = "2. Words Mode vs. Questions Mode",
-                body = "In Words mode, crew members see the Secret Word while Imposters see only the Category hint. In Questions mode, everyone types and saves their answer privately, then reads them aloud together!"
-            )
-            GuideRow(
-                icon = Icons.Rounded.Forum,
-                title = "3. Highlighted Starter & Circle Order",
-                body = "The list stays in your exact entered seating order, with the randomly picked starting player highlighted so everyone knows where to begin."
-            )
-            GuideRow(
-                icon = Icons.Rounded.HowToVote,
-                title = "4. Discuss & Vote",
-                body = "Talk it out, vote on who seems suspicious (or vote No Imposters), and reveal the truth!"
-            )
+            rules.forEach { section ->
+                GuideRow(
+                    icon = section.icon,
+                    title = section.title,
+                    body = section.body
+                )
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
             Button(
@@ -164,6 +220,38 @@ fun HowToPlaySheet(onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+fun HowToPlaySheet(onDismiss: () -> Unit) {
+    GameRulesBottomSheet(
+        title = "Imposter · Rules",
+        playerBadge = "3+ Players",
+        introText = "A fast social-deduction party game on one shared device. Crew members know the real prompt while secret Imposters bluff their way through—unless the table sets 0 Imposters as a twist!",
+        rules = listOf(
+            RuleSection(
+                icon = Icons.Rounded.TouchApp,
+                title = "1. Setup & Secret Pass-and-Hold",
+                body = "Add players in exact seating order, pick the Imposter count (even 0 for a sneaky all-crew round), and choose Words or Questions mode. Pass the phone around—each player taps their name and presses & holds briefly to unlock their card."
+            ),
+            RuleSection(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "2. Words Mode vs. Questions Mode",
+                body = "Words Mode: Crew see the Secret Word and Category; Imposters see only the Category. Questions Mode: Crew answer the real prompt privately; Imposters receive a subtly altered prompt without knowing it."
+            ),
+            RuleSection(
+                icon = Icons.Rounded.Forum,
+                title = "3. Circle Speaking Order",
+                body = "One player is randomly spotlighted to go first, and clues or read-out answers continue clockwise in seating order. Never say the exact secret word directly."
+            ),
+            RuleSection(
+                icon = Icons.Rounded.HowToVote,
+                title = "4. Discussion, Voting & Winning",
+                body = "Debate before the discussion timer runs out, then accuse every suspect together (or vote \"No Imposters\"). Crew win only if every Imposter is caught cleanly; any missed Imposter lets the Imposters escape!"
+            )
+        ),
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -207,61 +295,36 @@ private fun GuideRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JustOneHowToPlaySheet(onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "How to Play Just One",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            GuideRow(
+    GameRulesBottomSheet(
+        title = "Just One · Rules",
+        playerBadge = "3+ Players",
+        introText = "A cooperative word-guessing game where the whole table teams up to help one Guesser per card—but duplicate clues cancel out before the Guesser ever sees them!",
+        rules = listOf(
+            RuleSection(
                 icon = Icons.Rounded.TouchApp,
                 title = "1. Pick a Number (1–5)",
-                body = "One player is the Guesser and picks a number from 1 to 5 without looking at the words. Rotate the Guesser clockwise around the circle each card."
-            )
-            GuideRow(
+                body = "Each card rotates the Guesser clockwise. Without peeking at the words, the Guesser chooses slot 1 to 5 to pick that round's mystery word."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Write Secret One-Word Clues",
-                body = "Everyone else holds to view the mystery word and writes one single-word clue (with 3 players, each writer submits 2 clues!). Or switch to Paper Mode to write on paper."
-            )
-            GuideRow(
+                title = "2. Secret One-Word Clues",
+                body = "Everyone else holds to reveal the word and enters one single word (no spaces or translations). Official 3-player rule: with 3 players, each writer submits 2 separate clues! Paper Mode is also available."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Cancel Duplicate Clues",
-                body = "Before the Guesser looks, matching clues (including plurals, variants, and slight misspellings) are canceled! Review together and tap any borderline clue to cancel or keep it."
-            )
-            GuideRow(
+                title = "3. Cancel Duplicate & Invalid Clues",
+                body = "Matching clues—including plurals, root forms, slight misspellings, and direct matches to the mystery word—are auto-canceled. Writers review together and tap any borderline clue to toggle it."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Guess & Score the Deck",
-                body = "Classic games use 13 cards (or auto-scale to 2 turns each for 8+ players). Each card is counted as Correct (+1), Skipped, or Wrong."
+                title = "4. Guessing & Deck Scoring",
+                body = "The Guesser makes 1 guess from the surviving clues (or skips if all were canceled). Classic decks have 13 cards (scaling to 2 turns each with 8+ players); score +1 per Correct word."
             )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Got It")
-            }
-        }
-    }
+        ),
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -441,61 +504,36 @@ fun EmpireGameBadge(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmpireHowToPlaySheet(onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "How to Play Empire",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            GuideRow(
+    GameRulesBottomSheet(
+        title = "Empire · Rules",
+        playerBadge = "3+ Players + Host",
+        introText = "A hilarious memory-and-bluffing party game where everyone hides behind a famous or fictional identity—and tries to deduce who chose which name to build the biggest empire!",
+        rules = listOf(
+            RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Gather Player Names",
-                body = "Each player privately tells the host a famous or fictional person to add to the list. Use the eye button anytime if you want to hide the list from onlookers."
-            )
-            GuideRow(
+                title = "1. Gather Secret Names",
+                body = "Each player privately gives the host one famous or fictional name. Toggle \"Mask List\" anytime so nearby players cannot peek at the screen."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Host Adds 3 Fake Names",
-                body = "Once everyone has given a name, the host enters 3 extra decoy names to mix into the pool and keep players guessing."
-            )
-            GuideRow(
+                title = "2. Host Adds 3 Fake Decoy Names",
+                body = "Once all player names are locked in, the host adds 3 extra decoy names. All real and fake names are shuffled together into one pool."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Shuffle & Read Out Loud",
-                body = "The app shuffles all real and fake names together. The host reads the entire list out loud twice so everyone tries to remember it."
-            )
-            GuideRow(
+                title = "3. Read Aloud Twice & Deduce",
+                body = "The host reads the complete shuffled list aloud twice—no writing down! Players take turns guessing which name belongs to which person; a right guess captures that player's team, while a wrong guess passes the turn."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Track Guesses & Fake Names",
-                body = "Fake names are highlighted in a distinct color so only the host knows which ones they are. Tap any name to mark it off as players eliminate each other!"
+                title = "4. Track Eliminations & Fakes",
+                body = "Fake names stay highlighted for the host so they are never accused by mistake. Tap any name to cross it off as empires merge until one empire captures everyone!"
             )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Got It")
-            }
-        }
-    }
+        ),
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -545,61 +583,36 @@ fun MafiaGameBadge(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MafiaHowToPlaySheet(onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "How to Play Mafia",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            GuideRow(
+    GameRulesBottomSheet(
+        title = "Mafia · Rules",
+        playerBadge = "4+ Players + Mod",
+        introText = "The classic hidden-roles showdown between the uninformed Town and the coordinated Mafia, guided by one neutral Dedicated Moderator.",
+        rules = listOf(
+            RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Pass & Hold to Peek Your Role",
-                body = "Add players in seating order and choose one Dedicated Moderator outside the circle. Pass the phone around so each player holds to read their secret role and Mafia teammates."
-            )
-            GuideRow(
+                title = "1. Roles & Pass-and-Hold Reveal",
+                body = "Set Mafia count plus optional Doctor, Detective, Godfather, Jester, or Mayor. Pass the phone so every player holds to see their role (Mafia also learn their teammates), then hand the phone exclusively to the Moderator."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Night Phase (Moderator Guided)",
-                body = "Everyone closes their eyes. The Moderator silently collects the Mafia's target, the Doctor's save (never the same person two nights in a row), and the Detective's check."
-            )
-            GuideRow(
+                title = "2. Night Actions (Moderator Scripted)",
+                body = "Everyone closes eyes. Mafia agree on a target. Doctor protects 1 living player (never the same player two nights in a row). Detective checks 1 player—the Godfather reads Innocent to the Detective!"
+            ),
+            RuleSection(
                 icon = Icons.Rounded.Forum,
                 title = "3. Morning News & Day Discussion",
-                body = "The Moderator announces if someone was saved or eliminated—and immediately reveals an eliminated player's role. Then the living Town debates!"
+                body = "Moderator announces who was saved or eliminated (and reveals eliminated roles). Living players debate within the timer; if Mayor is active, they may claim a 2× Day vote."
+            ),
+            RuleSection(
+                icon = Icons.Rounded.Gavel,
+                title = "4. Official Win Conditions",
+                body = "Town wins when all Mafia are eliminated. Mafia win when living Mafia equal or outnumber remaining players. Jester wins solo immediately if Town votes them out during a Day vote!"
             )
-            GuideRow(
-                icon = Icons.Rounded.HowToVote,
-                title = "4. Day Vote & Win Conditions",
-                body = "Town votes to eliminate one suspect (or skips). Town wins when all Mafia are out; Mafia wins when they equal or outnumber remaining players; Jester wins if Town votes them out!"
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Got It")
-            }
-        }
-    }
+        ),
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -649,61 +662,36 @@ fun ActYourAgeGameBadge(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActYourAgeHowToPlaySheet(onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "How to Play Act Your Age",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            GuideRow(
+    GameRulesBottomSheet(
+        title = "Act Your Age · Rules",
+        playerBadge = "3+ Players",
+        introText = "Can your friends guess whether you're acting 6, 37, or 84? One player adopts a secret age from 1 to 100 while everyone else grills them with question cards.",
+        rules = listOf(
+            RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Peek Your Secret Age (1–100)",
-                body = "One player is the Actor each turn and holds to reveal a non-repeating age from 1 to 100. Stay in character for that age—never say the number directly!"
-            )
-            GuideRow(
+                title = "1. Rotations & Secret Age (1–100)",
+                body = "Choose 1, 2, or 3 full circle rotations (everyone acts once per rotation using a non-repeating 1–100 deck). The active Actor holds to peek at their secret age—stay in character and never say the number!"
+            ),
+            RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Persistent 5-Card Question Hands",
-                body = "Every player starts with 5 question cards. On your turn, pick 1 card to ask the Actor aloud, keep your other 4 cards, and automatically draw 1 new card!"
-            )
-            GuideRow(
+                title = "2. Secret 5-Card Hand Selection",
+                body = "Every player holds a persistent 5-card hand. Pass the phone so each guesser secretly locks in 1 question without knowing what others chose, keeps their other 4 cards, and immediately draws 1 new card."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Lock In Secret Guesses",
-                body = "After everyone asks a question and hears the Actor's answers, pass the phone around so each guesser secretly enters an age from 1 to 100."
-            )
-            GuideRow(
+                title = "3. Group Q&A Read-Out & Secret Guesses",
+                body = "Once all guessers have picked, go around the circle reading every chosen question aloud while the Actor answers in character. Then pass the phone around for private 1–100 guesses."
+            ),
+            RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Closest Wins + Exact Bonus",
-                body = "The closest guesser earns 1 point (ties both earn 1 point!). If anyone hits the exact age, the Actor ALSO earns 1 bonus point!"
+                title = "4. Official Scoring & Ties",
+                body = "The closest guesser earns +1 point. If two or more guessers tie for closest, ALL tied closest players earn +1 point! If anyone guesses the exact age, the Actor ALSO earns +1 bonus point."
             )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Got It")
-            }
-        }
-    }
+        ),
+        onDismiss = onDismiss
+    )
 }
 
 

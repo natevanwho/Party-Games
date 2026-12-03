@@ -39,14 +39,17 @@ export function closeModal() {
   if (root) root.innerHTML = "";
 }
 
-export function showModal({ title, bodyHtml, actionsHtml, onMount }) {
+export function showModal({ title, badgeHtml = "", bodyHtml, actionsHtml, onMount }) {
   const root = document.getElementById("modal-root");
   if (!root) return;
   root.innerHTML = `
     <div class="modal-backdrop" id="modal-backdrop">
       <div class="modal-sheet" role="dialog" aria-modal="true">
         <div class="row-between">
-          <h2 style="margin:0; font-size:21px; font-weight:750;">${escapeHtml(title)}</h2>
+          <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
+            <h2 style="margin:0; font-size:21px; font-weight:750;">${escapeHtml(title)}</h2>
+            ${badgeHtml}
+          </div>
           <button type="button" class="icon-btn" id="modal-close-btn" aria-label="Close">${svg.close}</button>
         </div>
         <div>${bodyHtml}</div>
@@ -84,41 +87,170 @@ export function showConfirmModal({ title, body, confirmLabel = "Confirm", onConf
 export function showGuideModal(game) {
   const guides = {
     imposter: {
-      title: "How to Play Imposter",
+      title: "Imposter · Rules",
+      badge: "3+ Players",
+      introText:
+        "A fast social-deduction party game on one shared device. Crew members know the real prompt while secret Imposters bluff their way through—unless the table sets 0 Imposters as a twist!",
       rows: [
-        ["1. Pass & Hold to Reveal", "Enter players in circle seating order. Pass the iPhone around—tap your name, press and hold briefly to unlock your card, then tap Done."],
-        ["2. Words vs. Questions Mode", "In Words mode, crew see the Secret Word while Imposters see only the Category hint. In Questions mode, everyone saves a private answer and reads aloud together!"],
-        ["3. Circle Order & Vote", "The randomly picked starter goes first around the circle. Discuss, vote on suspects (or No Imposters), and reveal!"]
+        [
+          svg.touch,
+          "1. Setup & Secret Pass-and-Hold",
+          "Add players in exact seating order, pick the Imposter count (even 0 for a sneaky all-crew round), and choose Words or Questions mode. Pass the phone around—each player taps their name and presses & holds briefly to unlock their card."
+        ],
+        [
+          svg.sparkle,
+          "2. Words Mode vs. Questions Mode",
+          "Words Mode: Crew see the Secret Word and Category; Imposters see only the Category. Questions Mode: Crew answer the real prompt privately; Imposters receive a subtly altered prompt without knowing it."
+        ],
+        [
+          svg.forum,
+          "3. Circle Speaking Order",
+          "One player is randomly spotlighted to go first, and clues or read-out answers continue clockwise in seating order. Never say the exact secret word directly."
+        ],
+        [
+          svg.howToVote,
+          "4. Discussion, Voting & Winning",
+          "Debate before the discussion timer runs out, then accuse every suspect together (or vote \"No Imposters\"). Crew win only if every Imposter is caught cleanly; any missed Imposter lets the Imposters escape!"
+        ]
       ]
     },
     just_one: {
-      title: "How to Play Just One",
+      title: "Just One · Rules",
+      badge: "3+ Players",
+      introText:
+        "A cooperative word-guessing game where the whole table teams up to help one Guesser per card—but duplicate clues cancel out before the Guesser ever sees them!",
       rows: [
-        ["1. Pick a Number (1–5)", "The Guesser picks 1 to 5 without looking. Rotate the Guesser clockwise each card."],
-        ["2. Secret One-Word Clues", "Everyone else holds to view the mystery word and writes one single-word clue (2 clues each with 3 players), or switch to Paper Mode."],
-        ["3. Cancel Matching Clues", "Identical, plural, and slightly misspelled clues are auto-canceled before the Guesser looks!"],
-        ["4. Dynamic 13+ Card Deck", "Classic uses 13 cards, or auto-scales to 2 turns each for 8+ players. Each card counts as Correct, Skipped, or Wrong."]
+        [
+          svg.touch,
+          "1. Pick a Number (1–5)",
+          "Each card rotates the Guesser clockwise. Without peeking at the words, the Guesser chooses slot 1 to 5 to pick that round's mystery word."
+        ],
+        [
+          svg.sparkle,
+          "2. Secret One-Word Clues",
+          "Everyone else holds to reveal the word and enters one single word (no spaces or translations). Official 3-player rule: with 3 players, each writer submits 2 separate clues! Paper Mode is also available."
+        ],
+        [
+          svg.forum,
+          "3. Cancel Duplicate & Invalid Clues",
+          "Matching clues—including plurals, root forms, slight misspellings, and direct matches to the mystery word—are auto-canceled. Writers review together and tap any borderline clue to toggle it."
+        ],
+        [
+          svg.howToVote,
+          "4. Guessing & Deck Scoring",
+          "The Guesser makes 1 guess from the surviving clues (or skips if all were canceled). Classic decks have 13 cards (scaling to 2 turns each with 8+ players); score +1 per Correct word."
+        ]
       ]
     },
     empire: {
-      title: "How to Play Empire",
+      title: "Empire · Rules",
+      badge: "3+ Players + Host",
+      introText:
+        "A hilarious memory-and-bluffing party game where everyone hides behind a famous or fictional identity—and tries to deduce who chose which name to build the biggest empire!",
       rows: [
-        ["1. Gather Player Names", "Each player tells the host a famous or fictional person to add to the list. Toggle Mask List anytime if people are nearby."],
-        ["2. Host Adds 3 Fake Names", "Once everyone has given a name, the host enters 3 decoy names to mix into the pool."],
-        ["3. Shuffle & Read Out Loud", "All real and fake names are shuffled together so the host can read the entire list aloud."],
-        ["4. Tap to Mark Off", "Fake names stay highlighted in coral with a FAKE badge so only the host knows them. Tap any name to mark it off!"]
+        [
+          svg.touch,
+          "1. Gather Secret Names",
+          "Each player privately gives the host one famous or fictional name. Toggle \"Mask List\" anytime so nearby players cannot peek at the screen."
+        ],
+        [
+          svg.sparkle,
+          "2. Host Adds 3 Fake Decoy Names",
+          "Once all player names are locked in, the host adds 3 extra decoy names. All real and fake names are shuffled together into one pool."
+        ],
+        [
+          svg.forum,
+          "3. Read Aloud Twice & Deduce",
+          "The host reads the complete shuffled list aloud twice—no writing down! Players take turns guessing which name belongs to which person; a right guess captures that player's team, while a wrong guess passes the turn."
+        ],
+        [
+          svg.howToVote,
+          "4. Track Eliminations & Fakes",
+          "Fake names stay highlighted for the host so they are never accused by mistake. Tap any name to cross it off as empires merge until one empire captures everyone!"
+        ]
+      ]
+    },
+    mafia: {
+      title: "Mafia · Rules",
+      badge: "4+ Players + Mod",
+      introText:
+        "The classic hidden-roles showdown between the uninformed Town and the coordinated Mafia, guided by one neutral Dedicated Moderator.",
+      rows: [
+        [
+          svg.touch,
+          "1. Roles & Pass-and-Hold Reveal",
+          "Set Mafia count plus optional Doctor, Detective, Godfather, Jester, or Mayor. Pass the phone so every player holds to see their role (Mafia also learn their teammates), then hand the phone exclusively to the Moderator."
+        ],
+        [
+          svg.sparkle,
+          "2. Night Actions (Moderator Scripted)",
+          "Everyone closes eyes. Mafia agree on a target. Doctor protects 1 living player (never the same player two nights in a row). Detective checks 1 player—the Godfather reads Innocent to the Detective!"
+        ],
+        [
+          svg.forum,
+          "3. Morning News & Day Discussion",
+          "Moderator announces who was saved or eliminated (and reveals eliminated roles). Living players debate within the timer; if Mayor is active, they may claim a 2× Day vote."
+        ],
+        [
+          svg.gavel,
+          "4. Official Win Conditions",
+          "Town wins when all Mafia are eliminated. Mafia win when living Mafia equal or outnumber remaining players. Jester wins solo immediately if Town votes them out during a Day vote!"
+        ]
+      ]
+    },
+    act_your_age: {
+      title: "Act Your Age · Rules",
+      badge: "3+ Players",
+      introText:
+        "Can your friends guess whether you're acting 6, 37, or 84? One player adopts a secret age from 1 to 100 while everyone else grills them with question cards.",
+      rows: [
+        [
+          svg.touch,
+          "1. Rotations & Secret Age (1–100)",
+          "Choose 1, 2, or 3 full circle rotations (everyone acts once per rotation using a non-repeating 1–100 deck). The active Actor holds to peek at their secret age—stay in character and never say the number!"
+        ],
+        [
+          svg.sparkle,
+          "2. Secret 5-Card Hand Selection",
+          "Every player holds a persistent 5-card hand. Pass the phone so each guesser secretly locks in 1 question without knowing what others chose, keeps their other 4 cards, and immediately draws 1 new card."
+        ],
+        [
+          svg.forum,
+          "3. Group Q&A Read-Out & Secret Guesses",
+          "Once all guessers have picked, go around the circle reading every chosen question aloud while the Actor answers in character. Then pass the phone around for private 1–100 guesses."
+        ],
+        [
+          svg.howToVote,
+          "4. Official Scoring & Ties",
+          "The closest guesser earns +1 point. If two or more guessers tie for closest, ALL tied closest players earn +1 point! If anyone guesses the exact age, the Actor ALSO earns +1 bonus point."
+        ]
       ]
     }
   };
 
   const info = guides[game];
   if (!info) return;
+
+  const introHtml = `
+    <div class="card primary-tint" style="padding:14px; gap:6px; margin-bottom:12px;">
+      <div class="row-gap" style="gap:6px; color:var(--primary); font-weight:750; font-size:13px;">
+        <span style="display:inline-flex;">${svg.book}</span>
+        <span>Introduction</span>
+      </div>
+      <div style="font-size:14px; line-height:1.45;">${escapeHtml(info.introText)}</div>
+    </div>
+    <div style="font-weight:750; font-size:16px; margin-bottom:10px;">Official Rules</div>
+  `;
+
   const rowsHtml = info.rows
     .map(
-      ([heading, desc]) => `
-        <div class="card low" style="padding:14px; gap:4px;">
-          <div style="font-weight:700; font-size:15px;">${escapeHtml(heading)}</div>
-          <div class="muted-text" style="font-size:14px;">${escapeHtml(desc)}</div>
+      ([iconHtml, heading, desc]) => `
+        <div class="rules-row">
+          <div class="rules-icon">${iconHtml}</div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:14px;">${escapeHtml(heading)}</div>
+            <div class="muted-text" style="font-size:13px; margin-top:2px;">${escapeHtml(desc)}</div>
+          </div>
         </div>
       `
     )
@@ -126,7 +258,8 @@ export function showGuideModal(game) {
 
   showModal({
     title: info.title,
-    bodyHtml: `<div style="display:flex; flex-direction:column; gap:10px;">${rowsHtml}</div>`,
+    badgeHtml: `<span class="pill primary">${escapeHtml(info.badge)}</span>`,
+    bodyHtml: `${introHtml}<div style="display:flex; flex-direction:column; gap:12px;">${rowsHtml}</div>`,
     actionsHtml: `<button type="button" class="btn btn-primary full" id="guide-got-it">Got It</button>`,
     onMount: () => {
       document.getElementById("guide-got-it")?.addEventListener("click", closeModal);
@@ -134,11 +267,20 @@ export function showGuideModal(game) {
   });
 }
 
+export function bindGuideButtons(container) {
+  container.querySelectorAll("[data-open-guide]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const game = btn.getAttribute("data-open-guide");
+      if (game) showGuideModal(game);
+    });
+  });
+}
+
 /**
  * Attaches press-and-hold unlock behavior engineered specifically for iOS Safari:
  * disables context menus & text selection so holding never triggers lookup/copy popups.
  */
-export function attachHoldToReveal(element, progressBarEl, onUnlocked, durationMs = 450) {
+export function attachHoldToReveal(element, progressBarEl, onUnlocked, durationMs = 300) {
   if (!element) return;
   let rafId = null;
   let startTime = 0;

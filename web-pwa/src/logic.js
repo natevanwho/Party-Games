@@ -1,13 +1,16 @@
-// Pure game logic ported 1:1 from Party Games Android (Imposter, Just One, Empire)
+// Pure game logic ported 1:1 from Party Games Android (Imposter, Just One, Empire, Mafia, Act Your Age)
 
 export const GameMode = {
   WORDS: "WORDS",
-  QUESTIONS: "QUESTIONS"
+  QUESTIONS: "QUESTIONS",
+  AGE_QUESTIONS: "AGE_QUESTIONS"
 };
 
 export const PackTargetGame = {
   IMPOSTER: "IMPOSTER",
-  JUST_ONE: "JUST_ONE"
+  JUST_ONE: "JUST_ONE",
+  SHARED: "SHARED",
+  ACT_YOUR_AGE: "ACT_YOUR_AGE"
 };
 
 export const JustOneInputMode = {
@@ -37,24 +40,35 @@ export function shuffleArray(items, randomFn = Math.random) {
 }
 
 export function isPackForImposter(pack) {
-  return pack.targetGame !== PackTargetGame.JUST_ONE;
+  return (
+    pack.targetGame !== PackTargetGame.JUST_ONE &&
+    pack.targetGame !== PackTargetGame.ACT_YOUR_AGE &&
+    pack.mode !== GameMode.AGE_QUESTIONS
+  );
 }
 
 export function isPackForJustOne(pack) {
-  return pack.mode === GameMode.WORDS && pack.targetGame === PackTargetGame.JUST_ONE;
+  return (
+    pack.mode === GameMode.WORDS &&
+    (pack.targetGame === PackTargetGame.JUST_ONE || pack.targetGame === PackTargetGame.SHARED)
+  );
+}
+
+export function isPackForActYourAge(pack) {
+  return pack.mode === GameMode.AGE_QUESTIONS || pack.targetGame === PackTargetGame.ACT_YOUR_AGE;
 }
 
 export function getPackItemCount(pack) {
-  return pack.mode === GameMode.WORDS
-    ? (pack.wordItems?.length ?? 0)
-    : (pack.questionItems?.length ?? 0);
+  return pack.mode === GameMode.QUESTIONS
+    ? (pack.questionItems?.length ?? 0)
+    : (pack.wordItems?.length ?? 0);
 }
 
 export function getPackUnplayedCount(pack, playedKeysSet) {
-  if (pack.mode === GameMode.WORDS) {
-    return (pack.wordItems ?? []).filter((w) => !playedKeysSet.has(`W:${w.id}`)).length;
+  if (pack.mode === GameMode.QUESTIONS) {
+    return (pack.questionItems ?? []).filter((q) => !playedKeysSet.has(`Q:${q.id}`)).length;
   }
-  return (pack.questionItems ?? []).filter((q) => !playedKeysSet.has(`Q:${q.id}`)).length;
+  return (pack.wordItems ?? []).filter((w) => !playedKeysSet.has(`W:${w.id}`)).length;
 }
 
 // ==================== IMPOSTER ====================
@@ -402,4 +416,415 @@ export function buildShuffledEmpireList(realNames, fakeNames, randomFn = Math.ra
     }));
 
   return shuffleArray([...realEntries, ...fakeEntries], randomFn);
+}
+
+// ==================== MAFIA ====================
+
+export const MIN_MAFIA_PLAYERS = 4;
+
+export const MafiaFaction = {
+  MAFIA: "MAFIA",
+  TOWN: "TOWN",
+  NEUTRAL: "NEUTRAL"
+};
+
+export const MafiaFactionLabel = {
+  MAFIA: "Mafia Team",
+  TOWN: "Town Team",
+  NEUTRAL: "Neutral"
+};
+
+export const MafiaRole = {
+  MAFIA: {
+    id: "MAFIA",
+    displayName: "Mafia",
+    faction: MafiaFaction.MAFIA,
+    factionLabel: "Mafia Team",
+    shortTagline: "Eliminate Town at night",
+    roleDescription:
+      "Blend in during the Day. Each Night, quietly agree with any fellow Mafia on one living player to eliminate.",
+    detectiveResultIsMafia: true
+  },
+  GODFATHER: {
+    id: "GODFATHER",
+    displayName: "Godfather",
+    faction: MafiaFaction.MAFIA,
+    factionLabel: "Mafia Team",
+    shortTagline: "Mafia boss · looks Innocent",
+    roleDescription:
+      "You lead the Mafia at Night to eliminate Town players, but if the Detective checks you, you appear Innocent!",
+    detectiveResultIsMafia: false
+  },
+  DOCTOR: {
+    id: "DOCTOR",
+    displayName: "Doctor",
+    faction: MafiaFaction.TOWN,
+    factionLabel: "Town Team",
+    shortTagline: "Save 1 player each night",
+    roleDescription:
+      "Each Night, silently pick one living player (including yourself) to protect from Mafia—just never the same person two nights in a row.",
+    detectiveResultIsMafia: false
+  },
+  DETECTIVE: {
+    id: "DETECTIVE",
+    displayName: "Detective",
+    faction: MafiaFaction.TOWN,
+    factionLabel: "Town Team",
+    shortTagline: "Inspect 1 player at night",
+    roleDescription:
+      "Each Night, point to one living player to learn whether they are Mafia or Innocent (watch out—the Godfather reads as Innocent!).",
+    detectiveResultIsMafia: false
+  },
+  VILLAGER: {
+    id: "VILLAGER",
+    displayName: "Villager",
+    faction: MafiaFaction.TOWN,
+    factionLabel: "Town Team",
+    shortTagline: "Spot clues & vote Mafia",
+    roleDescription:
+      "You have no Night ability. Listen closely during Day discussions, catch bluffs, and vote out the Mafia.",
+    detectiveResultIsMafia: false
+  },
+  JESTER: {
+    id: "JESTER",
+    displayName: "Jester",
+    faction: MafiaFaction.NEUTRAL,
+    factionLabel: "Neutral",
+    shortTagline: "Win if Town votes you out",
+    roleDescription:
+      "You win solo immediately if the Town votes to eliminate you during the Day! Act suspicious enough to draw votes without dying at Night.",
+    detectiveResultIsMafia: false
+  },
+  MAYOR: {
+    id: "MAYOR",
+    displayName: "Mayor",
+    faction: MafiaFaction.TOWN,
+    factionLabel: "Town Team",
+    shortTagline: "2× vote weight when revealed",
+    roleDescription:
+      "You are on the Town team. During any Day vote, you may reveal your Mayor role so your vote counts double.",
+    detectiveResultIsMafia: false
+  }
+};
+
+export const MafiaEliminationReason = {
+  NIGHT_KILL: "NIGHT_KILL",
+  DAY_VOTE: "DAY_VOTE"
+};
+
+export const MafiaWinner = {
+  TOWN: { id: "TOWN", title: "Town Wins!" },
+  MAFIA: { id: "MAFIA", title: "Mafia Wins!" },
+  JESTER: { id: "JESTER", title: "Jester Wins!" }
+};
+
+export function recommendedMafiaCount(playerCount) {
+  if (playerCount <= 6) return 1;
+  if (playerCount <= 10) return 2;
+  return 3;
+}
+
+export function maxAllowedMafiaCount(playerCount) {
+  if (playerCount < MIN_MAFIA_PLAYERS) return 1;
+  return Math.max(1, Math.floor((playerCount - 1) / 2));
+}
+
+export function validateMafiaRoleConfig(playerCount, config) {
+  if (playerCount < MIN_MAFIA_PLAYERS) {
+    return `Add at least ${MIN_MAFIA_PLAYERS} players (5+ recommended) to play Mafia.`;
+  }
+  if (config.mafiaCount < 1) {
+    return "At least 1 Mafia role is required.";
+  }
+  const maxMafia = maxAllowedMafiaCount(playerCount);
+  if (config.mafiaCount > maxMafia) {
+    return `Too many Mafia for ${playerCount} players (max ${maxMafia}).`;
+  }
+  const nonMafiaSpecials = [
+    config.includeDoctor,
+    config.includeDetective,
+    config.includeJester,
+    config.includeMayor
+  ].filter(Boolean).length;
+  if (config.mafiaCount + nonMafiaSpecials > playerCount) {
+    return `Too many special roles for ${playerCount} players — turn off a bonus role or add players.`;
+  }
+  const townCount = playerCount - config.mafiaCount - (config.includeJester ? 1 : 0);
+  if (townCount < 1) {
+    return "At least 1 Town player is required.";
+  }
+  return null;
+}
+
+export function buildMafiaRolePool(playerCount, config) {
+  const err = validateMafiaRoleConfig(playerCount, config);
+  if (err) throw new Error(err);
+
+  const pool = [];
+  if (config.includeGodfather && config.mafiaCount >= 1) {
+    pool.push(MafiaRole.GODFATHER);
+    for (let i = 0; i < config.mafiaCount - 1; i++) pool.push(MafiaRole.MAFIA);
+  } else {
+    for (let i = 0; i < config.mafiaCount; i++) pool.push(MafiaRole.MAFIA);
+  }
+
+  if (config.includeDoctor) pool.push(MafiaRole.DOCTOR);
+  if (config.includeDetective) pool.push(MafiaRole.DETECTIVE);
+  if (config.includeMayor) pool.push(MafiaRole.MAYOR);
+  if (config.includeJester) pool.push(MafiaRole.JESTER);
+
+  while (pool.length < playerCount) {
+    pool.push(MafiaRole.VILLAGER);
+  }
+  return pool;
+}
+
+export function dealMafiaPlayers(playerNames, config, randomFn = Math.random) {
+  const shuffledRoles = shuffleArray(buildMafiaRolePool(playerNames.length, config), randomFn);
+  return playerNames.map((name, index) => ({
+    id: `mafia_p_${index}_${name.trim().toLowerCase().replace(/\s+/g, "_")}`,
+    name: name.trim(),
+    circleIndex: index,
+    role: shuffledRoles[index],
+    isAlive: true,
+    hasViewedRole: false,
+    isMayorRevealed: false,
+    eliminatedRound: null,
+    eliminatedReason: null
+  }));
+}
+
+export function evaluateMafiaWinner(players, justEliminatedDayVotePlayer = null) {
+  if (justEliminatedDayVotePlayer?.role?.id === MafiaRole.JESTER.id) {
+    return {
+      winner: MafiaWinner.JESTER,
+      reason: `${justEliminatedDayVotePlayer.name} was the Jester and tricked the Town into voting them out!`
+    };
+  }
+  const living = players.filter((p) => p.isAlive);
+  const livingMafia = living.filter((p) => p.role.faction === MafiaFaction.MAFIA).length;
+  const livingNonMafia = living.filter((p) => p.role.faction !== MafiaFaction.MAFIA).length;
+
+  if (livingMafia === 0) {
+    return {
+      winner: MafiaWinner.TOWN,
+      reason: "All Mafia members have been eliminated."
+    };
+  }
+  if (livingMafia >= livingNonMafia) {
+    return {
+      winner: MafiaWinner.MAFIA,
+      reason: "The Mafia now equals or outnumbers the remaining players."
+    };
+  }
+  return null;
+}
+
+export function resolveMafiaNight(players, mafiaTargetId, doctorSaveId, roundNumber) {
+  const target = players.find((p) => p.id === mafiaTargetId && p.isAlive) ?? null;
+  if (!target) {
+    return {
+      updatedPlayers: players,
+      eliminatedPlayer: null,
+      wasSaved: false,
+      logEntry: `Night ${roundNumber}: No one was eliminated.`
+    };
+  }
+
+  if (doctorSaveId && doctorSaveId === target.id) {
+    return {
+      updatedPlayers: players,
+      eliminatedPlayer: null,
+      wasSaved: true,
+      logEntry: `Night ${roundNumber}: Doctor saved ${target.name} from elimination.`
+    };
+  }
+
+  const updatedPlayers = players.map((p) =>
+    p.id === target.id
+      ? {
+          ...p,
+          isAlive: false,
+          eliminatedRound: roundNumber,
+          eliminatedReason: MafiaEliminationReason.NIGHT_KILL
+        }
+      : p
+  );
+  const eliminatedPlayer = updatedPlayers.find((p) => p.id === target.id);
+  return {
+    updatedPlayers,
+    eliminatedPlayer,
+    wasSaved: false,
+    logEntry: `Night ${roundNumber}: ${eliminatedPlayer.name} was eliminated (${eliminatedPlayer.role.displayName}).`
+  };
+}
+
+// ==================== ACT YOUR AGE ====================
+
+export const MIN_ACT_YOUR_AGE_PLAYERS = 3;
+export const ACT_YOUR_AGE_HAND_SIZE = 5;
+export const MIN_ACT_YOUR_AGE = 1;
+export const MAX_ACT_YOUR_AGE = 100;
+
+export const DIRECT_AGE_GIVEAWAY_REGEX =
+  /\b(?:how old are you|what(?:'s| is) your age|what year were you born|when were you born|what decade were you born|what grade are you in|what generation are you|are you a (?:boomer|millennial|gen ?z|gen ?x|baby boomer|teenager|toddler|senior citizen))\b/i;
+
+export function isActYourAgeQuestionValid(question) {
+  const trimmed = (question ?? "").trim();
+  if (trimmed.length < 10 || trimmed.length > 150) return false;
+  return !DIRECT_AGE_GIVEAWAY_REGEX.test(trimmed);
+}
+
+export function ageBracketLabelAndTip(age) {
+  if (age <= 4) {
+    return [
+      `Toddler / Preschool (${age})`,
+      "Short simple sentences, big curiosity, naps, and favorite snacks."
+    ];
+  }
+  if (age <= 9) {
+    return [
+      `Elementary Kid (${age})`,
+      "Recess games, cartoons, losing teeth, and big enthusiasm."
+    ];
+  }
+  if (age <= 13) {
+    return [
+      `Pre-Teen (${age})`,
+      "Growing independence, weekend hobbies, friends, and favorite shows."
+    ];
+  }
+  if (age <= 18) {
+    return [
+      `Teenager (${age})`,
+      "High school life, learning to drive, late nights, and hanging out."
+    ];
+  }
+  if (age <= 25) {
+    return [
+      `Young Adult (${age})`,
+      "First apartment energy, takeout, staying out late, figuring life out."
+    ];
+  }
+  if (age <= 39) {
+    return [
+      `Thirties Vibe (${age})`,
+      "Busy schedules, strong coffee opinions, errands, and hosting friends."
+    ];
+  }
+  if (age <= 59) {
+    return [
+      `Mid-Life Pro (${age})`,
+      "Classic music nostalgia, practical advice, comfort routines, and travel."
+    ];
+  }
+  if (age <= 79) {
+    return [
+      `Golden Years (${age})`,
+      "Unrushed mornings, lifetime stories, favorite hobbies, and early dinners."
+    ];
+  }
+  return [
+    `Legend Status (${age})`,
+    "Decades of perspective, sharp wit, zero rush, and bold honesty."
+  ];
+}
+
+export function buildShuffledAgeDeck(randomFn = Math.random) {
+  const ages = Array.from({ length: MAX_ACT_YOUR_AGE - MIN_ACT_YOUR_AGE + 1 }, (_, i) => i + MIN_ACT_YOUR_AGE);
+  return shuffleArray(ages, randomFn);
+}
+
+export function playCardAndDrawReplacement(
+  currentHand,
+  playedCardId,
+  drawPile,
+  discardPile,
+  randomFn = Math.random
+) {
+  const playedCard = currentHand.find((c) => c.id === playedCardId) ?? null;
+  if (!playedCard) {
+    return {
+      updatedHand: currentHand,
+      updatedDrawPile: drawPile,
+      updatedDiscardPile: discardPile,
+      drawnReplacementCard: null
+    };
+  }
+
+  const keptCards = currentHand.filter((c) => c.id !== playedCardId);
+  let nextDraw = [...drawPile];
+  let nextDiscard = [...discardPile, playedCard];
+
+  if (nextDraw.length === 0 && nextDiscard.length > 0) {
+    const recyclable = discardPile.length > 0 ? discardPile : nextDiscard;
+    nextDraw = shuffleArray(recyclable, randomFn);
+    nextDiscard = discardPile.length > 0 ? [playedCard] : [];
+  }
+
+  const replacement = nextDraw[0] ?? null;
+  const remainingDraw = replacement ? nextDraw.slice(1) : [];
+  const updatedHand = replacement ? [...keptCards, replacement] : keptCards;
+
+  return {
+    updatedHand,
+    updatedDrawPile: remainingDraw,
+    updatedDiscardPile: nextDiscard,
+    drawnReplacementCard: replacement
+  };
+}
+
+export function scoreActYourAgeTurn({
+  turnNumber,
+  rotationNumber,
+  actor,
+  secretAge,
+  guessers,
+  guesses,
+  askedQuestions
+}) {
+  const distances = guessers
+    .filter((p) => Number.isFinite(guesses[p.id]))
+    .map((p) => ({
+      player: p,
+      guessedAge: guesses[p.id],
+      distance: Math.abs(guesses[p.id] - secretAge)
+    }));
+
+  const minDistance = distances.length
+    ? Math.min(...distances.map((d) => d.distance))
+    : Number.MAX_SAFE_INTEGER;
+  const closestPlayerIds = new Set(
+    distances.filter((d) => d.distance === minDistance).map((d) => d.player.id)
+  );
+  const exactMatchAwardedToActor = minDistance === 0;
+
+  const guessOutcomes = [...distances]
+    .sort((a, b) => a.distance - b.distance || a.player.circleIndex - b.player.circleIndex)
+    .map(({ player, guessedAge, distance }) => {
+      const isClosestWinner = closestPlayerIds.has(player.id);
+      const isExactHit = distance === 0;
+      return {
+        playerId: player.id,
+        playerName: player.name,
+        guessedAge,
+        distance,
+        isClosestWinner,
+        isExactHit,
+        pointsAwarded: isClosestWinner ? 1 : 0
+      };
+    });
+
+  return {
+    turnNumber,
+    rotationNumber,
+    actorId: actor.id,
+    actorName: actor.name,
+    secretAge,
+    closestPlayerIds,
+    minDistance,
+    exactMatchAwardedToActor,
+    guessOutcomes,
+    askedQuestions
+  };
 }

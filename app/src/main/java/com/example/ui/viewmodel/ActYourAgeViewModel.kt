@@ -57,6 +57,7 @@ data class ActYourAgeRoundState(
     val questionQueueIndex: Int = 0,
     val selectedQuestionCardId: String? = null,
     val askedQuestionsThisTurn: List<ActYourAgeAskedLog> = emptyList(),
+    val readoutCheckedPlayerIds: Set<String> = emptySet(),
     val guessQueueIds: List<String> = emptyList(),
     val guessQueueIndex: Int = 0,
     val currentGuessInput: String = "",
@@ -361,7 +362,7 @@ class ActYourAgeViewModel(
             val finishedAllQuestions = nextQueueIdx >= state.questionQueueIds.size
 
             state.copy(
-                phase = if (finishedAllQuestions) ActYourAgePhase.GUESS_HANDOFF else ActYourAgePhase.QUESTION_HANDOFF,
+                phase = if (finishedAllQuestions) ActYourAgePhase.QUESTION_READOUT else ActYourAgePhase.QUESTION_HANDOFF,
                 drawPile = drawResult.updatedDrawPile,
                 discardPile = drawResult.updatedDiscardPile,
                 playerHands = updatedHands,
@@ -369,6 +370,29 @@ class ActYourAgeViewModel(
                 questionQueueIndex = nextQueueIdx,
                 selectedQuestionCardId = null,
                 askedQuestionsThisTurn = updatedLog,
+                readoutCheckedPlayerIds = emptySet(),
+                guessQueueIndex = 0,
+                currentGuessInput = ""
+            )
+        }
+    }
+
+    fun toggleQuestionReadoutChecked(guesserId: String) {
+        _roundState.update { state ->
+            if (state.phase != ActYourAgePhase.QUESTION_READOUT) return@update state
+            val updated = state.readoutCheckedPlayerIds.toMutableSet()
+            if (!updated.add(guesserId)) {
+                updated.remove(guesserId)
+            }
+            state.copy(readoutCheckedPlayerIds = updated)
+        }
+    }
+
+    fun proceedFromReadoutToGuessing() {
+        _roundState.update { state ->
+            if (state.phase != ActYourAgePhase.QUESTION_READOUT) return@update state
+            state.copy(
+                phase = ActYourAgePhase.GUESS_HANDOFF,
                 guessQueueIndex = 0,
                 currentGuessInput = ""
             )
@@ -527,6 +551,7 @@ class ActYourAgeViewModel(
             questionQueueIndex = 0,
             selectedQuestionCardId = null,
             askedQuestionsThisTurn = emptyList(),
+            readoutCheckedPlayerIds = emptySet(),
             guessQueueIds = rotatedGuessers,
             guessQueueIndex = 0,
             currentGuessInput = "",

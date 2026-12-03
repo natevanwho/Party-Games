@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -60,6 +61,7 @@ import com.example.R
 import com.example.data.model.SelectedPrompt
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.HowToPlaySheet
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.theme.ButtercreamContainer
@@ -81,9 +83,14 @@ fun SpeakingOrderScreen(
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
 
     BackHandler {
         showExitDialog = true
+    }
+
+    if (showGuideSheet) {
+        HowToPlaySheet(onDismiss = { showGuideSheet = false })
     }
 
     if (showExitDialog) {
@@ -138,6 +145,17 @@ fun SpeakingOrderScreen(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = { showGuideSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("imposter_order_help_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = "How to play Imposter"
                     )
                 }
                 IconButton(

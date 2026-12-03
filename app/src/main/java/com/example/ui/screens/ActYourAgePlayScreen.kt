@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Check
@@ -84,6 +85,8 @@ import com.example.data.model.ActYourAgeAskedLog
 import com.example.data.model.ActYourAgePhase
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.ageBracketLabelAndTip
+import com.example.ui.components.ActYourAgeHowToPlaySheet
+import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
@@ -99,6 +102,8 @@ fun ActYourAgePlayScreen(
     onOpenGuesserHand: () -> Unit,
     onSelectQuestionCard: (String) -> Unit,
     onConfirmQuestionAsked: () -> Unit,
+    onToggleReadoutChecked: (String) -> Unit,
+    onStartGuessing: () -> Unit,
     onOpenGuesserInput: () -> Unit,
     onAppendDigit: (Char) -> Unit,
     onBackspaceDigit: () -> Unit,
@@ -109,8 +114,13 @@ fun ActYourAgePlayScreen(
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
 
     BackHandler { showExitDialog = true }
+
+    if (showGuideSheet) {
+        ActYourAgeHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
 
     if (showExitDialog) {
         EndRoundConfirmDialog(
@@ -160,16 +170,29 @@ fun ActYourAgePlayScreen(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
-                    onClick = { showExitDialog = true },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("aya_exit_game_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Leave game"
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showGuideSheet = true },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("aya_play_help_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                            contentDescription = "How to play Act Your Age"
+                        )
+                    }
+                    IconButton(
+                        onClick = { showExitDialog = true },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("aya_exit_game_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Leave game"
+                        )
+                    }
                 }
             }
 
@@ -187,10 +210,10 @@ fun ActYourAgePlayScreen(
                         onReadyForQuestions = onReadyForQuestions
                     )
                     ActYourAgePhase.QUESTION_HANDOFF -> GuesserHandoffView(
-                        badgeText = "Question ${roundState.questionQueueIndex + 1} of ${roundState.questionQueueIds.size}",
+                        badgeText = "Secret Pick ${roundState.questionQueueIndex + 1} of ${roundState.questionQueueIds.size}",
                         targetPlayerName = roundState.activeQuestionPlayer?.name.orEmpty(),
                         title = "Pass Phone to ${roundState.activeQuestionPlayer?.name.orEmpty()}",
-                        subtitle = "Look privately at your 5 question cards, pick 1 to ask ${roundState.actorPlayer?.name.orEmpty()} aloud, keep the other 4, and draw 1 fresh card.",
+                        subtitle = "Secretly view your 5 question cards and lock in 1 for ${roundState.actorPlayer?.name.orEmpty()} without telling anyone yet. You'll keep your other 4 cards and draw 1 new card.",
                         buttonText = "View My 5 Question Cards",
                         askedQuestions = emptyList(),
                         onContinue = onOpenGuesserHand,
@@ -206,11 +229,18 @@ fun ActYourAgePlayScreen(
                         onSelectCard = onSelectQuestionCard,
                         onConfirmAsked = onConfirmQuestionAsked
                     )
+                    ActYourAgePhase.QUESTION_READOUT -> QuestionReadoutView(
+                        actorName = roundState.actorPlayer?.name.orEmpty(),
+                        askedQuestions = roundState.askedQuestionsThisTurn,
+                        checkedPlayerIds = roundState.readoutCheckedPlayerIds,
+                        onToggleChecked = onToggleReadoutChecked,
+                        onStartGuessing = onStartGuessing
+                    )
                     ActYourAgePhase.GUESS_HANDOFF -> GuesserHandoffView(
                         badgeText = "Guess ${roundState.guessQueueIndex + 1} of ${roundState.guessQueueIds.size}",
                         targetPlayerName = roundState.activeGuessPlayer?.name.orEmpty(),
                         title = "Pass Phone to ${roundState.activeGuessPlayer?.name.orEmpty()}",
-                        subtitle = "Everyone finished asking questions! Secretly enter the age (1–100) you think ${roundState.actorPlayer?.name.orEmpty()} was acting.",
+                        subtitle = "Everyone heard ${roundState.actorPlayer?.name.orEmpty()}'s answers! Secretly enter the age (1–100) you think they are acting.",
                         buttonText = "Enter Secret Age Guess",
                         askedQuestions = roundState.askedQuestionsThisTurn,
                         onContinue = onOpenGuesserInput,
@@ -651,7 +681,7 @@ private fun QuestionHandPickerView(
                 )
             }
             Text(
-                text = "Tap 1 question to ask $actorName aloud. You'll keep your other 4 cards and draw 1 fresh replacement.",
+                text = "Secretly tap 1 question to lock in for $actorName (don't read it aloud yet). You'll keep your other 4 cards and draw 1 fresh card.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -766,10 +796,163 @@ private fun QuestionHandPickerView(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (selectedCardId != null) {
-                            "Asked Aloud — Keep 4 & Draw 1"
+                            "Lock In Secret Question — Keep 4 & Draw 1"
                         } else {
-                            "Select 1 Question Card Above"
+                            "Select 1 Secret Question Above"
                         },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestionReadoutView(
+    actorName: String,
+    askedQuestions: List<ActYourAgeAskedLog>,
+    checkedPlayerIds: Set<String>,
+    onToggleChecked: (String) -> Unit,
+    onStartGuessing: () -> Unit
+) {
+    val answeredCount = askedQuestions.count { it.guesserId in checkedPlayerIds }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PastelPill(
+                    text = "Group Q&A Read-Out",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                PastelPill(
+                    text = "$answeredCount/${askedQuestions.size} read",
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = "Read Questions Aloud to $actorName",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Everyone has locked in their secret question! Go around the circle reading each one aloud so $actorName answers in character—tap a card to mark it off as you go.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            itemsIndexed(askedQuestions, key = { _, log -> log.guesserId }) { idx, log ->
+                val isChecked = log.guesserId in checkedPlayerIds
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isChecked) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    border = BorderStroke(
+                        width = if (isChecked) 1.5.dp else 1.dp,
+                        color = if (isChecked) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onToggleChecked(log.guesserId) }
+                        .testTag("aya_readout_item_$idx")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircleOrderBadge(
+                            number = idx + 1,
+                            containerColor = if (isChecked) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            contentColor = if (isChecked) {
+                                MaterialTheme.colorScheme.onSecondary
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = log.guesserName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = log.question,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Icon(
+                            imageVector = if (isChecked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = if (isChecked) "Marked read" else "Mark read",
+                            tint = if (isChecked) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Button(
+                    onClick = onStartGuessing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("aya_start_guessing_button"),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(imageVector = Icons.Rounded.Forum, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Everyone Answered — Start Secret Guesses",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

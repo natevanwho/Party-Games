@@ -1,38 +1,79 @@
+import { BUILT_IN_PACKS } from "./catalog.js";
 import {
+  ACT_YOUR_AGE_HAND_SIZE,
   GameMode,
   JustOneDeckLengthMode,
   JustOneInputMode,
+  MAX_ACT_YOUR_AGE,
+  MIN_ACT_YOUR_AGE,
+  MIN_ACT_YOUR_AGE_PLAYERS,
+  MIN_MAFIA_PLAYERS,
+  MafiaEliminationReason,
+  MafiaFaction,
+  MafiaRole,
   applyJustOneScoreStep,
   autoFlagDuplicateClues,
+  buildShuffledAgeDeck,
   buildShuffledEmpireList,
+  dealMafiaPlayers,
+  evaluateMafiaWinner,
   getPackItemCount,
   isPackForImposter,
   isPackForJustOne,
+  maxAllowedMafiaCount,
   pickImposterPrompt,
+  playCardAndDrawReplacement,
+  recommendedMafiaCount,
   resolveJustOneDeckSize,
+  resolveMafiaNight,
+  scoreActYourAgeTurn,
   shuffleArray,
-  validateEmpireFakeNames
+  validateEmpireFakeNames,
+  validateMafiaRoleConfig
 } from "./logic.js";
 import { buildAllPacks, loadPersistedData, savePersistedData } from "./storage.js";
-import { showToast } from "./views/components.js";
+import { fetchAndSyncGitHubCatalog, resolveGitHubCatalogUrl } from "./sync.js";
+import {
+  bindActYourAgeEvents,
+  extractActYourAgeCards,
+  renderActYourAgeScreen
+} from "./views/act-your-age.js";
+import { bindGuideButtons, showToast } from "./views/components.js";
 import { bindEmpireEvents, renderEmpireScreen } from "./views/empire.js";
 import { bindHomeEvents, renderHomeScreen } from "./views/home.js";
 import { bindImposterEvents, renderImposterScreen } from "./views/imposter.js";
 import { bindJustOneEvents, renderJustOneScreen } from "./views/just-one.js";
+import { bindMafiaEvents, renderMafiaScreen } from "./views/mafia.js";
 import { bindPacksEvents, renderPacksScreen } from "./views/packs.js";
 
 const appRoot = document.getElementById("app");
-let timerIntervalId = null;
+let imposterTimerId = null;
+let mafiaTimerId = null;
 
 const state = {
-  route: "home", // "home" | "packs" | "imposter" | "just-one" | "empire"
-  packsFilter: "ALL",
+  route: "home", // "home" | "packs" | "imposter" | "just-one" | "empire" | "mafia" | "act-your-age"
+  packsFilterTarget: "ALL",
+  packsFilterMode: "ALL",
+  syncStatus: {
+    type: "idle", // "idle" | "syncing" | "synced" | "uptodate" | "error"
+    addedItems: 0,
+    updatedPacks: 0,
+    message: ""
+  },
   persisted: {
     packOverlays: {},
     customPacks: [],
     playedKeys: [],
     recentPlayers: [],
-    aiConfig: { apiKey: "", proxyUrl: "/api/gemini", mode: "auto" },
+    syncConfig: {
+      customUrl: "",
+      autoSync: true,
+      lastSyncedAt: null,
+      catalogVersion: null,
+      lastAddedCount: 0,
+      lastUpdatedPacksCount: 0,
+      lastSourceUsed: null
+    },
     installDismissed: false
   },
   allPacks: [],
@@ -97,6 +138,70 @@ const state = {
     shuffledEntries: [],
     boardFilter: "ALL",
     showFakeHighlight: true
+  },
+  mafia: {
+    phase: "SETUP",
+    circlePlayers: [],
+    playerNameInput: "",
+    moderatorName: "",
+    hasCustomMafiaCount: false,
+    roleConfig: {
+      mafiaCount: 1,
+      includeDoctor: true,
+      includeDetective: true,
+      includeGodfather: false,
+      includeJester: false,
+      includeMayor: false
+    },
+    dayDiscussionSecondsOption: 180,
+    inputError: null,
+    players: [],
+    activeRevealPlayerId: null,
+    revealUnlocked: false,
+    roundNumber: 1,
+    nightMafiaTargetId: null,
+    nightDoctorSaveId: null,
+    lastDoctorSavedPlayerId: null,
+    nightDetectiveTargetId: null,
+    nightDetectiveResultIsMafia: null,
+    lastMorningEliminatedPlayer: null,
+    lastMorningSaved: false,
+    dayVoteTargetId: null,
+    dayVerdictRecorded: false,
+    lastDayEliminatedPlayer: null,
+    dayTimerTotalSeconds: 180,
+    dayTimerRemainingSeconds: 180,
+    isDayTimerRunning: false,
+    moderatorRosterExpanded: false,
+    winnerState: null,
+    roundLog: []
+  },
+  actYourAge: {
+    phase: "SETUP",
+    circlePlayers: [],
+    playerNameInput: "",
+    rotationsCount: 3,
+    inputError: null,
+    players: [],
+    handsByPlayerId: {},
+    lastDrawnCardIdByPlayer: {},
+    drawPile: [],
+    discardPile: [],
+    ageDeck: [],
+    totalTurnsInGame: 0,
+    turnIndexInGame: 0,
+    currentRotation: 1,
+    actorIndex: 0,
+    currentSecretAge: 30,
+    actorAgeUnlocked: false,
+    guesserProgressIndex: 0,
+    selectedCardIdForTurn: null,
+    askedQuestionsThisTurn: [],
+    readCheckedIndices: new Set(),
+    guessesThisTurn: {},
+    guessDraft: "30",
+    recapExpanded: false,
+    lastTurnResult: null
   }
 };
 
@@ -139,16 +244,88 @@ function recordRecentPlayers(players) {
 }
 
 function stopImposterTimer() {
-  if (timerIntervalId) {
-    clearInterval(timerIntervalId);
-    timerIntervalId = null;
+  if (imposterTimerId) {
+    clearInterval(imposterTimerId);
+    imposterTimerId = null;
   }
   state.imposter.isTimerRunning = false;
 }
 
+function stopMafiaTimer() {
+  if (mafiaTimerId) {
+    clearInterval(mafiaTimerId);
+    mafiaTimerId = null;
+  }
+  state.mafia.isDayTimerRunning = false;
+}
+
+function stopAllTimers() {
+  stopImposterTimer();
+  stopMafiaTimer();
+}
+
+function resolveMafiaNightAndShowMorning() {
+  const maf = state.mafia;
+  const res = resolveMafiaNight(
+    maf.players,
+    maf.nightMafiaTargetId,
+    maf.nightDoctorSaveId,
+    maf.roundNumber
+  );
+  maf.players = res.updatedPlayers;
+  maf.lastMorningEliminatedPlayer = res.eliminatedPlayer;
+  maf.lastMorningSaved = res.wasSaved;
+  maf.lastDoctorSavedPlayerId = maf.nightDoctorSaveId;
+  maf.roundLog = [...maf.roundLog, res.logEntry];
+  maf.winnerState = evaluateMafiaWinner(maf.players, null);
+  maf.phase = "MORNING_NEWS";
+  render();
+}
+
+function proceedAfterMafiaTarget() {
+  const maf = state.mafia;
+  const living = maf.players.filter((p) => p.isAlive);
+  if (living.some((p) => p.role.id === MafiaRole.DOCTOR.id)) {
+    maf.nightDoctorSaveId = null;
+    maf.phase = "NIGHT_DOCTOR";
+    render();
+    return;
+  }
+  if (living.some((p) => p.role.id === MafiaRole.DETECTIVE.id)) {
+    maf.nightDetectiveTargetId = null;
+    maf.nightDetectiveResultIsMafia = null;
+    maf.phase = "NIGHT_DETECTIVE";
+    render();
+    return;
+  }
+  resolveMafiaNightAndShowMorning();
+}
+
+function proceedAfterMafiaDoctor() {
+  const maf = state.mafia;
+  const living = maf.players.filter((p) => p.isAlive);
+  if (living.some((p) => p.role.id === MafiaRole.DETECTIVE.id)) {
+    maf.nightDetectiveTargetId = null;
+    maf.nightDetectiveResultIsMafia = null;
+    maf.phase = "NIGHT_DETECTIVE";
+    render();
+    return;
+  }
+  resolveMafiaNightAndShowMorning();
+}
+
+function dealNextActYourAgeSecretAge() {
+  const aya = state.actYourAge;
+  if (!aya.ageDeck.length) {
+    aya.ageDeck = buildShuffledAgeDeck();
+  }
+  aya.currentSecretAge = aya.ageDeck[0];
+  aya.ageDeck = aya.ageDeck.slice(1);
+}
+
 const actions = {
   navigate(route) {
-    stopImposterTimer();
+    stopAllTimers();
     state.route = route;
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -347,7 +524,7 @@ const actions = {
     }
     if (imp.timerRemainingSeconds <= 0) imp.timerRemainingSeconds = imp.timerTotalSeconds;
     imp.isTimerRunning = true;
-    timerIntervalId = setInterval(() => {
+    imposterTimerId = setInterval(() => {
       if (state.imposter.timerRemainingSeconds <= 1) {
         state.imposter.timerRemainingSeconds = 0;
         stopImposterTimer();
@@ -499,7 +676,7 @@ const actions = {
     const usedSet = state.justOne.usedWordIds;
     const freshUnused = shuffleArray(pool.filter((w) => !usedSet.has(w.id) && !playedSet.has(`W:${w.id}`)));
     const gameUnused = shuffleArray(pool.filter((w) => !usedSet.has(w.id) && playedSet.has(`W:${w.id}`)));
-    let combined = [...freshUnused, ...gameUnused];
+    const combined = [...freshUnused, ...gameUnused];
     let chosen;
     if (combined.length >= 5) {
       chosen = combined.slice(0, 5);
@@ -804,9 +981,640 @@ const actions = {
     render();
   },
 
-  // ==================== PACKS ====================
-  packsSetFilter(filter) {
-    state.packsFilter = filter;
+  // ==================== MAFIA ====================
+  mafiaSetPlayerInput(val) {
+    state.mafia.playerNameInput = val;
+    state.mafia.inputError = null;
+  },
+  mafiaAddPlayerFromInput() {
+    const raw = state.mafia.playerNameInput.trim();
+    if (!raw) {
+      state.mafia.inputError = "Enter a player name first.";
+      render();
+      return;
+    }
+    actions.mafiaAddPlayer(raw, true);
+  },
+  mafiaAddPlayer(name, clearInput = false) {
+    const clean = (name ?? "").trim();
+    if (!clean) return;
+    if (state.mafia.circlePlayers.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      state.mafia.inputError = `${clean} is already in the circle.`;
+      render();
+      return;
+    }
+    const nextPlayers = [...state.mafia.circlePlayers, clean];
+    state.mafia.circlePlayers = nextPlayers;
+    if (clearInput) state.mafia.playerNameInput = "";
+    state.mafia.inputError = null;
+    if (!state.mafia.hasCustomMafiaCount) {
+      state.mafia.roleConfig.mafiaCount = recommendedMafiaCount(nextPlayers.length);
+    } else {
+      state.mafia.roleConfig.mafiaCount = Math.min(
+        state.mafia.roleConfig.mafiaCount,
+        maxAllowedMafiaCount(nextPlayers.length)
+      );
+    }
+    render();
+  },
+  mafiaLoadAllRecent() {
+    const recent = [...(state.persisted.recentPlayers ?? [])];
+    state.mafia.circlePlayers = recent;
+    state.mafia.inputError = null;
+    if (!state.mafia.hasCustomMafiaCount) {
+      state.mafia.roleConfig.mafiaCount = recommendedMafiaCount(recent.length);
+    }
+    render();
+  },
+  mafiaMovePlayer(index, delta) {
+    const next = index + delta;
+    if (next < 0 || next >= state.mafia.circlePlayers.length) return;
+    const copy = [...state.mafia.circlePlayers];
+    const [item] = copy.splice(index, 1);
+    copy.splice(next, 0, item);
+    state.mafia.circlePlayers = copy;
+    render();
+  },
+  mafiaRemovePlayer(index) {
+    const copy = [...state.mafia.circlePlayers];
+    copy.splice(index, 1);
+    state.mafia.circlePlayers = copy;
+    if (!state.mafia.hasCustomMafiaCount) {
+      state.mafia.roleConfig.mafiaCount = recommendedMafiaCount(copy.length);
+    } else {
+      state.mafia.roleConfig.mafiaCount = Math.min(
+        state.mafia.roleConfig.mafiaCount,
+        maxAllowedMafiaCount(copy.length)
+      );
+    }
+    render();
+  },
+  mafiaClearPlayers() {
+    state.mafia.circlePlayers = [];
+    state.mafia.hasCustomMafiaCount = false;
+    state.mafia.roleConfig.mafiaCount = 1;
+    render();
+  },
+  mafiaSetModeratorName(val) {
+    state.mafia.moderatorName = val;
+  },
+  mafiaAdjustCount(delta) {
+    const maxMafia = maxAllowedMafiaCount(state.mafia.circlePlayers.length);
+    state.mafia.hasCustomMafiaCount = true;
+    state.mafia.roleConfig.mafiaCount = Math.max(1, Math.min(maxMafia, state.mafia.roleConfig.mafiaCount + delta));
+    render();
+  },
+  mafiaToggleOption(key) {
+    state.mafia.roleConfig[key] = !state.mafia.roleConfig[key];
+    render();
+  },
+  mafiaSelectTimer(seconds) {
+    state.mafia.dayDiscussionSecondsOption = seconds;
+    render();
+  },
+  mafiaStartGame() {
+    const maf = state.mafia;
+    const err = validateMafiaRoleConfig(maf.circlePlayers.length, maf.roleConfig);
+    if (err) {
+      showToast(err);
+      return;
+    }
+    stopMafiaTimer();
+    recordRecentPlayers(maf.circlePlayers);
+    maf.players = dealMafiaPlayers(maf.circlePlayers, maf.roleConfig);
+    maf.phase = "PASS_AND_REVEAL";
+    maf.activeRevealPlayerId = null;
+    maf.revealUnlocked = false;
+    maf.roundNumber = 1;
+    maf.nightMafiaTargetId = null;
+    maf.nightDoctorSaveId = null;
+    maf.lastDoctorSavedPlayerId = null;
+    maf.nightDetectiveTargetId = null;
+    maf.nightDetectiveResultIsMafia = null;
+    maf.lastMorningEliminatedPlayer = null;
+    maf.lastMorningSaved = false;
+    maf.dayVoteTargetId = null;
+    maf.dayVerdictRecorded = false;
+    maf.lastDayEliminatedPlayer = null;
+    maf.dayTimerTotalSeconds = maf.dayDiscussionSecondsOption;
+    maf.dayTimerRemainingSeconds = maf.dayDiscussionSecondsOption;
+    maf.moderatorRosterExpanded = false;
+    maf.winnerState = null;
+    maf.roundLog = [];
+    render();
+  },
+  mafiaOpenReveal(playerId) {
+    state.mafia.activeRevealPlayerId = playerId;
+    state.mafia.revealUnlocked = false;
+    state.mafia.phase = "HOLD_REVEAL";
+    render();
+  },
+  mafiaUnlockReveal() {
+    state.mafia.revealUnlocked = true;
+    render();
+  },
+  mafiaCloseRevealWithoutSave() {
+    state.mafia.activeRevealPlayerId = null;
+    state.mafia.revealUnlocked = false;
+    state.mafia.phase = "PASS_AND_REVEAL";
+    render();
+  },
+  mafiaConfirmReveal() {
+    const id = state.mafia.activeRevealPlayerId;
+    state.mafia.players = state.mafia.players.map((p) =>
+      p.id === id ? { ...p, hasViewedRole: true } : p
+    );
+    state.mafia.activeRevealPlayerId = null;
+    state.mafia.revealUnlocked = false;
+    state.mafia.phase = "PASS_AND_REVEAL";
+    render();
+  },
+  mafiaToModeratorHandoff() {
+    state.mafia.phase = "MODERATOR_HANDOFF";
+    render();
+  },
+  mafiaStartNight1() {
+    state.mafia.roundNumber = 1;
+    state.mafia.nightMafiaTargetId = null;
+    state.mafia.nightDoctorSaveId = null;
+    state.mafia.nightDetectiveTargetId = null;
+    state.mafia.nightDetectiveResultIsMafia = null;
+    state.mafia.phase = "NIGHT_MAFIA";
+    render();
+  },
+  mafiaTogglePeekRoster() {
+    state.mafia.moderatorRosterExpanded = !state.mafia.moderatorRosterExpanded;
+    render();
+  },
+  mafiaSelectNightMafiaTarget(playerId) {
+    state.mafia.nightMafiaTargetId = playerId;
+    render();
+  },
+  mafiaConfirmNightMafia(skipKill = false) {
+    if (skipKill) state.mafia.nightMafiaTargetId = null;
+    proceedAfterMafiaTarget();
+  },
+  mafiaSelectNightDoctorSave(playerId) {
+    if (playerId === state.mafia.lastDoctorSavedPlayerId) return;
+    state.mafia.nightDoctorSaveId = playerId;
+    render();
+  },
+  mafiaConfirmNightDoctor() {
+    if (!state.mafia.nightDoctorSaveId) return;
+    proceedAfterMafiaDoctor();
+  },
+  mafiaInspectPlayer(playerId) {
+    const target = state.mafia.players.find((p) => p.id === playerId && p.isAlive);
+    if (!target) return;
+    state.mafia.nightDetectiveTargetId = target.id;
+    state.mafia.nightDetectiveResultIsMafia = Boolean(target.role.detectiveResultIsMafia);
+    render();
+  },
+  mafiaConfirmNightDetective() {
+    if (!state.mafia.nightDetectiveTargetId) return;
+    resolveMafiaNightAndShowMorning();
+  },
+  mafiaStartDayDiscussion() {
+    const maf = state.mafia;
+    stopMafiaTimer();
+    maf.dayVerdictRecorded = false;
+    maf.dayVoteTargetId = null;
+    maf.lastDayEliminatedPlayer = null;
+    maf.dayTimerTotalSeconds = maf.dayDiscussionSecondsOption;
+    maf.dayTimerRemainingSeconds = maf.dayDiscussionSecondsOption;
+    maf.phase = "DAY_DISCUSSION_VOTE";
+    render();
+  },
+  mafiaToggleDayTimer() {
+    const maf = state.mafia;
+    if (maf.dayTimerTotalSeconds <= 0) return;
+    if (maf.isDayTimerRunning) {
+      stopMafiaTimer();
+      render();
+      return;
+    }
+    if (maf.dayTimerRemainingSeconds <= 0) maf.dayTimerRemainingSeconds = maf.dayTimerTotalSeconds;
+    maf.isDayTimerRunning = true;
+    mafiaTimerId = setInterval(() => {
+      if (state.mafia.dayTimerRemainingSeconds <= 1) {
+        state.mafia.dayTimerRemainingSeconds = 0;
+        stopMafiaTimer();
+        render();
+      } else {
+        state.mafia.dayTimerRemainingSeconds -= 1;
+        const el = document.getElementById("maf-timer-display");
+        if (el) {
+          const m = Math.floor(state.mafia.dayTimerRemainingSeconds / 60);
+          const s = state.mafia.dayTimerRemainingSeconds % 60;
+          el.textContent = `${m}:${String(s).padStart(2, "0")}`;
+        }
+      }
+    }, 1000);
+    render();
+  },
+  mafiaResetDayTimer() {
+    stopMafiaTimer();
+    state.mafia.dayTimerRemainingSeconds = state.mafia.dayTimerTotalSeconds;
+    render();
+  },
+  mafiaRevealMayor() {
+    const mayor = state.mafia.players.find(
+      (p) => p.isAlive && p.role.id === MafiaRole.MAYOR.id && !p.isMayorRevealed
+    );
+    if (!mayor) return;
+    state.mafia.players = state.mafia.players.map((p) =>
+      p.id === mayor.id ? { ...p, isMayorRevealed: true } : p
+    );
+    state.mafia.roundLog = [
+      ...state.mafia.roundLog,
+      `Day ${state.mafia.roundNumber}: ${mayor.name} revealed as Mayor (2× vote)!`
+    ];
+    render();
+  },
+  mafiaSelectDayVoteTarget(playerId) {
+    state.mafia.dayVoteTargetId =
+      state.mafia.dayVoteTargetId === playerId ? null : playerId;
+    render();
+  },
+  mafiaRecordDayVerdict(skipVote = false) {
+    const maf = state.mafia;
+    stopMafiaTimer();
+    const targetId = skipVote ? null : maf.dayVoteTargetId;
+    if (!targetId) {
+      maf.dayVerdictRecorded = true;
+      maf.lastDayEliminatedPlayer = null;
+      maf.roundLog = [
+        ...maf.roundLog,
+        `Day ${maf.roundNumber}: No one was eliminated (vote tied or skipped).`
+      ];
+      maf.winnerState = evaluateMafiaWinner(maf.players, null);
+      render();
+      return;
+    }
+
+    let eliminated = null;
+    maf.players = maf.players.map((p) => {
+      if (p.id === targetId && p.isAlive) {
+        eliminated = {
+          ...p,
+          isAlive: false,
+          eliminatedRound: maf.roundNumber,
+          eliminatedReason: MafiaEliminationReason.DAY_VOTE
+        };
+        return eliminated;
+      }
+      return p;
+    });
+    maf.lastDayEliminatedPlayer = eliminated;
+    maf.dayVerdictRecorded = true;
+    if (eliminated) {
+      maf.roundLog = [
+        ...maf.roundLog,
+        `Day ${maf.roundNumber}: ${eliminated.name} was voted out (${eliminated.role.displayName}).`
+      ];
+    }
+    maf.winnerState = evaluateMafiaWinner(maf.players, eliminated);
+    render();
+  },
+  mafiaAdvanceToNextNight() {
+    const maf = state.mafia;
+    maf.roundNumber += 1;
+    maf.nightMafiaTargetId = null;
+    maf.nightDoctorSaveId = null;
+    maf.nightDetectiveTargetId = null;
+    maf.nightDetectiveResultIsMafia = null;
+    maf.dayVoteTargetId = null;
+    maf.dayVerdictRecorded = false;
+    maf.lastDayEliminatedPlayer = null;
+    maf.phase = "NIGHT_MAFIA";
+    render();
+  },
+  mafiaGoToGameOver() {
+    stopMafiaTimer();
+    state.mafia.phase = "GAME_OVER";
+    render();
+  },
+  mafiaResetToSetup() {
+    stopMafiaTimer();
+    state.mafia.phase = "SETUP";
+    render();
+  },
+
+  // ==================== ACT YOUR AGE ====================
+  ayaSetPlayerInput(val) {
+    state.actYourAge.playerNameInput = val;
+    state.actYourAge.inputError = null;
+  },
+  ayaAddPlayerFromInput() {
+    const raw = state.actYourAge.playerNameInput.trim();
+    if (!raw) {
+      state.actYourAge.inputError = "Enter a player name first.";
+      render();
+      return;
+    }
+    actions.ayaAddPlayer(raw, true);
+  },
+  ayaAddPlayer(name, clearInput = false) {
+    const clean = (name ?? "").trim();
+    if (!clean) return;
+    if (state.actYourAge.circlePlayers.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      state.actYourAge.inputError = `${clean} is already in the circle.`;
+      render();
+      return;
+    }
+    state.actYourAge.circlePlayers = [...state.actYourAge.circlePlayers, clean];
+    if (clearInput) state.actYourAge.playerNameInput = "";
+    state.actYourAge.inputError = null;
+    render();
+  },
+  ayaLoadAllRecent() {
+    state.actYourAge.circlePlayers = [...(state.persisted.recentPlayers ?? [])];
+    state.actYourAge.inputError = null;
+    render();
+  },
+  ayaMovePlayer(index, delta) {
+    const next = index + delta;
+    if (next < 0 || next >= state.actYourAge.circlePlayers.length) return;
+    const copy = [...state.actYourAge.circlePlayers];
+    const [item] = copy.splice(index, 1);
+    copy.splice(next, 0, item);
+    state.actYourAge.circlePlayers = copy;
+    render();
+  },
+  ayaRemovePlayer(index) {
+    const copy = [...state.actYourAge.circlePlayers];
+    copy.splice(index, 1);
+    state.actYourAge.circlePlayers = copy;
+    render();
+  },
+  ayaClearPlayers() {
+    state.actYourAge.circlePlayers = [];
+    render();
+  },
+  ayaSetRotations(rot) {
+    state.actYourAge.rotationsCount = Math.max(1, Math.min(3, rot));
+    render();
+  },
+  ayaStartGame() {
+    const aya = state.actYourAge;
+    if (aya.circlePlayers.length < MIN_ACT_YOUR_AGE_PLAYERS) return;
+    const allCards = shuffleArray(extractActYourAgeCards(state.allPacks));
+    const needed = aya.circlePlayers.length * ACT_YOUR_AGE_HAND_SIZE;
+    if (allCards.length < needed) {
+      showToast(`Need at least ${needed} Act Your Age questions.`);
+      return;
+    }
+    recordRecentPlayers(aya.circlePlayers);
+
+    const players = aya.circlePlayers.map((name, idx) => ({
+      id: `aya_p_${idx}`,
+      name,
+      circleIndex: idx,
+      score: 0,
+      exactHitsAsGuesser: 0,
+      closestWins: 0,
+      exactBonusesAsActor: 0
+    }));
+
+    const hands = {};
+    let cursor = 0;
+    players.forEach((p) => {
+      hands[p.id] = allCards.slice(cursor, cursor + ACT_YOUR_AGE_HAND_SIZE);
+      cursor += ACT_YOUR_AGE_HAND_SIZE;
+    });
+
+    aya.players = players;
+    aya.handsByPlayerId = hands;
+    aya.lastDrawnCardIdByPlayer = {};
+    aya.drawPile = allCards.slice(cursor);
+    aya.discardPile = [];
+    aya.ageDeck = buildShuffledAgeDeck();
+    dealNextActYourAgeSecretAge();
+    aya.totalTurnsInGame = players.length * aya.rotationsCount;
+    aya.turnIndexInGame = 0;
+    aya.currentRotation = 1;
+    aya.actorIndex = 0;
+    aya.actorAgeUnlocked = false;
+    aya.guesserProgressIndex = 0;
+    aya.selectedCardIdForTurn = null;
+    aya.askedQuestionsThisTurn = [];
+    aya.readCheckedIndices = new Set();
+    aya.guessesThisTurn = {};
+    aya.guessDraft = "30";
+    aya.recapExpanded = false;
+    aya.lastTurnResult = null;
+    aya.phase = "ACTOR_REVEAL";
+    render();
+  },
+  ayaUnlockActorAge() {
+    state.actYourAge.actorAgeUnlocked = true;
+    render();
+  },
+  ayaProceedFromActorReveal() {
+    const aya = state.actYourAge;
+    if (!aya.actorAgeUnlocked) return;
+    aya.guesserProgressIndex = 0;
+    aya.selectedCardIdForTurn = null;
+    aya.askedQuestionsThisTurn = [];
+    aya.readCheckedIndices = new Set();
+    aya.phase = "QUESTION_HANDOFF";
+    render();
+  },
+  ayaOpenQuestionPick() {
+    state.actYourAge.selectedCardIdForTurn = null;
+    state.actYourAge.phase = "QUESTION_PICK";
+    render();
+  },
+  ayaSelectQuestionCard(cardId) {
+    state.actYourAge.selectedCardIdForTurn = cardId;
+    render();
+  },
+  ayaLockQuestionCard() {
+    const aya = state.actYourAge;
+    const actor = aya.players[aya.actorIndex];
+    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const guesser = guessers[aya.guesserProgressIndex];
+    const hand = guesser ? aya.handsByPlayerId[guesser.id] ?? [] : [];
+    const chosenCard = hand.find((c) => c.id === aya.selectedCardIdForTurn);
+    if (!guesser || !chosenCard) return;
+
+    const dealRes = playCardAndDrawReplacement(
+      hand,
+      chosenCard.id,
+      aya.drawPile,
+      aya.discardPile
+    );
+    aya.handsByPlayerId = {
+      ...aya.handsByPlayerId,
+      [guesser.id]: dealRes.updatedHand
+    };
+    aya.drawPile = dealRes.updatedDrawPile;
+    aya.discardPile = dealRes.updatedDiscardPile;
+    aya.lastDrawnCardIdByPlayer = {
+      ...aya.lastDrawnCardIdByPlayer,
+      [guesser.id]: dealRes.drawnReplacementCard?.id ?? null
+    };
+    aya.askedQuestionsThisTurn = [
+      ...aya.askedQuestionsThisTurn,
+      {
+        askerId: guesser.id,
+        askerName: guesser.name,
+        cardId: chosenCard.id,
+        category: chosenCard.category,
+        question: chosenCard.question
+      }
+    ];
+    aya.selectedCardIdForTurn = null;
+
+    if (aya.guesserProgressIndex + 1 < guessers.length) {
+      aya.guesserProgressIndex += 1;
+      aya.phase = "QUESTION_HANDOFF";
+    } else {
+      aya.guesserProgressIndex = 0;
+      aya.readCheckedIndices = new Set();
+      aya.phase = "QUESTION_READOUT";
+    }
+    render();
+  },
+  ayaToggleReadChecked(idx) {
+    const next = new Set(state.actYourAge.readCheckedIndices);
+    if (next.has(idx)) next.delete(idx);
+    else next.add(idx);
+    state.actYourAge.readCheckedIndices = next;
+    render();
+  },
+  ayaProceedToGuesses() {
+    const aya = state.actYourAge;
+    aya.guesserProgressIndex = 0;
+    aya.guessesThisTurn = {};
+    aya.guessDraft = "30";
+    aya.recapExpanded = false;
+    aya.phase = "GUESS_HANDOFF";
+    render();
+  },
+  ayaToggleRecap() {
+    state.actYourAge.recapExpanded = !state.actYourAge.recapExpanded;
+    render();
+  },
+  ayaOpenGuessInput() {
+    state.actYourAge.guessDraft = "30";
+    state.actYourAge.phase = "GUESS_INPUT";
+    render();
+  },
+  ayaNudgeGuess(delta) {
+    const current = parseInt(state.actYourAge.guessDraft, 10);
+    const base = Number.isInteger(current) ? current : 30;
+    const clamped = Math.max(MIN_ACT_YOUR_AGE, Math.min(MAX_ACT_YOUR_AGE, base + delta));
+    state.actYourAge.guessDraft = String(clamped);
+    render();
+  },
+  ayaPressKeypad(key) {
+    const aya = state.actYourAge;
+    if (key === "CLEAR") {
+      aya.guessDraft = "";
+    } else if (key === "BACK") {
+      aya.guessDraft = aya.guessDraft.slice(0, -1);
+    } else {
+      if (!aya.guessDraft && key === "0") return;
+      const candidate = aya.guessDraft + key;
+      const num = parseInt(candidate, 10);
+      if (Number.isInteger(num) && num <= MAX_ACT_YOUR_AGE) {
+        aya.guessDraft = candidate;
+      }
+    }
+    render();
+  },
+  ayaLockGuess() {
+    const aya = state.actYourAge;
+    const parsed = parseInt(aya.guessDraft, 10);
+    if (!Number.isInteger(parsed) || parsed < MIN_ACT_YOUR_AGE || parsed > MAX_ACT_YOUR_AGE) return;
+    const actor = aya.players[aya.actorIndex];
+    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const guesser = guessers[aya.guesserProgressIndex];
+    if (!actor || !guesser) return;
+
+    aya.guessesThisTurn = { ...aya.guessesThisTurn, [guesser.id]: parsed };
+    if (aya.guesserProgressIndex + 1 < guessers.length) {
+      aya.guesserProgressIndex += 1;
+      aya.guessDraft = "30";
+      aya.recapExpanded = false;
+      aya.phase = "GUESS_HANDOFF";
+      render();
+      return;
+    }
+
+    const result = scoreActYourAgeTurn({
+      turnNumber: aya.turnIndexInGame + 1,
+      rotationNumber: aya.currentRotation,
+      actor,
+      secretAge: aya.currentSecretAge,
+      guessers,
+      guesses: aya.guessesThisTurn,
+      askedQuestions: aya.askedQuestionsThisTurn
+    });
+
+    aya.players = aya.players.map((p) => {
+      if (p.id === actor.id) {
+        return result.exactMatchAwardedToActor
+          ? {
+              ...p,
+              score: p.score + 1,
+              exactBonusesAsActor: p.exactBonusesAsActor + 1
+            }
+          : p;
+      }
+      if (result.closestPlayerIds.has(p.id)) {
+        const isExact = aya.guessesThisTurn[p.id] === result.secretAge;
+        return {
+          ...p,
+          score: p.score + 1,
+          closestWins: p.closestWins + 1,
+          exactHitsAsGuesser: isExact ? p.exactHitsAsGuesser + 1 : p.exactHitsAsGuesser
+        };
+      }
+      return p;
+    });
+
+    aya.lastTurnResult = result;
+    aya.phase = "TURN_RESULTS";
+    render();
+  },
+  ayaAdvanceAfterTurn() {
+    const aya = state.actYourAge;
+    if (aya.turnIndexInGame + 1 >= aya.totalTurnsInGame) {
+      aya.phase = "GAME_OVER";
+      render();
+      return;
+    }
+    aya.turnIndexInGame += 1;
+    aya.actorIndex = aya.turnIndexInGame % aya.players.length;
+    aya.currentRotation = Math.floor(aya.turnIndexInGame / aya.players.length) + 1;
+    dealNextActYourAgeSecretAge();
+    aya.actorAgeUnlocked = false;
+    aya.guesserProgressIndex = 0;
+    aya.selectedCardIdForTurn = null;
+    aya.askedQuestionsThisTurn = [];
+    aya.readCheckedIndices = new Set();
+    aya.guessesThisTurn = {};
+    aya.guessDraft = "30";
+    aya.recapExpanded = false;
+    aya.lastTurnResult = null;
+    aya.phase = "ACTOR_REVEAL";
+    render();
+  },
+  ayaResetToSetup() {
+    state.actYourAge.phase = "SETUP";
+    render();
+  },
+
+  // ==================== PACKS & GITHUB SYNC ====================
+  packsSetFilterTarget(target) {
+    state.packsFilterTarget = target;
+    if (target === "ACT_YOUR_AGE") state.packsFilterMode = "ALL";
+    render();
+  },
+  packsToggleFilterMode(mode) {
+    state.packsFilterMode = state.packsFilterMode === mode ? "ALL" : mode;
     render();
   },
   packsResetPlayedHistory() {
@@ -815,10 +1623,69 @@ const actions = {
     render();
     showToast("Played word history cleared.");
   },
-  packsSaveAiConfig(aiConfig) {
-    state.persisted.aiConfig = aiConfig;
+  packsToggleAutoSync() {
+    state.persisted.syncConfig.autoSync = !state.persisted.syncConfig.autoSync;
     persist();
     render();
+  },
+  async packsSaveSyncSourceAndSync(rawUrl) {
+    if (rawUrl) resolveGitHubCatalogUrl(rawUrl); // validates before saving
+    state.persisted.syncConfig.customUrl = rawUrl;
+    persist();
+    render();
+    await actions.packsSyncNow(true);
+  },
+  async packsSyncNow(showFeedback = false) {
+    if (state.syncStatus.type === "syncing") return;
+    state.syncStatus = {
+      type: "syncing",
+      addedItems: 0,
+      updatedPacks: 0,
+      message: "Syncing weekly packs from GitHub..."
+    };
+    if (state.route === "packs") render();
+    try {
+      const result = await fetchAndSyncGitHubCatalog({
+        customUrl: state.persisted.syncConfig?.customUrl ?? "",
+        builtInPacks: BUILT_IN_PACKS,
+        existingOverlays: state.persisted.packOverlays
+      });
+      state.persisted.packOverlays = result.nextOverlays;
+      state.persisted.syncConfig = {
+        ...state.persisted.syncConfig,
+        lastSyncedAt: result.syncedAt,
+        catalogVersion: result.catalogVersion ?? state.persisted.syncConfig.catalogVersion,
+        lastAddedCount: result.addedCount,
+        lastUpdatedPacksCount: result.updatedPacksCount,
+        lastSourceUsed: result.sourceUsed
+      };
+      syncPackSelections();
+      persist();
+      if (result.addedCount > 0) {
+        const msg = `Added ${result.addedCount} new prompts across ${result.updatedPacksCount} ${result.updatedPacksCount === 1 ? "pack" : "packs"}!`;
+        state.syncStatus = {
+          type: "synced",
+          addedItems: result.addedCount,
+          updatedPacks: result.updatedPacksCount,
+          message: msg
+        };
+        if (showFeedback) showToast(msg);
+      } else {
+        state.syncStatus = {
+          type: "uptodate",
+          addedItems: 0,
+          updatedPacks: 0,
+          message: "All packs are up to date."
+        };
+        if (showFeedback) showToast("All packs are up to date.");
+      }
+      render();
+    } catch (err) {
+      const msg = err?.message || "Unable to sync from GitHub right now.";
+      state.syncStatus = { type: "error", addedItems: 0, updatedPacks: 0, message: msg };
+      if (showFeedback) showToast(msg);
+      if (state.route === "packs") render();
+    }
   },
   packsCreateCustom(pack) {
     state.persisted.customPacks = [pack, ...(state.persisted.customPacks ?? [])];
@@ -840,26 +1707,6 @@ const actions = {
     persist();
     render();
     showToast("Custom pack deleted.");
-  },
-  packsAppendItems(packId, wordItems, questionItems) {
-    const customIdx = (state.persisted.customPacks ?? []).findIndex((p) => p.id === packId);
-    if (customIdx >= 0) {
-      const target = state.persisted.customPacks[customIdx];
-      state.persisted.customPacks[customIdx] = {
-        ...target,
-        wordItems: [...(target.wordItems ?? []), ...wordItems],
-        questionItems: [...(target.questionItems ?? []), ...questionItems]
-      };
-    } else {
-      const prev = state.persisted.packOverlays[packId] ?? { wordItems: [], questionItems: [] };
-      state.persisted.packOverlays[packId] = {
-        wordItems: [...(prev.wordItems ?? []), ...wordItems],
-        questionItems: [...(prev.questionItems ?? []), ...questionItems]
-      };
-    }
-    syncPackSelections();
-    persist();
-    render();
   }
 };
 
@@ -871,18 +1718,23 @@ function render() {
   else if (state.route === "imposter") html = renderImposterScreen(state);
   else if (state.route === "just-one") html = renderJustOneScreen(state);
   else if (state.route === "empire") html = renderEmpireScreen(state);
+  else if (state.route === "mafia") html = renderMafiaScreen(state);
+  else if (state.route === "act-your-age") html = renderActYourAgeScreen(state);
 
   appRoot.innerHTML = html;
 
   appRoot.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => actions.navigate(btn.getAttribute("data-nav")));
   });
+  bindGuideButtons(appRoot);
 
   if (state.route === "home") bindHomeEvents(appRoot, actions);
   else if (state.route === "packs") bindPacksEvents(appRoot, state, actions);
   else if (state.route === "imposter") bindImposterEvents(appRoot, state, actions);
   else if (state.route === "just-one") bindJustOneEvents(appRoot, state, actions);
   else if (state.route === "empire") bindEmpireEvents(appRoot, state, actions);
+  else if (state.route === "mafia") bindMafiaEvents(appRoot, state, actions);
+  else if (state.route === "act-your-age") bindActYourAgeEvents(appRoot, state, actions);
 }
 
 async function init() {
@@ -901,6 +1753,10 @@ async function init() {
     navigator.serviceWorker.register("./sw.js").catch(() => {
       // Service worker requires HTTPS or localhost
     });
+  }
+
+  if (state.persisted.syncConfig?.autoSync && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+    actions.packsSyncNow(false);
   }
 }
 

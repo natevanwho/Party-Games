@@ -10,10 +10,14 @@ const DEFAULT_PERSISTED = {
   customPacks: [],
   playedKeys: [],
   recentPlayers: [],
-  aiConfig: {
-    apiKey: "",
-    proxyUrl: "/api/gemini",
-    mode: "auto" // "auto" | "key" | "proxy"
+  syncConfig: {
+    customUrl: "",
+    autoSync: true,
+    lastSyncedAt: null,
+    catalogVersion: null,
+    lastAddedCount: 0,
+    lastUpdatedPacksCount: 0,
+    lastSourceUsed: null
   },
   installDismissed: false
 };
@@ -90,10 +94,16 @@ function mergeDefaults(raw) {
     customPacks: Array.isArray(raw?.customPacks) ? raw.customPacks : [],
     playedKeys: Array.isArray(raw?.playedKeys) ? raw.playedKeys : [],
     recentPlayers: Array.isArray(raw?.recentPlayers) ? raw.recentPlayers : [],
-    aiConfig: {
-      apiKey: typeof raw?.aiConfig?.apiKey === "string" ? raw.aiConfig.apiKey : "",
-      proxyUrl: typeof raw?.aiConfig?.proxyUrl === "string" ? raw.aiConfig.proxyUrl : "/api/gemini",
-      mode: raw?.aiConfig?.mode ?? "auto"
+    syncConfig: {
+      customUrl: typeof raw?.syncConfig?.customUrl === "string" ? raw.syncConfig.customUrl : "",
+      autoSync: raw?.syncConfig?.autoSync !== undefined ? Boolean(raw.syncConfig.autoSync) : true,
+      lastSyncedAt: typeof raw?.syncConfig?.lastSyncedAt === "string" ? raw.syncConfig.lastSyncedAt : null,
+      catalogVersion: typeof raw?.syncConfig?.catalogVersion === "string" ? raw.syncConfig.catalogVersion : null,
+      lastAddedCount: Number.isFinite(raw?.syncConfig?.lastAddedCount) ? raw.syncConfig.lastAddedCount : 0,
+      lastUpdatedPacksCount: Number.isFinite(raw?.syncConfig?.lastUpdatedPacksCount)
+        ? raw.syncConfig.lastUpdatedPacksCount
+        : 0,
+      lastSourceUsed: typeof raw?.syncConfig?.lastSourceUsed === "string" ? raw.syncConfig.lastSourceUsed : null
     },
     installDismissed: Boolean(raw?.installDismissed)
   };

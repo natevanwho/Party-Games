@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Gavel
@@ -67,6 +68,7 @@ import com.example.data.model.MafiaPlayer
 import com.example.data.model.MafiaRole
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.MafiaHowToPlaySheet
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.MafiaRoundState
@@ -89,11 +91,16 @@ fun MafiaModeratorConsoleScreen(
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
     var selectedTargetId by remember(roundState.phase, roundState.roundNumber) {
         mutableStateOf<String?>(null)
     }
 
     BackHandler { showExitDialog = true }
+
+    if (showGuideSheet) {
+        MafiaHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
 
     if (showExitDialog) {
         EndRoundConfirmDialog(
@@ -177,6 +184,17 @@ fun MafiaModeratorConsoleScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (roundState.showModeratorRoster) "Hide Roles" else "Peek Roles")
+                }
+                IconButton(
+                    onClick = { showGuideSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("mafia_console_help_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = "How to play Mafia"
+                    )
                 }
                 IconButton(
                     onClick = { showExitDialog = true },
