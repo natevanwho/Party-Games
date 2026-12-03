@@ -828,3 +828,388 @@ export function scoreActYourAgeTurn({
     askedQuestions
   };
 }
+
+// ==================== ONE NIGHT ULTIMATE WEREWOLF ====================
+
+export const MIN_WEREWOLF_PLAYERS = 3;
+export const MAX_WEREWOLF_PLAYERS = 10;
+export const WEREWOLF_CENTER_CARD_COUNT = 3;
+export const WEREWOLF_NIGHT_BUFFER_SECONDS = 3;
+
+export const WerewolfTeam = {
+  VILLAGE: "VILLAGE",
+  EVIL: "EVIL",
+  INDEPENDENT: "INDEPENDENT"
+};
+
+export const WerewolfTeamLabel = {
+  VILLAGE: "Village Team",
+  EVIL: "Evil Team",
+  INDEPENDENT: "Independent"
+};
+
+export const WerewolfRole = {
+  WEREWOLF: {
+    id: "WEREWOLF",
+    displayName: "Werewolf",
+    team: WerewolfTeam.EVIL,
+    teamLabel: "Evil Team",
+    maxCards: 2,
+    wakeOrder: 1,
+    summary: "Wakes up to see other Werewolves. If alone, may peek at 1 Center card.",
+    nightPrompt:
+      "Werewolves, wake up and look for other Werewolves. If you are the only Werewolf, you may peek at one Center card."
+  },
+  MINION: {
+    id: "MINION",
+    displayName: "Minion",
+    team: WerewolfTeam.EVIL,
+    teamLabel: "Evil Team",
+    maxCards: 1,
+    wakeOrder: 2,
+    summary:
+      "Wakes up to see who the Werewolves are. Helps Evil survive without Werewolves knowing them.",
+    nightPrompt:
+      "Minion, wake up. Werewolves, stick out your thumbs so the Minion knows who you are."
+  },
+  SEER: {
+    id: "SEER",
+    displayName: "Seer",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 1,
+    wakeOrder: 3,
+    summary: "May look at 1 other player's card OR 2 Center cards during the night.",
+    nightPrompt:
+      "Seer, wake up. You may look at one player's card, or two of the Center cards."
+  },
+  ROBBER: {
+    id: "ROBBER",
+    displayName: "Robber",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 1,
+    wakeOrder: 4,
+    summary: "May swap their card with another player's card, then view their new role.",
+    nightPrompt:
+      "Robber, wake up. You may exchange your card with another player's card, and then view your new card."
+  },
+  TROUBLEMAKER: {
+    id: "TROUBLEMAKER",
+    displayName: "Troublemaker",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 1,
+    wakeOrder: 5,
+    summary: "May swap the cards of 2 other players without looking at either one.",
+    nightPrompt:
+      "Troublemaker, wake up. You may exchange cards between two other players without looking."
+  },
+  DRUNK: {
+    id: "DRUNK",
+    displayName: "Drunk",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 1,
+    wakeOrder: 6,
+    summary: "Must swap their card with 1 Center card without looking at their new card.",
+    nightPrompt:
+      "Drunk, wake up and exchange your card with a card from the Center without looking at it."
+  },
+  INSOMNIAC: {
+    id: "INSOMNIAC",
+    displayName: "Insomniac",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 1,
+    wakeOrder: 7,
+    summary: "Wakes at the end of the night to check their own card to see if it changed.",
+    nightPrompt:
+      "Insomniac, wake up and look at your own card to see if it has changed."
+  },
+  VILLAGER: {
+    id: "VILLAGER",
+    displayName: "Villager",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 3,
+    wakeOrder: null,
+    summary: "No night action. Listen closely during the day and help find the Werewolves.",
+    nightPrompt: ""
+  },
+  TANNER: {
+    id: "TANNER",
+    displayName: "Tanner",
+    team: WerewolfTeam.INDEPENDENT,
+    teamLabel: "Independent",
+    maxCards: 1,
+    wakeOrder: null,
+    summary: "Hates their job and wins ONLY if they are voted out during the day.",
+    nightPrompt: ""
+  },
+  HUNTER: {
+    id: "HUNTER",
+    displayName: "Hunter",
+    team: WerewolfTeam.VILLAGE,
+    teamLabel: "Village Team",
+    maxCards: 1,
+    wakeOrder: null,
+    summary: "If voted out during the day, the player the Hunter voted for is also eliminated.",
+    nightPrompt: ""
+  }
+};
+
+export const WEREWOLF_ROLE_LIST = [
+  WerewolfRole.WEREWOLF,
+  WerewolfRole.MINION,
+  WerewolfRole.SEER,
+  WerewolfRole.ROBBER,
+  WerewolfRole.TROUBLEMAKER,
+  WerewolfRole.DRUNK,
+  WerewolfRole.INSOMNIAC,
+  WerewolfRole.VILLAGER,
+  WerewolfRole.TANNER,
+  WerewolfRole.HUNTER
+];
+
+export const WEREWOLF_CANONICAL_NIGHT_ORDER = [
+  WerewolfRole.WEREWOLF,
+  WerewolfRole.MINION,
+  WerewolfRole.SEER,
+  WerewolfRole.ROBBER,
+  WerewolfRole.TROUBLEMAKER,
+  WerewolfRole.DRUNK,
+  WerewolfRole.INSOMNIAC
+];
+
+export const WerewolfWinningSide = {
+  VILLAGE: { id: "VILLAGE", title: "Village Team Wins!" },
+  WEREWOLVES: { id: "WEREWOLVES", title: "Werewolf Team Wins!" },
+  TANNER_SOLO: { id: "TANNER_SOLO", title: "Tanner Wins Alone!" },
+  TANNER_AND_VILLAGE: { id: "TANNER_AND_VILLAGE", title: "Tanner & Village Both Win!" },
+  MINION_EVIL: { id: "MINION_EVIL", title: "Evil Team (Minion) Wins!" },
+  NOBODY_ALL_LOSE: { id: "NOBODY_ALL_LOSE", title: "Village Misvoted — Nobody Wins!" }
+};
+
+export function recommendedWerewolfCounts(playerCount) {
+  const clamped = Math.max(MIN_WEREWOLF_PLAYERS, Math.min(MAX_WEREWOLF_PLAYERS, playerCount));
+  const presets = {
+    3: { WEREWOLF: 2, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, VILLAGER: 1 },
+    4: { WEREWOLF: 2, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, VILLAGER: 1 },
+    5: { WEREWOLF: 2, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, INSOMNIAC: 1, VILLAGER: 1 },
+    6: { WEREWOLF: 2, MINION: 1, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, INSOMNIAC: 1, VILLAGER: 1 },
+    7: { WEREWOLF: 2, MINION: 1, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, INSOMNIAC: 1, TANNER: 1, HUNTER: 1 },
+    8: { WEREWOLF: 2, MINION: 1, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, INSOMNIAC: 1, TANNER: 1, HUNTER: 1, VILLAGER: 1 },
+    9: { WEREWOLF: 2, MINION: 1, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, INSOMNIAC: 1, TANNER: 1, HUNTER: 1, VILLAGER: 2 },
+    10: { WEREWOLF: 2, MINION: 1, SEER: 1, ROBBER: 1, TROUBLEMAKER: 1, DRUNK: 1, INSOMNIAC: 1, TANNER: 1, HUNTER: 1, VILLAGER: 3 }
+  };
+  const base = {
+    WEREWOLF: 0,
+    MINION: 0,
+    SEER: 0,
+    ROBBER: 0,
+    TROUBLEMAKER: 0,
+    DRUNK: 0,
+    INSOMNIAC: 0,
+    VILLAGER: 0,
+    TANNER: 0,
+    HUNTER: 0
+  };
+  return { ...base, ...presets[clamped] };
+}
+
+export function getWerewolfDeckTotal(deckCounts) {
+  return WEREWOLF_ROLE_LIST.reduce((sum, r) => sum + (deckCounts?.[r.id] ?? 0), 0);
+}
+
+export function buildWerewolfCardPool(deckCounts) {
+  const pool = [];
+  for (const role of WEREWOLF_ROLE_LIST) {
+    const count = Math.max(0, Math.min(role.maxCards, deckCounts?.[role.id] ?? 0));
+    for (let i = 0; i < count; i++) pool.push(role);
+  }
+  return pool;
+}
+
+export function getCanonicalWerewolfNightQueue(deckCounts) {
+  return WEREWOLF_CANONICAL_NIGHT_ORDER.filter((role) => (deckCounts?.[role.id] ?? 0) > 0);
+}
+
+export function validateWerewolfSetup(playerCount, deckCounts) {
+  if (playerCount < MIN_WEREWOLF_PLAYERS) {
+    return `Add at least ${MIN_WEREWOLF_PLAYERS} players to play One Night Ultimate Werewolf.`;
+  }
+  if (playerCount > MAX_WEREWOLF_PLAYERS) {
+    return `Maximum ${MAX_WEREWOLF_PLAYERS} players supported for this role deck.`;
+  }
+  const required = playerCount + WEREWOLF_CENTER_CARD_COUNT;
+  const total = getWerewolfDeckTotal(deckCounts);
+  if (total < required) {
+    const diff = required - total;
+    return `Select ${diff} more role card${diff === 1 ? "" : "s"} (${total} / ${required} needed).`;
+  }
+  if (total > required) {
+    const diff = total - required;
+    return `Remove ${diff} role card${diff === 1 ? "" : "s"} (${total} / ${required} needed).`;
+  }
+  return null;
+}
+
+export function dealWerewolfGame(playerNames, deckCounts, randomFn = Math.random) {
+  const err = validateWerewolfSetup(playerNames.length, deckCounts);
+  if (err) throw new Error(err);
+
+  const shuffled = shuffleArray(buildWerewolfCardPool(deckCounts), randomFn);
+  const players = playerNames.map((rawName, idx) => {
+    const role = shuffled[idx];
+    return {
+      id: `onuw_p_${idx}_${rawName.trim().toLowerCase().replace(/\s+/g, "_")}`,
+      name: rawName.trim(),
+      circleIndex: idx,
+      initialRole: role,
+      currentRole: role
+    };
+  });
+  const centerCards = shuffled.slice(playerNames.length, playerNames.length + WEREWOLF_CENTER_CARD_COUNT);
+  return { players, centerCards };
+}
+
+export function applyRobberSwap(players, robberPlayerId, targetPlayerId) {
+  const robber = players.find((p) => p.id === robberPlayerId);
+  const target = players.find((p) => p.id === targetPlayerId && p.id !== robberPlayerId);
+  if (!robber || !target) return { players, robberNewRole: null };
+
+  const robberNewRole = target.currentRole;
+  const targetNewRole = robber.currentRole;
+  const updated = players.map((p) => {
+    if (p.id === robber.id) return { ...p, currentRole: robberNewRole };
+    if (p.id === target.id) return { ...p, currentRole: targetNewRole };
+    return p;
+  });
+  return { players: updated, robberNewRole };
+}
+
+export function applyTroublemakerSwap(players, firstTargetId, secondTargetId) {
+  if (!firstTargetId || !secondTargetId || firstTargetId === secondTargetId) return players;
+  const first = players.find((p) => p.id === firstTargetId);
+  const second = players.find((p) => p.id === secondTargetId);
+  if (!first || !second) return players;
+
+  return players.map((p) => {
+    if (p.id === first.id) return { ...p, currentRole: second.currentRole };
+    if (p.id === second.id) return { ...p, currentRole: first.currentRole };
+    return p;
+  });
+}
+
+export function applyDrunkSwap(players, centerCards, drunkPlayerId, centerIndex) {
+  if (centerIndex < 0 || centerIndex >= centerCards.length) return { players, centerCards };
+  const drunk = players.find((p) => p.id === drunkPlayerId);
+  if (!drunk) return { players, centerCards };
+
+  const oldDrunkRole = drunk.currentRole;
+  const oldCenterRole = centerCards[centerIndex];
+  const updatedPlayers = players.map((p) =>
+    p.id === drunk.id ? { ...p, currentRole: oldCenterRole } : p
+  );
+  const updatedCenter = centerCards.map((role, idx) =>
+    idx === centerIndex ? oldDrunkRole : role
+  );
+  return { players: updatedPlayers, centerCards: updatedCenter };
+}
+
+export function evaluateWerewolfGameResult(players, votesByVoterId) {
+  const voteCounts = {};
+  players.forEach((p) => {
+    voteCounts[p.id] = 0;
+  });
+  Object.entries(votesByVoterId ?? {}).forEach(([voterId, targetId]) => {
+    if (voterId !== targetId && targetId in voteCounts) {
+      voteCounts[targetId] += 1;
+    }
+  });
+
+  const maxVotes = Math.max(0, ...Object.values(voteCounts));
+  const eliminatedIds = new Set(
+    maxVotes >= 2
+      ? Object.entries(voteCounts)
+          .filter(([, count]) => count === maxVotes)
+          .map(([id]) => id)
+      : []
+  );
+
+  // Hunter rule with BFS/queue expansion to avoid loops
+  const hunterTriggeredByIds = new Set();
+  const queue = [...eliminatedIds];
+  while (queue.length > 0) {
+    const deadId = queue.shift();
+    const deadPlayer = players.find((p) => p.id === deadId);
+    if (deadPlayer && deadPlayer.currentRole.id === WerewolfRole.HUNTER.id && !hunterTriggeredByIds.has(deadId)) {
+      hunterTriggeredByIds.add(deadId);
+      const targetId = votesByVoterId?.[deadId];
+      if (targetId && targetId !== deadId && !eliminatedIds.has(targetId)) {
+        eliminatedIds.add(targetId);
+        queue.push(targetId);
+      }
+    }
+  }
+
+  const eliminatedPlayers = players.filter((p) => eliminatedIds.has(p.id));
+  const finalWerewolves = players.filter((p) => p.currentRole.id === WerewolfRole.WEREWOLF.id);
+  const finalMinions = players.filter((p) => p.currentRole.id === WerewolfRole.MINION.id);
+
+  const werewolfDied = eliminatedPlayers.some((p) => p.currentRole.id === WerewolfRole.WEREWOLF.id);
+  const tannerDied = eliminatedPlayers.some((p) => p.currentRole.id === WerewolfRole.TANNER.id);
+
+  let winningSide;
+  let winReason;
+
+  if (tannerDied && werewolfDied) {
+    const tannerNames = eliminatedPlayers
+      .filter((p) => p.currentRole.id === WerewolfRole.TANNER.id)
+      .map((p) => p.name)
+      .join(", ");
+    winningSide = WerewolfWinningSide.TANNER_AND_VILLAGE;
+    winReason = `Both the Tanner (${tannerNames}) and a Werewolf were eliminated, so Tanner and Village share the win!`;
+  } else if (tannerDied) {
+    const tannerNames = eliminatedPlayers
+      .filter((p) => p.currentRole.id === WerewolfRole.TANNER.id)
+      .map((p) => p.name)
+      .join(", ");
+    winningSide = WerewolfWinningSide.TANNER_SOLO;
+    winReason = `The Tanner (${tannerNames}) was eliminated and no Werewolf died—Tanner wins alone!`;
+  } else if (werewolfDied) {
+    const wolfNames = eliminatedPlayers
+      .filter((p) => p.currentRole.id === WerewolfRole.WEREWOLF.id)
+      .map((p) => p.name)
+      .join(", ");
+    winningSide = WerewolfWinningSide.VILLAGE;
+    winReason = `The Village caught Werewolf ${wolfNames}!`;
+  } else if (finalWerewolves.length > 0) {
+    const survivingWolves = finalWerewolves.map((p) => p.name).join(", ");
+    const noKillNote = eliminatedIds.size === 0 ? " (everyone received at most 1 vote)" : "";
+    winningSide = WerewolfWinningSide.WEREWOLVES;
+    winReason = `No Werewolf was eliminated${noKillNote}. Surviving Werewolves: ${survivingWolves}.`;
+  } else if (eliminatedIds.size === 0) {
+    winningSide = WerewolfWinningSide.VILLAGE;
+    winReason = "All Werewolves were in the Center, and nobody was eliminated (max 1 vote each)!";
+  } else if (finalMinions.length > 0) {
+    const minionNames = finalMinions.map((p) => p.name).join(", ");
+    winningSide = WerewolfWinningSide.MINION_EVIL;
+    winReason = `No Werewolves were among players, yet the Village eliminated someone instead of passing—Minion (${minionNames}) wins!`;
+  } else {
+    const wrongNames = eliminatedPlayers.map((p) => p.name).join(", ");
+    winningSide = WerewolfWinningSide.NOBODY_ALL_LOSE;
+    winReason = `No Werewolves were in players' hands, yet ${wrongNames} was eliminated!`;
+  }
+
+  return {
+    winningSide,
+    winReason,
+    eliminatedPlayerIds: eliminatedIds,
+    hunterTriggeredByIds,
+    voteCountsByPlayerId: voteCounts,
+    votesByVoterId: { ...votesByVoterId }
+  };
+}
+

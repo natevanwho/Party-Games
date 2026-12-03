@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -125,6 +126,7 @@ private fun GameRulesBottomSheet(
     title: String,
     playerBadge: String,
     introText: String,
+    flowSummary: String,
     rules: List<RuleSection>,
     onDismiss: () -> Unit
 ) {
@@ -166,7 +168,7 @@ private fun GameRulesBottomSheet(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -179,7 +181,7 @@ private fun GameRulesBottomSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Introduction",
+                            text = "How It Plays (Quick Overview)",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -190,11 +192,16 @@ private fun GameRulesBottomSheet(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    PastelPill(
+                        text = flowSummary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
 
             Text(
-                text = "Official Rules",
+                text = "Detailed Rules",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -225,29 +232,30 @@ private fun GameRulesBottomSheet(
 @Composable
 fun HowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
-        title = "Imposter · Rules",
+        title = "Imposter · How to Play",
         playerBadge = "3+ Players",
-        introText = "A fast social-deduction party game on one shared device. Crew members know the real prompt while secret Imposters bluff their way through—unless the table sets 0 Imposters as a twist!",
+        introText = "Pass one phone around the circle so each player secretly sees the prompt—everyone gets the real word or question except the hidden Imposter(s). Give clues or read your answers in circle order, discuss who sounds suspicious, and vote out every Imposter together.",
+        flowSummary = "Setup → Pass & Hold Reveal → Circle Clues/Answers → Group Vote → Reveal",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
                 title = "1. Setup & Secret Pass-and-Hold",
-                body = "Add players in exact seating order, pick the Imposter count (even 0 for a sneaky all-crew round), and choose Words or Questions mode. Pass the phone around—each player taps their name and presses & holds briefly to unlock their card."
+                body = "Enter players in exact seating order, pick how many Imposters are hidden (even 0 Imposters for a surprise all-crew twist!), and choose Words Mode or Questions Mode. Pass the device around so each player taps their name and holds briefly to unlock their card."
             ),
             RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
                 title = "2. Words Mode vs. Questions Mode",
-                body = "Words Mode: Crew see the Secret Word and Category; Imposters see only the Category. Questions Mode: Crew answer the real prompt privately; Imposters receive a subtly altered prompt without knowing it."
+                body = "Words Mode: Crew members see the Secret Word and Category; Imposters see only the Category. Questions Mode: Crew members quietly type their answer to the real prompt; Imposters get a subtly different prompt without knowing they are the Imposter!"
             ),
             RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Circle Speaking Order",
-                body = "One player is randomly spotlighted to go first, and clues or read-out answers continue clockwise in seating order. Never say the exact secret word directly."
+                title = "3. Circle Clues & Speaking Order",
+                body = "A random starting player is chosen, then turns proceed clockwise in seating order. In Words Mode, give a 1-word or short clue without saying the secret word directly. In Questions Mode, reveal the main question and share answers aloud."
             ),
             RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Discussion, Voting & Winning",
-                body = "Debate before the discussion timer runs out, then accuse every suspect together (or vote \"No Imposters\"). Crew win only if every Imposter is caught cleanly; any missed Imposter lets the Imposters escape!"
+                title = "4. Discussion Timer, Voting & Winning",
+                body = "Debate freely before the discussion timer runs out, then lock in the group's accusation (or vote \"No Imposters\"). Crew wins ONLY if every Imposter is caught (or everyone correctly picks \"No Imposters\" when 0 exist); missing even 1 Imposter gives Evil the win!"
             )
         ),
         onDismiss = onDismiss
@@ -298,29 +306,30 @@ private fun GuideRow(
 @Composable
 fun JustOneHowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
-        title = "Just One · Rules",
+        title = "Just One · How to Play",
         playerBadge = "3+ Players",
-        introText = "A cooperative word-guessing game where the whole table teams up to help one Guesser per card—but duplicate clues cancel out before the Guesser ever sees them!",
+        introText = "Work together as one team to get a high score across a 13-card word deck! Each round, one Guesser picks a number 1–5 blind while everyone else secretly writes a single-word clue—but any duplicate or matching clues cancel out before the Guesser sees them.",
+        flowSummary = "Pick Slot 1–5 → Secret 1-Word Clues → Cancel Duplicates → 1 Guess → Score",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Pick a Number (1–5)",
-                body = "Each card rotates the Guesser clockwise. Without peeking at the words, the Guesser chooses slot 1 to 5 to pick that round's mystery word."
+                title = "1. Rotate Guesser & Pick a Slot (1–5)",
+                body = "The Guesser changes clockwise each card. Without looking at the screen, the Guesser chooses a number from 1 to 5 to select that round's Mystery Word."
             ),
             RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Secret One-Word Clues",
-                body = "Everyone else holds to reveal the word and enters one single word (no spaces or translations). Official 3-player rule: with 3 players, each writer submits 2 separate clues! Paper Mode is also available."
+                title = "2. Secret One-Word Clues (Pass & Play or Paper)",
+                body = "Every other player holds to reveal the Mystery Word and submits 1 single word (no spaces, translations, or variants of the word). Official 3-player rule: with 3 players, each clue writer submits 2 separate clues!"
             ),
             RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Cancel Duplicate & Invalid Clues",
-                body = "Matching clues—including plurals, root forms, slight misspellings, and direct matches to the mystery word—are auto-canceled. Writers review together and tap any borderline clue to toggle it."
+                title = "3. Auto-Cancel Matching & Invalid Clues",
+                body = "Identical words, plurals, same word roots, minor spelling variants, and clues matching the Mystery Word cancel automatically. Writers review together and tap any borderline clue to toggle it off or back on."
             ),
             RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Guessing & Deck Scoring",
-                body = "The Guesser makes 1 guess from the surviving clues (or skips if all were canceled). Classic decks have 13 cards (scaling to 2 turns each with 8+ players); score +1 per Correct word."
+                title = "4. Final Guess & Official Deck Scoring",
+                body = "The Guesser sees only the surviving clues and gets 1 guess (or can skip safely). Correct scores +1! Wrong or Skipped loses only that card (no extra penalty). With 8+ players, Auto mode scales to 2 turns per player."
             )
         ),
         onDismiss = onDismiss
@@ -507,29 +516,30 @@ fun EmpireGameBadge(
 @Composable
 fun EmpireHowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
-        title = "Empire · Rules",
+        title = "Empire · How to Play",
         playerBadge = "3+ Players + Host",
-        introText = "A hilarious memory-and-bluffing party game where everyone hides behind a famous or fictional identity—and tries to deduce who chose which name to build the biggest empire!",
+        introText = "Everyone secretly feeds the host one famous or fictional identity, the host mixes in 3 fake decoy names, and reads the full shuffled list aloud twice. Take turns guessing who belongs to which identity—correct guesses capture opponents into your growing Empire!",
+        flowSummary = "Secret Names → +3 Host Fakes → Read Aloud Twice → Guess & Merge Empires",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Gather Secret Names",
-                body = "Each player privately gives the host one famous or fictional name. Toggle \"Mask List\" anytime so nearby players cannot peek at the screen."
+                title = "1. Collect Secret Identities",
+                body = "Each player privately tells the host one famous person or fictional character (anything everyone at the table will recognize). Use \"Mask List\" while typing so nobody else peeks at submitted names."
             ),
             RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Host Adds 3 Fake Decoy Names",
-                body = "Once all player names are locked in, the host adds 3 extra decoy names. All real and fake names are shuffled together into one pool."
+                title = "2. Add 3 Host Decoy Names",
+                body = "Once all player names are added, the host secretly enters 3 extra fake decoy names that fit the group's vibe. The app shuffles all real and fake names together."
             ),
             RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Read Aloud Twice & Deduce",
-                body = "The host reads the complete shuffled list aloud twice—no writing down! Players take turns guessing which name belongs to which person; a right guess captures that player's team, while a wrong guess passes the turn."
+                title = "3. Read Aloud Twice (No Notes!)",
+                body = "The host reads the entire shuffled board aloud two times in a row—players must rely purely on memory! On your turn, guess any uncaptured player's secret name."
             ),
             RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Track Eliminations & Fakes",
-                body = "Fake names stay highlighted for the host so they are never accused by mistake. Tap any name to cross it off as empires merge until one empire captures everyone!"
+                title = "4. Capture Empires & Cross Off Names",
+                body = "Guess right and that player (plus their whole team!) joins your Empire, and you keep guessing. Guess a wrong person—or accidentally guess one of the 3 highlighted fakes—and your turn ends. Tap names on the board to cross them off until one Empire rules all!"
             )
         ),
         onDismiss = onDismiss
@@ -586,29 +596,30 @@ fun MafiaGameBadge(
 @Composable
 fun MafiaHowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
-        title = "Mafia · Rules",
+        title = "Mafia · How to Play",
         playerBadge = "4+ Players + Mod",
-        introText = "The classic hidden-roles showdown between the uninformed Town and the coordinated Mafia, guided by one neutral Dedicated Moderator.",
+        introText = "A hidden-team showdown led by one neutral Moderator who runs the console. After players privately peek at their secret roles, alternate between secret Night actions (Mafia kills, Doctor saves, Detective checks) and lively Day debates to vote suspects out.",
+        flowSummary = "Setup → Secret Hold-Reveal → Hand to Moderator → Night / Morning / Day Vote Loop",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Roles & Pass-and-Hold Reveal",
-                body = "Set Mafia count plus optional Doctor, Detective, Godfather, Jester, or Mayor. Pass the phone so every player holds to see their role (Mafia also learn their teammates), then hand the phone exclusively to the Moderator."
+                title = "1. Roles, Moderator & Pass-and-Hold",
+                body = "Pick Mafia count plus optional Doctor, Detective, Godfather, Jester, or Mayor. Pass the phone so players press & hold to learn their role (Mafia see fellow Mafia), then hand the device solely to the Moderator."
             ),
             RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Night Actions (Moderator Scripted)",
-                body = "Everyone closes eyes. Mafia agree on a target. Doctor protects 1 living player (never the same player two nights in a row). Detective checks 1 player—the Godfather reads Innocent to the Detective!"
+                title = "2. Night Phase (Moderator Guided)",
+                body = "Everyone closes eyes. Mafia quietly point to 1 elimination target. Doctor chooses 1 living player to protect (cannot protect the same player two nights in a row). Detective inspects 1 player—Godfather reads as Innocent!"
             ),
             RuleSection(
                 icon = Icons.Rounded.Forum,
                 title = "3. Morning News & Day Discussion",
-                body = "Moderator announces who was saved or eliminated (and reveals eliminated roles). Living players debate within the timer; if Mayor is active, they may claim a 2× Day vote."
+                body = "Moderator reveals overnight news (who died and their role, or if Doctor saved them). Living players debate within the timer; an active Mayor can reveal their badge to count as 2 votes."
             ),
             RuleSection(
                 icon = Icons.Rounded.Gavel,
-                title = "4. Official Win Conditions",
-                body = "Town wins when all Mafia are eliminated. Mafia win when living Mafia equal or outnumber remaining players. Jester wins solo immediately if Town votes them out during a Day vote!"
+                title = "4. Eliminations & Win Conditions",
+                body = "Day ends with a majority vote elimination (or a Skip/Tie). Town wins when all Mafia are eliminated. Mafia win when living Mafia equal or outnumber remaining players. Jester wins solo immediately if Town votes them out during the Day!"
             )
         ),
         onDismiss = onDismiss
@@ -665,34 +676,116 @@ fun ActYourAgeGameBadge(
 @Composable
 fun ActYourAgeHowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
-        title = "Act Your Age · Rules",
+        title = "Act Your Age · How to Play",
         playerBadge = "3+ Players",
-        introText = "Can your friends guess whether you're acting 6, 37, or 84? One player adopts a secret age from 1 to 100 while everyone else grills them with question cards.",
+        introText = "One Actor gets a secret age from 1 to 100 and acts that age through a rapid-fire Q&A! Each guesser secretly picks 1 question card from their 5-card hand, the group reads every question aloud, and everyone secretly guesses the Actor's exact age.",
+        flowSummary = "Secret Age → Pick 1 Question From Hand → Group Q&A → Secret Guesses → Score",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
                 title = "1. Rotations & Secret Age (1–100)",
-                body = "Choose 1, 2, or 3 full circle rotations (everyone acts once per rotation using a non-repeating 1–100 deck). The active Actor holds to peek at their secret age—stay in character and never say the number!"
+                body = "Choose 1, 2, or 3 full circle rotations (everyone acts once per rotation using a non-repeating 1–100 deck). The active Actor holds to see their secret age and responds in character without ever stating the number."
             ),
             RuleSection(
                 icon = Icons.Rounded.AutoAwesome,
-                title = "2. Secret 5-Card Hand Selection",
-                body = "Every player holds a persistent 5-card hand. Pass the phone so each guesser secretly locks in 1 question without knowing what others chose, keeps their other 4 cards, and immediately draws 1 new card."
+                title = "2. Private 5-Card Question Hands",
+                body = "Every player holds a persistent 5-card hand. Pass the phone so each guesser secretly chooses 1 question card to ask (keeping their other 4 cards and drawing 1 new replacement card immediately)."
             ),
             RuleSection(
                 icon = Icons.Rounded.Forum,
-                title = "3. Group Q&A Read-Out & Secret Guesses",
-                body = "Once all guessers have picked, go around the circle reading every chosen question aloud while the Actor answers in character. Then pass the phone around for private 1–100 guesses."
+                title = "3. Group Read-Out & Secret Guesses",
+                body = "All chosen questions appear in a shared list—read them aloud while the Actor answers in character! Next, pass the phone around for private 1–100 guesses via the keypad."
             ),
             RuleSection(
                 icon = Icons.Rounded.HowToVote,
-                title = "4. Official Scoring & Ties",
-                body = "The closest guesser earns +1 point. If two or more guessers tie for closest, ALL tied closest players earn +1 point! If anyone guesses the exact age, the Actor ALSO earns +1 bonus point."
+                title = "4. Official Scoring & Exact Bonus",
+                body = "Closest guesser(s) to the Actor's secret age earn +1 point (if tied for closest, every tied player scores +1!). If any player nails the exact age, the Actor ALSO receives +1 bonus point!"
             )
         ),
         onDismiss = onDismiss
     )
 }
+
+@Composable
+fun WerewolfGameBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp
+) {
+    val cardWidth = size * 0.72f
+    val cardHeight = size * 0.88f
+    val corner = (size.value * 0.22f).dp
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = -10f
+                    translationX = -size.value * 0.14f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
+        ) {}
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = 6f
+                    translationX = size.value * 0.06f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.tertiary,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+            shadowElevation = 2.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_werewolf_moon),
+                    contentDescription = "One Night Ultimate Werewolf icon",
+                    tint = MaterialTheme.colorScheme.onTertiary,
+                    modifier = Modifier.size(size * 0.58f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WerewolfHowToPlaySheet(onDismiss: () -> Unit) {
+    GameRulesBottomSheet(
+        title = "One Night Ultimate Werewolf · How to Play",
+        playerBadge = "3–10 Players · Audio Host",
+        introText = "No moderator needed! Everyone peeks at a secret role while 3 extra cards sit face-down in the Center. Put the phone in the middle of the table—its automated voice wakes only active night roles to peek or swap cards secretly, followed by one fast Day debate and vote!",
+        flowSummary = "Setup (N+3 Deck) → Role Reveal → Automated Night → Day Debate → Private Vote",
+        rules = listOf(
+            RuleSection(
+                icon = Icons.Rounded.TouchApp,
+                title = "1. Setup (N + 3 Role Deck)",
+                body = "Add 3 to 10 players and pick exactly Player Count + 3 role cards (use a Recommended Preset or customize freely). Three cards will remain face-down in the Center (Center 1, 2, 3). Pass the phone so everyone secretly views their initial role."
+            ),
+            RuleSection(
+                icon = Icons.Rounded.NightsStay,
+                title = "2. Automated Night Phase (Voice + Screen)",
+                body = "Set the phone in the center of the table and everyone closes eyes. Only roles in this round's deck wake up in strict order, separated by 3-second eye-close buffers: Werewolves (Lone Wolf peeks 1 Center) → Minion → Seer → Robber → Troublemaker → Drunk → Insomniac."
+            ),
+            RuleSection(
+                icon = Icons.Rounded.Forum,
+                title = "3. Day Debate & Night Swap Secrets",
+                body = "Everyone opens their eyes! Discuss claims before the timer expires (use View Role Reference anytime to see which cards started in play). Watch out: Robber, Troublemaker, and Drunk swaps change your true team—and you win or lose by your FINAL card!"
+            ),
+            RuleSection(
+                icon = Icons.Rounded.Gavel,
+                title = "4. Pass-and-Play Voting & Win Conditions",
+                body = "Vote privately (you cannot vote for yourself). Highest votes (2+ required) are eliminated; tied top players all die, and if everyone gets 1 vote, nobody dies. Hunter takes their vote target down with them! Village wins if a Werewolf dies (or if no Werewolves are in players' hands & nobody dies). Tanner wins if killed (sharing with Village if a Wolf also dies). Otherwise Werewolves win!"
+            )
+        ),
+        onDismiss = onDismiss
+    )
+}
+
 
 
 

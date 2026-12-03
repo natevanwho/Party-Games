@@ -4,6 +4,7 @@ import {
   badgeImposter,
   badgeJustOne,
   badgeMafia,
+  badgeWerewolf,
   svg
 } from "../icons.js";
 import {
@@ -178,6 +179,28 @@ export function renderHomeScreen(state) {
           </div>
           <button type="button" class="btn btn-secondary full" data-open-game="act-your-age">
             ${svg.play} <span>Play Act Your Age</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="werewolf">
+          <div class="row-gap">
+            ${badgeWerewolf()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">One Night Ultimate Werewolf</div>
+              <div class="muted-text" style="font-weight:600;">Automated Night Audio · Fast 1-Round Bluffing</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            No moderator needed! Put the phone in the center—its voice wakes only active night roles to peek or swap cards before one fast Day debate and vote.
+          </div>
+          <div class="flow-row">
+            <span class="pill">3–10 Players</span>
+            <span class="pill">Voice Night Host</span>
+            <span class="pill">3 Center Cards</span>
+            <span class="pill">Live Swaps</span>
+          </div>
+          <button type="button" class="btn btn-tertiary full" data-open-game="werewolf">
+            ${svg.play} <span>Play One Night Werewolf</span>
           </button>
         </div>
 

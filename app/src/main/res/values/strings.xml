@@ -56,4 +56,7 @@
     <string name="act_your_age_title">Act Your Age</string>
     <string name="act_your_age_subtitle">1–100 age deck, 5-card hands &amp; close guesses</string>
     <string name="act_your_age_start">Deal Ages &amp; 5-Card Hands</string>
+    <string name="werewolf_title">One Night Werewolf</string>
+    <string name="werewolf_subtitle">No-moderator audio host · N + 3 role deck</string>
+    <string name="werewolf_deal_roles">Deal Roles</string>
 </resources>

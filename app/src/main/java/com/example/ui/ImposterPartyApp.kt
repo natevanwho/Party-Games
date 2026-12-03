@@ -43,6 +43,8 @@ import com.example.ui.screens.MafiaModeratorHandoffScreen
 import com.example.ui.screens.MafiaPassRosterScreen
 import com.example.ui.screens.MafiaResultsScreen
 import com.example.ui.screens.MafiaSetupScreen
+import com.example.ui.screens.OneNightWerewolfPlayScreen
+import com.example.ui.screens.OneNightWerewolfSetupScreen
 import com.example.ui.screens.PacksScreen
 import com.example.ui.screens.PassAndPlayScreen
 import com.example.ui.screens.ResultsScreen
@@ -54,6 +56,7 @@ import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
+import com.example.ui.viewmodel.OneNightWerewolfViewModel
 import com.example.ui.viewmodel.PacksViewModel
 
 object AppRoutes {
@@ -82,6 +85,9 @@ object AppRoutes {
     const val ACT_YOUR_AGE_SETUP = "act_your_age_setup"
     const val ACT_YOUR_AGE_PLAY = "act_your_age_play"
 
+    const val WEREWOLF_SETUP = "werewolf_setup"
+    const val WEREWOLF_PLAY = "werewolf_play"
+
     fun holdReveal(playerId: String): String = "hold_reveal/$playerId"
     fun justOneClueEntry(seatIndex: Int): String = "just_one_clue/$seatIndex"
     fun mafiaHoldReveal(playerId: String): String = "mafia_hold/$playerId"
@@ -94,6 +100,7 @@ fun ImposterPartyApp(
     empireViewModel: EmpireViewModel,
     mafiaViewModel: MafiaViewModel,
     actYourAgeViewModel: ActYourAgeViewModel,
+    oneNightWerewolfViewModel: OneNightWerewolfViewModel,
     packsViewModel: PacksViewModel
 ) {
     val navController = rememberNavController()
@@ -121,6 +128,10 @@ fun ImposterPartyApp(
     val actYourAgeSetupState by actYourAgeViewModel.setupState.collectAsStateWithLifecycle()
     val actYourAgeRoundState by actYourAgeViewModel.roundState.collectAsStateWithLifecycle()
     val actYourAgeRecentPlayers by actYourAgeViewModel.recentPlayers.collectAsStateWithLifecycle()
+
+    val werewolfSetupState by oneNightWerewolfViewModel.setupState.collectAsStateWithLifecycle()
+    val werewolfRoundState by oneNightWerewolfViewModel.roundState.collectAsStateWithLifecycle()
+    val werewolfRecentPlayers by oneNightWerewolfViewModel.recentPlayers.collectAsStateWithLifecycle()
 
     val allPacks by packsViewModel.allPacks.collectAsStateWithLifecycle()
     val editorState by packsViewModel.editorState.collectAsStateWithLifecycle()
@@ -214,6 +225,9 @@ fun ImposterPartyApp(
                     },
                     onOpenActYourAge = {
                         navController.navigate(AppRoutes.ACT_YOUR_AGE_SETUP)
+                    },
+                    onOpenWerewolf = {
+                        navController.navigate(AppRoutes.WEREWOLF_SETUP)
                     },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
@@ -711,6 +725,72 @@ fun ImposterPartyApp(
                         )
                     }
                 }
+            }
+
+            // ==================== ONE NIGHT ULTIMATE WEREWOLF ROUTES ====================
+
+            composable(AppRoutes.WEREWOLF_SETUP) {
+                OneNightWerewolfSetupScreen(
+                    setupState = werewolfSetupState,
+                    recentPlayers = werewolfRecentPlayers,
+                    onNameInputChange = oneNightWerewolfViewModel::updatePlayerNameInput,
+                    onAddPlayerFromInput = oneNightWerewolfViewModel::addPlayerFromInput,
+                    onAddQuickPlayer = { name -> oneNightWerewolfViewModel.addPlayerName(name) },
+                    onUseRecentCircle = { oneNightWerewolfViewModel.loadRecentCircleIfEmpty(werewolfRecentPlayers) },
+                    onRemovePlayerAt = oneNightWerewolfViewModel::removePlayerAt,
+                    onMovePlayerUp = oneNightWerewolfViewModel::movePlayerUp,
+                    onMovePlayerDown = oneNightWerewolfViewModel::movePlayerDown,
+                    onClearPlayers = oneNightWerewolfViewModel::clearPlayers,
+                    onSetRoleCount = oneNightWerewolfViewModel::setRoleCount,
+                    onToggleSingleRole = oneNightWerewolfViewModel::toggleSingleRole,
+                    onApplyRecommendedPreset = oneNightWerewolfViewModel::applyRecommendedPreset,
+                    onSelectNightActionSeconds = oneNightWerewolfViewModel::setNightActionSeconds,
+                    onSelectDayDiscussionSeconds = oneNightWerewolfViewModel::setDayDiscussionSeconds,
+                    onToggleMute = oneNightWerewolfViewModel::toggleMute,
+                    onStartGame = {
+                        if (oneNightWerewolfViewModel.startGame()) {
+                            navController.navigate(AppRoutes.WEREWOLF_PLAY)
+                        }
+                    },
+                    onBackToHub = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable(AppRoutes.WEREWOLF_PLAY) {
+                OneNightWerewolfPlayScreen(
+                    roundState = werewolfRoundState,
+                    onRevealActivePlayerRole = oneNightWerewolfViewModel::openActivePlayerRoleCard,
+                    onConfirmRoleAndPass = oneNightWerewolfViewModel::confirmRoleViewedAndPass,
+                    onBeginNightPhase = oneNightWerewolfViewModel::beginAutomatedNightPhase,
+                    onToggleMute = oneNightWerewolfViewModel::toggleMute,
+                    onLoneWolfPeekCenter = oneNightWerewolfViewModel::loneWolfPeekCenter,
+                    onSeerInspectPlayer = oneNightWerewolfViewModel::seerInspectPlayer,
+                    onSeerInspectCenter = oneNightWerewolfViewModel::seerInspectCenterCard,
+                    onRobberSwapPlayer = oneNightWerewolfViewModel::robberSwapWithPlayer,
+                    onTroublemakerTogglePlayer = oneNightWerewolfViewModel::troublemakerTogglePlayer,
+                    onTroublemakerConfirmSwap = oneNightWerewolfViewModel::troublemakerConfirmSwap,
+                    onDrunkSwapCenter = oneNightWerewolfViewModel::drunkSwapWithCenter,
+                    onToggleRoleReference = oneNightWerewolfViewModel::toggleRoleReferenceDrawer,
+                    onToggleDayTimer = oneNightWerewolfViewModel::toggleDayTimerRunning,
+                    onResetDayTimer = oneNightWerewolfViewModel::resetDayTimer,
+                    onBeginVoting = oneNightWerewolfViewModel::beginVotingPhase,
+                    onOpenVotePicker = oneNightWerewolfViewModel::openVotePicker,
+                    onSelectVoteTarget = oneNightWerewolfViewModel::selectVoteTarget,
+                    onLockInVote = oneNightWerewolfViewModel::lockInCurrentPlayerVote,
+                    onPlayAgainSamePlayers = {
+                        oneNightWerewolfViewModel.playAgainSamePlayers()
+                    },
+                    onEditSetup = {
+                        oneNightWerewolfViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.WEREWOLF_SETUP, inclusive = false)
+                    },
+                    onBackToHub = {
+                        oneNightWerewolfViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
             }
         }
     }

@@ -51,6 +51,7 @@ import com.example.ui.components.JustOneGameBadge
 import com.example.ui.components.MafiaGameBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.WerewolfGameBadge
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,6 +63,7 @@ fun HomeDashboardScreen(
     onOpenEmpire: () -> Unit,
     onOpenMafia: () -> Unit,
     onOpenActYourAge: () -> Unit,
+    onOpenWerewolf: () -> Unit,
     onOpenPacks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -235,6 +237,28 @@ fun HomeDashboardScreen(
                     buttonContentColor = MaterialTheme.colorScheme.onSecondary,
                     onClick = onOpenActYourAge,
                     testTag = "dashboard_act_your_age_card"
+                )
+            }
+
+            // Game 6: One Night Ultimate Werewolf
+            item {
+                DashboardGameCard(
+                    title = "One Night Ultimate Werewolf",
+                    tagline = "Automated Night Audio · Fast 1-Round Bluffing",
+                    description = "No moderator needed! Put the phone in the center—its voice wakes only active night roles to peek or swap cards before one fast Day debate and vote.",
+                    badges = listOf(
+                        "3–10 Players",
+                        "Voice Night Host",
+                        "3 Center Cards",
+                        "Live Swaps"
+                    ),
+                    buttonLabel = "Play One Night Werewolf",
+                    badgeIcon = { WerewolfGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.tertiary,
+                    buttonContentColor = MaterialTheme.colorScheme.onTertiary,
+                    onClick = onOpenWerewolf,
+                    testTag = "dashboard_werewolf_card"
                 )
             }
 

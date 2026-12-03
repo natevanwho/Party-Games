@@ -21,6 +21,7 @@ const PRECACHE_URLS = [
   "./src/views/empire.js",
   "./src/views/mafia.js",
   "./src/views/act-your-age.js",
+  "./src/views/werewolf.js",
   "./src/views/packs.js"
 ];
 

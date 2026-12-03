@@ -5,18 +5,28 @@ import {
   JustOneDeckLengthMode,
   JustOneInputMode,
   MAX_ACT_YOUR_AGE,
+  MAX_WEREWOLF_PLAYERS,
   MIN_ACT_YOUR_AGE,
   MIN_ACT_YOUR_AGE_PLAYERS,
   MIN_MAFIA_PLAYERS,
+  MIN_WEREWOLF_PLAYERS,
   MafiaEliminationReason,
   MafiaFaction,
   MafiaRole,
+  WEREWOLF_NIGHT_BUFFER_SECONDS,
+  WerewolfRole,
+  applyDrunkSwap,
   applyJustOneScoreStep,
+  applyRobberSwap,
+  applyTroublemakerSwap,
   autoFlagDuplicateClues,
   buildShuffledAgeDeck,
   buildShuffledEmpireList,
   dealMafiaPlayers,
+  dealWerewolfGame,
   evaluateMafiaWinner,
+  evaluateWerewolfGameResult,
+  getCanonicalWerewolfNightQueue,
   getPackItemCount,
   isPackForImposter,
   isPackForJustOne,
@@ -24,12 +34,14 @@ import {
   pickImposterPrompt,
   playCardAndDrawReplacement,
   recommendedMafiaCount,
+  recommendedWerewolfCounts,
   resolveJustOneDeckSize,
   resolveMafiaNight,
   scoreActYourAgeTurn,
   shuffleArray,
   validateEmpireFakeNames,
-  validateMafiaRoleConfig
+  validateMafiaRoleConfig,
+  validateWerewolfSetup
 } from "./logic.js";
 import { buildAllPacks, loadPersistedData, savePersistedData } from "./storage.js";
 import { fetchAndSyncGitHubCatalog, resolveGitHubCatalogUrl } from "./sync.js";
@@ -45,10 +57,13 @@ import { bindImposterEvents, renderImposterScreen } from "./views/imposter.js";
 import { bindJustOneEvents, renderJustOneScreen } from "./views/just-one.js";
 import { bindMafiaEvents, renderMafiaScreen } from "./views/mafia.js";
 import { bindPacksEvents, renderPacksScreen } from "./views/packs.js";
+import { bindWerewolfEvents, renderWerewolfScreen } from "./views/werewolf.js";
 
 const appRoot = document.getElementById("app");
 let imposterTimerId = null;
 let mafiaTimerId = null;
+let werewolfNightTimerId = null;
+let werewolfDayTimerId = null;
 
 const state = {
   route: "home", // "home" | "packs" | "imposter" | "just-one" | "empire" | "mafia" | "act-your-age"
@@ -202,6 +217,43 @@ const state = {
     guessDraft: "30",
     recapExpanded: false,
     lastTurnResult: null
+  },
+  werewolf: {
+    phase: "SETUP",
+    circlePlayers: [],
+    playerNameInput: "",
+    deckCounts: recommendedWerewolfCounts(MIN_WEREWOLF_PLAYERS),
+    hasCustomDeck: false,
+    nightActionSeconds: 8,
+    dayDiscussionSecondsOption: 300,
+    isMuted: false,
+    inputError: null,
+    players: [],
+    centerCards: [],
+    startingDeckCounts: {},
+    nightQueue: [],
+    currentNightQueueIndex: 0,
+    currentNightRole: null,
+    nightStageKind: "BUFFER", // "BUFFER" | "ACTIVE" | "FINAL_BUFFER" | "EMPTY_NIGHT"
+    nightCountdownSeconds: 0,
+    nightActionTotalSeconds: 8,
+    nightBufferMessage: "",
+    revealPlayerIndex: 0,
+    loneWolfCenterIndex: null,
+    seerRevealedPlayerId: null,
+    seerRevealedCenterIndices: [],
+    robberTargetPlayerId: null,
+    robberNewRole: null,
+    troublemakerSelectedIds: [],
+    troublemakerConfirmed: false,
+    drunkSwappedCenterIndex: null,
+    dayTotalSeconds: 300,
+    dayRemainingSeconds: 300,
+    isDayTimerRunning: false,
+    voterIndex: 0,
+    selectedVoteTargetId: null,
+    votesByVoterId: {},
+    resultSummary: null
   }
 };
 
@@ -259,9 +311,88 @@ function stopMafiaTimer() {
   state.mafia.isDayTimerRunning = false;
 }
 
+function stopWerewolfNightTimer() {
+  if (werewolfNightTimerId) {
+    clearInterval(werewolfNightTimerId);
+    werewolfNightTimerId = null;
+  }
+}
+
+function stopWerewolfDayTimer() {
+  if (werewolfDayTimerId) {
+    clearInterval(werewolfDayTimerId);
+    werewolfDayTimerId = null;
+  }
+  state.werewolf.isDayTimerRunning = false;
+}
+
+function stopWerewolfSpeech() {
+  try {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // Ignore SpeechSynthesis environment errors
+  }
+}
+
+function speakWerewolf(text) {
+  if (!text || state.werewolf.isMuted) return;
+  try {
+    if (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      utterance.rate = 0.95;
+      window.speechSynthesis.speak(utterance);
+    }
+  } catch {
+    // Ignore SpeechSynthesis environment errors
+  }
+}
+
 function stopAllTimers() {
   stopImposterTimer();
   stopMafiaTimer();
+  stopWerewolfNightTimer();
+  stopWerewolfDayTimer();
+  stopWerewolfSpeech();
+}
+
+function startWerewolfDayTimerInterval() {
+  stopWerewolfDayTimer();
+  const onuw = state.werewolf;
+  if (onuw.dayTotalSeconds <= 0) return;
+  onuw.isDayTimerRunning = true;
+  werewolfDayTimerId = setInterval(() => {
+    if (state.werewolf.dayRemainingSeconds <= 1) {
+      state.werewolf.dayRemainingSeconds = 0;
+      stopWerewolfDayTimer();
+      render();
+    } else {
+      state.werewolf.dayRemainingSeconds -= 1;
+      const el = document.getElementById("onuw-day-timer-display");
+      if (el) {
+        const m = Math.floor(state.werewolf.dayRemainingSeconds / 60);
+        const s = state.werewolf.dayRemainingSeconds % 60;
+        el.textContent = `${m}:${String(s).padStart(2, "0")}`;
+      }
+    }
+  }, 1000);
+}
+
+function enterWerewolfDayFromNight() {
+  stopWerewolfNightTimer();
+  speakWerewolf("Everyone wake up!");
+  const onuw = state.werewolf;
+  onuw.phase = "DAY_DISCUSSION";
+  onuw.currentNightRole = null;
+  onuw.dayRemainingSeconds = onuw.dayTotalSeconds;
+  onuw.isDayTimerRunning = onuw.dayTotalSeconds > 0;
+  if (onuw.dayTotalSeconds > 0) {
+    startWerewolfDayTimerInterval();
+  }
+  render();
 }
 
 function resolveMafiaNightAndShowMorning() {
@@ -1607,6 +1738,409 @@ const actions = {
     render();
   },
 
+  // ==================== ONE NIGHT ULTIMATE WEREWOLF ====================
+  onuwSetPlayerInput(val) {
+    state.werewolf.playerNameInput = val;
+    state.werewolf.inputError = null;
+  },
+  onuwAddPlayerFromInput() {
+    const raw = state.werewolf.playerNameInput.trim();
+    if (!raw) {
+      state.werewolf.inputError = "Enter a player name first.";
+      render();
+      return;
+    }
+    actions.onuwAddPlayer(raw, true);
+  },
+  onuwAddPlayer(name, clearInput = false) {
+    const onuw = state.werewolf;
+    const clean = (name ?? "").trim();
+    if (!clean) return;
+    if (onuw.circlePlayers.length >= MAX_WEREWOLF_PLAYERS) {
+      onuw.inputError = `Maximum ${MAX_WEREWOLF_PLAYERS} players allowed.`;
+      render();
+      return;
+    }
+    if (onuw.circlePlayers.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      onuw.inputError = `${clean} is already in the circle.`;
+      render();
+      return;
+    }
+    onuw.circlePlayers = [...onuw.circlePlayers, clean];
+    if (clearInput) onuw.playerNameInput = "";
+    onuw.inputError = null;
+    if (!onuw.hasCustomDeck) {
+      onuw.deckCounts = recommendedWerewolfCounts(onuw.circlePlayers.length);
+    }
+    render();
+  },
+  onuwLoadAllRecent() {
+    const onuw = state.werewolf;
+    const recent = (state.persisted.recentPlayers ?? []).slice(0, MAX_WEREWOLF_PLAYERS);
+    onuw.circlePlayers = [...recent];
+    onuw.inputError = null;
+    if (!onuw.hasCustomDeck) {
+      onuw.deckCounts = recommendedWerewolfCounts(recent.length);
+    }
+    render();
+  },
+  onuwMovePlayer(index, delta) {
+    const onuw = state.werewolf;
+    const next = index + delta;
+    if (next < 0 || next >= onuw.circlePlayers.length) return;
+    const copy = [...onuw.circlePlayers];
+    const [item] = copy.splice(index, 1);
+    copy.splice(next, 0, item);
+    onuw.circlePlayers = copy;
+    render();
+  },
+  onuwRemovePlayer(index) {
+    const onuw = state.werewolf;
+    const copy = [...onuw.circlePlayers];
+    copy.splice(index, 1);
+    onuw.circlePlayers = copy;
+    onuw.inputError = null;
+    if (!onuw.hasCustomDeck) {
+      onuw.deckCounts = recommendedWerewolfCounts(copy.length);
+    }
+    render();
+  },
+  onuwClearPlayers() {
+    const onuw = state.werewolf;
+    onuw.circlePlayers = [];
+    onuw.hasCustomDeck = false;
+    onuw.deckCounts = recommendedWerewolfCounts(MIN_WEREWOLF_PLAYERS);
+    onuw.inputError = null;
+    render();
+  },
+  onuwApplyPreset() {
+    const onuw = state.werewolf;
+    onuw.deckCounts = recommendedWerewolfCounts(onuw.circlePlayers.length);
+    onuw.hasCustomDeck = false;
+    render();
+  },
+  onuwAdjustRole(roleId, delta) {
+    const onuw = state.werewolf;
+    const role = Object.values(WerewolfRole).find((r) => r.id === roleId);
+    if (!role) return;
+    const current = Number(onuw.deckCounts?.[roleId] ?? 0);
+    const next = Math.max(0, Math.min(role.maxCards, current + delta));
+    onuw.deckCounts = { ...onuw.deckCounts, [roleId]: next };
+    onuw.hasCustomDeck = true;
+    render();
+  },
+  onuwToggleRole(roleId) {
+    const onuw = state.werewolf;
+    const current = Number(onuw.deckCounts?.[roleId] ?? 0);
+    onuw.deckCounts = { ...onuw.deckCounts, [roleId]: current > 0 ? 0 : 1 };
+    onuw.hasCustomDeck = true;
+    render();
+  },
+  onuwSetNightSeconds(seconds) {
+    state.werewolf.nightActionSeconds = seconds;
+    render();
+  },
+  onuwSetDaySeconds(seconds) {
+    state.werewolf.dayDiscussionSecondsOption = seconds;
+    render();
+  },
+  onuwToggleMute() {
+    const next = !state.werewolf.isMuted;
+    state.werewolf.isMuted = next;
+    if (next) stopWerewolfSpeech();
+    render();
+  },
+  onuwStartGame() {
+    const onuw = state.werewolf;
+    const err = validateWerewolfSetup(onuw.circlePlayers.length, onuw.deckCounts);
+    if (err) {
+      showToast(err);
+      return;
+    }
+    stopWerewolfNightTimer();
+    stopWerewolfDayTimer();
+    stopWerewolfSpeech();
+    recordRecentPlayers(onuw.circlePlayers);
+
+    const deal = dealWerewolfGame(onuw.circlePlayers, onuw.deckCounts);
+    onuw.phase = "ROLE_REVEAL_HANDOFF";
+    onuw.players = deal.players;
+    onuw.centerCards = deal.centerCards;
+    onuw.startingDeckCounts = { ...onuw.deckCounts };
+    onuw.nightQueue = getCanonicalWerewolfNightQueue(onuw.deckCounts);
+    onuw.currentNightQueueIndex = 0;
+    onuw.currentNightRole = null;
+    onuw.nightStageKind = "BUFFER";
+    onuw.nightCountdownSeconds = 0;
+    onuw.nightActionTotalSeconds = onuw.nightActionSeconds;
+    onuw.nightBufferMessage = "";
+    onuw.revealPlayerIndex = 0;
+    onuw.loneWolfCenterIndex = null;
+    onuw.seerRevealedPlayerId = null;
+    onuw.seerRevealedCenterIndices = [];
+    onuw.robberTargetPlayerId = null;
+    onuw.robberNewRole = null;
+    onuw.troublemakerSelectedIds = [];
+    onuw.troublemakerConfirmed = false;
+    onuw.drunkSwappedCenterIndex = null;
+    onuw.dayTotalSeconds = onuw.dayDiscussionSecondsOption;
+    onuw.dayRemainingSeconds = onuw.dayDiscussionSecondsOption;
+    onuw.isDayTimerRunning = false;
+    onuw.voterIndex = 0;
+    onuw.selectedVoteTargetId = null;
+    onuw.votesByVoterId = {};
+    onuw.resultSummary = null;
+    render();
+  },
+  onuwRevealActiveRole() {
+    if (state.werewolf.phase !== "ROLE_REVEAL_HANDOFF") return;
+    state.werewolf.phase = "ROLE_REVEAL_CARD";
+    render();
+  },
+  onuwConfirmRoleAndPass() {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "ROLE_REVEAL_CARD") return;
+    if (onuw.revealPlayerIndex + 1 < onuw.players.length) {
+      onuw.revealPlayerIndex += 1;
+      onuw.phase = "ROLE_REVEAL_HANDOFF";
+    } else {
+      onuw.phase = "NIGHT_READY";
+    }
+    render();
+  },
+  onuwBeginNight() {
+    const onuw = state.werewolf;
+    stopWerewolfNightTimer();
+    stopWerewolfDayTimer();
+
+    // Prime Web Speech API synchronously inside user tap gesture for iOS Safari support
+    speakWerewolf("Everyone, close your eyes.");
+
+    const queue = onuw.nightQueue;
+    if (!queue.length) {
+      onuw.phase = "NIGHT_BUFFER";
+      onuw.nightStageKind = "EMPTY_NIGHT";
+      onuw.currentNightQueueIndex = 0;
+      onuw.currentNightRole = null;
+      onuw.nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS;
+      onuw.nightBufferMessage = "Everyone close your eyes... Morning is about to break...";
+    } else {
+      const firstRole = queue[0];
+      onuw.phase = "NIGHT_BUFFER";
+      onuw.nightStageKind = "BUFFER";
+      onuw.currentNightQueueIndex = 0;
+      onuw.currentNightRole = firstRole;
+      onuw.nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS;
+      onuw.nightBufferMessage = `Everyone close your eyes... ${firstRole.displayName} waking up in`;
+    }
+    render();
+
+    werewolfNightTimerId = setInterval(() => {
+      const st = state.werewolf;
+      if (st.nightCountdownSeconds > 1) {
+        st.nightCountdownSeconds -= 1;
+        const countEl = document.getElementById("onuw-night-countdown");
+        if (countEl) {
+          countEl.textContent =
+            st.phase === "NIGHT_ROLE_ACTIVE"
+              ? `${st.nightCountdownSeconds}s left`
+              : String(st.nightCountdownSeconds);
+        }
+        const progEl = document.getElementById("onuw-night-progress");
+        if (progEl && st.phase === "NIGHT_ROLE_ACTIVE" && st.nightActionTotalSeconds > 0) {
+          const pct = Math.max(0, Math.min(100, (st.nightCountdownSeconds / st.nightActionTotalSeconds) * 100));
+          progEl.style.width = `${pct}%`;
+        }
+        return;
+      }
+
+      if (st.nightStageKind === "EMPTY_NIGHT" || st.nightStageKind === "FINAL_BUFFER") {
+        enterWerewolfDayFromNight();
+        return;
+      }
+
+      if (st.nightStageKind === "BUFFER") {
+        const activeRole = st.nightQueue[st.currentNightQueueIndex];
+        if (!activeRole) {
+          enterWerewolfDayFromNight();
+          return;
+        }
+        st.phase = "NIGHT_ROLE_ACTIVE";
+        st.nightStageKind = "ACTIVE";
+        st.currentNightRole = activeRole;
+        st.nightCountdownSeconds = st.nightActionTotalSeconds;
+        speakWerewolf(activeRole.nightPrompt);
+        render();
+        return;
+      }
+
+      if (st.nightStageKind === "ACTIVE") {
+        const finishedRole = st.nightQueue[st.currentNightQueueIndex];
+        const nextIdx = st.currentNightQueueIndex + 1;
+        if (nextIdx < st.nightQueue.length) {
+          const nextRole = st.nightQueue[nextIdx];
+          st.phase = "NIGHT_BUFFER";
+          st.nightStageKind = "BUFFER";
+          st.currentNightQueueIndex = nextIdx;
+          st.currentNightRole = nextRole;
+          st.nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS;
+          st.nightBufferMessage = `${finishedRole.displayName}, close your eyes. Everyone keep eyes closed... Next role in`;
+          speakWerewolf(`${finishedRole.displayName}, close your eyes. Everyone keep your eyes closed.`);
+          render();
+        } else {
+          const finalName = finishedRole?.displayName ?? "Everyone";
+          st.phase = "NIGHT_BUFFER";
+          st.nightStageKind = "FINAL_BUFFER";
+          st.currentNightRole = null;
+          st.nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS;
+          st.nightBufferMessage = `${finalName}, close your eyes. Waking the village in`;
+          speakWerewolf(`${finalName}, close your eyes. Everyone keep your eyes closed.`);
+          render();
+        }
+      }
+    }, 1000);
+  },
+  onuwLoneWolfPeekCenter(centerIndex) {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.WEREWOLF.id) return;
+    if (onuw.loneWolfCenterIndex !== null || centerIndex < 0 || centerIndex >= onuw.centerCards.length) return;
+    const wolvesCount = onuw.players.filter((p) => p.initialRole.id === WerewolfRole.WEREWOLF.id).length;
+    if (wolvesCount !== 1) return;
+    onuw.loneWolfCenterIndex = centerIndex;
+    render();
+  },
+  onuwSeerInspectPlayer(targetId) {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.SEER.id) return;
+    if (onuw.seerRevealedPlayerId || onuw.seerRevealedCenterIndices.length > 0) return;
+    const target = onuw.players.find((p) => p.id === targetId && p.initialRole.id !== WerewolfRole.SEER.id);
+    if (!target) return;
+    onuw.seerRevealedPlayerId = target.id;
+    render();
+  },
+  onuwSeerInspectCenter(centerIndex) {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.SEER.id) return;
+    if (onuw.seerRevealedPlayerId || onuw.seerRevealedCenterIndices.length >= 2) return;
+    if (centerIndex < 0 || centerIndex >= onuw.centerCards.length || onuw.seerRevealedCenterIndices.includes(centerIndex)) return;
+    onuw.seerRevealedCenterIndices = [...onuw.seerRevealedCenterIndices, centerIndex];
+    render();
+  },
+  onuwRobberSwapPlayer(targetId) {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.ROBBER.id) return;
+    if (onuw.robberTargetPlayerId) return;
+    const robber = onuw.players.find((p) => p.initialRole.id === WerewolfRole.ROBBER.id);
+    if (!robber || robber.id === targetId) return;
+    const res = applyRobberSwap(onuw.players, robber.id, targetId);
+    if (!res.robberNewRole) return;
+    onuw.players = res.players;
+    onuw.robberTargetPlayerId = targetId;
+    onuw.robberNewRole = res.robberNewRole;
+    render();
+  },
+  onuwTroublemakerTogglePlayer(targetId) {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.TROUBLEMAKER.id) return;
+    if (onuw.troublemakerConfirmed) return;
+    const tm = onuw.players.find((p) => p.initialRole.id === WerewolfRole.TROUBLEMAKER.id);
+    if (tm && tm.id === targetId) return;
+    if (onuw.troublemakerSelectedIds.includes(targetId)) {
+      onuw.troublemakerSelectedIds = onuw.troublemakerSelectedIds.filter((id) => id !== targetId);
+    } else if (onuw.troublemakerSelectedIds.length < 2) {
+      onuw.troublemakerSelectedIds = [...onuw.troublemakerSelectedIds, targetId];
+    }
+    render();
+  },
+  onuwTroublemakerConfirm() {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.TROUBLEMAKER.id) return;
+    if (onuw.troublemakerConfirmed || onuw.troublemakerSelectedIds.length !== 2) return;
+    onuw.players = applyTroublemakerSwap(
+      onuw.players,
+      onuw.troublemakerSelectedIds[0],
+      onuw.troublemakerSelectedIds[1]
+    );
+    onuw.troublemakerConfirmed = true;
+    render();
+  },
+  onuwDrunkSwapCenter(centerIndex) {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_ROLE_ACTIVE" || onuw.currentNightRole?.id !== WerewolfRole.DRUNK.id) return;
+    if (onuw.drunkSwappedCenterIndex !== null || centerIndex < 0 || centerIndex >= onuw.centerCards.length) return;
+    const drunk = onuw.players.find((p) => p.initialRole.id === WerewolfRole.DRUNK.id);
+    if (!drunk) return;
+    const res = applyDrunkSwap(onuw.players, onuw.centerCards, drunk.id, centerIndex);
+    onuw.players = res.players;
+    onuw.centerCards = res.centerCards;
+    onuw.drunkSwappedCenterIndex = centerIndex;
+    render();
+  },
+  onuwToggleDayTimer() {
+    const onuw = state.werewolf;
+    if (onuw.dayTotalSeconds <= 0) return;
+    if (onuw.isDayTimerRunning) {
+      stopWerewolfDayTimer();
+      render();
+      return;
+    }
+    if (onuw.dayRemainingSeconds <= 0) {
+      onuw.dayRemainingSeconds = onuw.dayTotalSeconds;
+    }
+    startWerewolfDayTimerInterval();
+    render();
+  },
+  onuwResetDayTimer() {
+    stopWerewolfDayTimer();
+    state.werewolf.dayRemainingSeconds = state.werewolf.dayTotalSeconds;
+    render();
+  },
+  onuwBeginVoting() {
+    stopWerewolfDayTimer();
+    const onuw = state.werewolf;
+    onuw.phase = "VOTE_HANDOFF";
+    onuw.voterIndex = 0;
+    onuw.selectedVoteTargetId = null;
+    onuw.votesByVoterId = {};
+    render();
+  },
+  onuwOpenBallot() {
+    if (state.werewolf.phase !== "VOTE_HANDOFF") return;
+    state.werewolf.phase = "VOTE_PICK";
+    state.werewolf.selectedVoteTargetId = null;
+    render();
+  },
+  onuwSelectVoteTarget(targetId) {
+    const onuw = state.werewolf;
+    const voter = onuw.players[onuw.voterIndex];
+    if (!voter || voter.id === targetId) return;
+    onuw.selectedVoteTargetId = targetId;
+    render();
+  },
+  onuwLockVote() {
+    const onuw = state.werewolf;
+    const voter = onuw.players[onuw.voterIndex];
+    const targetId = onuw.selectedVoteTargetId;
+    if (!voter || !targetId || targetId === voter.id) return;
+    onuw.votesByVoterId = { ...onuw.votesByVoterId, [voter.id]: targetId };
+    onuw.selectedVoteTargetId = null;
+    if (onuw.voterIndex + 1 < onuw.players.length) {
+      onuw.voterIndex += 1;
+      onuw.phase = "VOTE_HANDOFF";
+    } else {
+      onuw.resultSummary = evaluateWerewolfGameResult(onuw.players, onuw.votesByVoterId);
+      onuw.phase = "RESULTS";
+    }
+    render();
+  },
+  onuwResetToSetup() {
+    stopWerewolfNightTimer();
+    stopWerewolfDayTimer();
+    stopWerewolfSpeech();
+    state.werewolf.phase = "SETUP";
+    render();
+  },
+
   // ==================== PACKS & GITHUB SYNC ====================
   packsSetFilterTarget(target) {
     state.packsFilterTarget = target;
@@ -1720,6 +2254,7 @@ function render() {
   else if (state.route === "empire") html = renderEmpireScreen(state);
   else if (state.route === "mafia") html = renderMafiaScreen(state);
   else if (state.route === "act-your-age") html = renderActYourAgeScreen(state);
+  else if (state.route === "werewolf") html = renderWerewolfScreen(state);
 
   appRoot.innerHTML = html;
 
@@ -1735,6 +2270,7 @@ function render() {
   else if (state.route === "empire") bindEmpireEvents(appRoot, state, actions);
   else if (state.route === "mafia") bindMafiaEvents(appRoot, state, actions);
   else if (state.route === "act-your-age") bindActYourAgeEvents(appRoot, state, actions);
+  else if (state.route === "werewolf") bindWerewolfEvents(appRoot, state, actions);
 }
 
 async function init() {

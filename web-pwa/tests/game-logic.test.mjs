@@ -8,7 +8,12 @@ import {
   MafiaRole,
   MafiaWinner,
   PackTargetGame,
+  WerewolfRole,
+  WerewolfWinningSide,
+  applyDrunkSwap,
   applyJustOneScoreStep,
+  applyRobberSwap,
+  applyTroublemakerSwap,
   areJustOneWordsSimilar,
   autoFlagDuplicateClues,
   buildShuffledAgeDeck,
@@ -16,9 +21,13 @@ import {
   cluesMatchMysteryWord,
   computeJustOneTierTitle,
   dealMafiaPlayers,
+  dealWerewolfGame,
   evaluateMafiaWinner,
+  evaluateWerewolfGameResult,
+  getCanonicalWerewolfNightQueue,
   getSpeakingOrder,
   getTurnPositionFor,
+  getWerewolfDeckTotal,
   isActYourAgeQuestionValid,
   isJustOneClueCanceled,
   isPackForActYourAge,
@@ -27,11 +36,13 @@ import {
   isSimpleNumberQuestion,
   isSingleWordClueValid,
   playCardAndDrawReplacement,
+  recommendedWerewolfCounts,
   resolveJustOneDeckSize,
   resolveMafiaNight,
   scoreActYourAgeTurn,
   validateEmpireFakeNames,
-  validateMafiaRoleConfig
+  validateMafiaRoleConfig,
+  validateWerewolfSetup
 } from "../src/logic.js";
 import {
   DEFAULT_GITHUB_RAW_URL,
@@ -268,3 +279,62 @@ test("github catalog sync resolves sources and merges non-duplicate words and ag
   assert.equal(merged.nextOverlays.builtin_justone_inventions.wordItems.length, 1);
   assert.equal(merged.nextOverlays.builtin_act_your_age_mixed.wordItems.length, 1);
 });
+
+test("werewolf N+3 presets, canonical night queue, swaps, hunter chain, and tanner wins work", () => {
+  for (let n = 3; n <= 10; n++) {
+    const deck = recommendedWerewolfCounts(n);
+    assert.equal(getWerewolfDeckTotal(deck), n + 3);
+    assert.equal(validateWerewolfSetup(n, deck), null);
+  }
+  assert.ok(validateWerewolfSetup(2, recommendedWerewolfCounts(3)) !== null);
+  assert.ok(validateWerewolfSetup(3, recommendedWerewolfCounts(4)) !== null);
+
+  const customDeck = {
+    [WerewolfRole.DRUNK.id]: 1,
+    [WerewolfRole.SEER.id]: 1,
+    [WerewolfRole.WEREWOLF.id]: 2,
+    [WerewolfRole.VILLAGER.id]: 2,
+    [WerewolfRole.TANNER.id]: 1
+  };
+  assert.deepEqual(
+    getCanonicalWerewolfNightQueue(customDeck).map((r) => r.id),
+    [WerewolfRole.WEREWOLF.id, WerewolfRole.SEER.id, WerewolfRole.DRUNK.id]
+  );
+
+  const deal = dealWerewolfGame(["Alice", "Bob", "Cara", "Dan"], customDeck);
+  assert.equal(deal.players.length, 4);
+  assert.equal(deal.centerCards.length, 3);
+
+  const alice = { id: "a", name: "Alice", circleIndex: 0, initialRole: WerewolfRole.ROBBER, currentRole: WerewolfRole.ROBBER };
+  const bob = { id: "b", name: "Bob", circleIndex: 1, initialRole: WerewolfRole.WEREWOLF, currentRole: WerewolfRole.WEREWOLF };
+  const cara = { id: "c", name: "Cara", circleIndex: 2, initialRole: WerewolfRole.TROUBLEMAKER, currentRole: WerewolfRole.TROUBLEMAKER };
+  const dan = { id: "d", name: "Dan", circleIndex: 3, initialRole: WerewolfRole.DRUNK, currentRole: WerewolfRole.DRUNK };
+  const eli = { id: "e", name: "Eli", circleIndex: 4, initialRole: WerewolfRole.INSOMNIAC, currentRole: WerewolfRole.INSOMNIAC };
+  const center = [WerewolfRole.SEER, WerewolfRole.VILLAGER, WerewolfRole.TANNER];
+
+  const afterRobber = applyRobberSwap([alice, bob, cara, dan, eli], "a", "b");
+  assert.equal(afterRobber.robberNewRole.id, WerewolfRole.WEREWOLF.id);
+  const afterTm = applyTroublemakerSwap(afterRobber.players, "b", "e");
+  const afterDrunk = applyDrunkSwap(afterTm, center, "d", 2);
+
+  assert.equal(afterDrunk.players.find((p) => p.id === "a").currentRole.id, WerewolfRole.WEREWOLF.id);
+  assert.equal(afterDrunk.players.find((p) => p.id === "b").currentRole.id, WerewolfRole.INSOMNIAC.id);
+  assert.equal(afterDrunk.players.find((p) => p.id === "d").currentRole.id, WerewolfRole.TANNER.id);
+  assert.equal(afterDrunk.players.find((p) => p.id === "e").currentRole.id, WerewolfRole.ROBBER.id);
+  assert.equal(afterDrunk.centerCards[2].id, WerewolfRole.DRUNK.id);
+
+  // Hunter triggers elimination on their vote target
+  const hunter = { id: "h", name: "Hunter", initialRole: WerewolfRole.HUNTER, currentRole: WerewolfRole.HUNTER };
+  const wolf = { id: "w", name: "Wolf", initialRole: WerewolfRole.WEREWOLF, currentRole: WerewolfRole.WEREWOLF };
+  const vill = { id: "v", name: "Vill", initialRole: WerewolfRole.VILLAGER, currentRole: WerewolfRole.VILLAGER };
+  const hunterRes = evaluateWerewolfGameResult([hunter, wolf, vill], { w: "h", v: "h", h: "w" });
+  assert.deepEqual([...hunterRes.eliminatedPlayerIds].sort(), ["h", "w"]);
+  assert.equal(hunterRes.winningSide, WerewolfWinningSide.VILLAGE);
+
+  // Tanner & Werewolf tie both die -> Tanner & Village Both Win!
+  const tanner = { id: "t", name: "Tanner", initialRole: WerewolfRole.TANNER, currentRole: WerewolfRole.TANNER };
+  const p4 = { id: "x", name: "Dan", initialRole: WerewolfRole.VILLAGER, currentRole: WerewolfRole.VILLAGER };
+  const sharedRes = evaluateWerewolfGameResult([tanner, wolf, vill, p4], { w: "t", v: "t", x: "w", t: "w" });
+  assert.equal(sharedRes.winningSide, WerewolfWinningSide.TANNER_AND_VILLAGE);
+});
+

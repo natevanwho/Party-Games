@@ -574,6 +574,17 @@ button, input, textarea, select {
   transform: translateX(-3px) rotate(-6deg);
 }
 
+.game-badge.werewolf .game-badge-back {
+  background: var(--tertiary-container);
+  border: 1px solid color-mix(in srgb, var(--tertiary) 35%, transparent);
+  transform: translateX(-7px) rotate(-10deg);
+}
+.game-badge.werewolf .game-badge-front {
+  background: var(--tertiary);
+  color: var(--on-tertiary);
+  transform: translateX(3px) rotate(6deg);
+}
+
 /* Hold-to-Reveal Card (iOS Safari touch-callout safe!) */
 .hold-card {
   -webkit-touch-callout: none !important;
@@ -938,4 +949,139 @@ button, input, textarea, select {
   background: var(--surface-variant);
   font-size: 14px;
 }
+
+/* One Night Ultimate Werewolf Night Stage & Center Cards */
+.night-stage {
+  background: #191820;
+  color: #F2EFF6;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.night-stage .screen-frame {
+  background: #191820;
+  color: #F2EFF6;
+}
+
+.night-card {
+  background: #23212C;
+  border: 1px solid #3C3849;
+  border-radius: 24px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #F2EFF6;
+}
+
+.night-card-elevated {
+  background: #2C2937;
+  border: 1px solid #3C3849;
+  border-radius: 18px;
+  padding: 16px;
+  color: #F2EFF6;
+}
+
+.night-muted {
+  color: #B3AEBF;
+  font-size: 13px;
+}
+
+.night-countdown-ring {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: #2C2937;
+  border: 2.5px solid #BDB5F4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  font-weight: 850;
+  color: #BDB5F4;
+  font-variant-numeric: tabular-nums;
+}
+
+.night-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #2C2937;
+  overflow: hidden;
+}
+
+.night-progress-fill {
+  height: 100%;
+  background: #BDB5F4;
+  transition: width 0.25s linear;
+}
+
+.night-btn {
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid #4B465A;
+  background: #2C2937;
+  color: #F2EFF6;
+  font-weight: 650;
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.night-btn.selected {
+  background: #BDB5F4;
+  color: #191820;
+  border-color: #BDB5F4;
+}
+
+.night-btn.accent {
+  background: #3A3463;
+  color: #F2EFF6;
+  border-color: #BDB5F4;
+}
+
+.night-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.center-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.stepper-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-variant);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.stepper-btn.tertiary {
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
+  border-color: color-mix(in srgb, var(--tertiary) 35%, transparent);
+}
+
+.stepper-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 

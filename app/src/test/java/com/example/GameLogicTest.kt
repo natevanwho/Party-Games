@@ -26,18 +26,29 @@ import com.example.data.model.dealMafiaPlayers
 import com.example.data.model.evaluateMafiaWinner
 import com.example.data.model.resolveMafiaNight
 import com.example.data.model.validateMafiaRoleConfig
+import com.example.data.model.WerewolfDeckCounts
+import com.example.data.model.WerewolfPlayer
+import com.example.data.model.WerewolfRole
+import com.example.data.model.WerewolfWinningSide
+import com.example.data.model.applyDrunkSwap
+import com.example.data.model.applyRobberSwap
+import com.example.data.model.applyTroublemakerSwap
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.autoFlagDuplicateClues
 import com.example.data.model.buildShuffledEmpireList
 import com.example.data.model.clueStemKey
 import com.example.data.model.cluesMatchMysteryWord
+import com.example.data.model.dealWerewolfGame
+import com.example.data.model.evaluateWerewolfGameResult
 import com.example.data.model.isActYourAgeQuestionValid
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.model.playCardAndDrawReplacement
+import com.example.data.model.recommendedWerewolfCounts
 import com.example.data.model.resolveJustOneDeckSize
 import com.example.data.model.scoreActYourAgeTurn
 import com.example.data.model.validateEmpireFakeNames
+import com.example.data.model.validateWerewolfSetup
 import com.example.data.repository.GameRepository
 import com.example.data.repository.filterUnseenRemoteAgeQuestions
 import com.example.data.repository.filterUnseenRemoteQuestions
@@ -720,5 +731,100 @@ class GameLogicTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    @Test
+    fun `werewolf presets, validation, deal, and canonical wake order enforce N plus 3`() {
+        for (n in 3..10) {
+            val deck = WerewolfDeckCounts(recommendedWerewolfCounts(n))
+            assertEquals(n + 3, deck.totalCards)
+            assertNull(validateWerewolfSetup(n, deck))
+        }
+        assertNotNull(validateWerewolfSetup(2, WerewolfDeckCounts(recommendedWerewolfCounts(3))))
+        assertNotNull(validateWerewolfSetup(3, WerewolfDeckCounts(recommendedWerewolfCounts(4))))
+
+        val customDeck = WerewolfDeckCounts(
+            mapOf(
+                WerewolfRole.DRUNK to 1,
+                WerewolfRole.SEER to 1,
+                WerewolfRole.WEREWOLF to 2,
+                WerewolfRole.VILLAGER to 2,
+                WerewolfRole.TANNER to 1
+            )
+        )
+        assertEquals(
+            listOf(WerewolfRole.WEREWOLF, WerewolfRole.SEER, WerewolfRole.DRUNK),
+            customDeck.canonicalActiveNightQueue()
+        )
+
+        val deal = dealWerewolfGame(listOf("Alice", "Bob", "Cara", "Dan"), customDeck)
+        assertEquals(4, deal.players.size)
+        assertEquals(3, deal.centerCards.size)
+        assertTrue(deal.players.all { it.initialRole == it.currentRole })
+    }
+
+    @Test
+    fun `werewolf chained night swaps mutate currentRole in canonical order`() {
+        val alice = WerewolfPlayer("p1", "Alice", 0, WerewolfRole.ROBBER, WerewolfRole.ROBBER)
+        val bob = WerewolfPlayer("p2", "Bob", 1, WerewolfRole.WEREWOLF, WerewolfRole.WEREWOLF)
+        val cara = WerewolfPlayer("p3", "Cara", 2, WerewolfRole.TROUBLEMAKER, WerewolfRole.TROUBLEMAKER)
+        val dan = WerewolfPlayer("p4", "Dan", 3, WerewolfRole.DRUNK, WerewolfRole.DRUNK)
+        val eli = WerewolfPlayer("p5", "Eli", 4, WerewolfRole.INSOMNIAC, WerewolfRole.INSOMNIAC)
+        val center = listOf(WerewolfRole.SEER, WerewolfRole.VILLAGER, WerewolfRole.TANNER)
+
+        // 1. Robber (Alice) swaps with Bob (Werewolf) -> Alice becomes Werewolf, Bob becomes Robber
+        val (afterRobber, robberNewRole) = applyRobberSwap(listOf(alice, bob, cara, dan, eli), alice.id, bob.id)
+        assertEquals(WerewolfRole.WEREWOLF, robberNewRole)
+
+        // 2. Troublemaker (Cara) swaps Bob (Robber) and Eli (Insomniac) -> Eli becomes Robber, Bob becomes Insomniac
+        val afterTm = applyTroublemakerSwap(afterRobber, bob.id, eli.id)
+
+        // 3. Drunk (Dan) swaps with Center 2 (Tanner) -> Dan becomes Tanner, Center 2 becomes Drunk
+        val (afterDrunk, updatedCenter) = applyDrunkSwap(afterTm, center, dan.id, 2)
+
+        assertEquals(WerewolfRole.WEREWOLF, afterDrunk.first { it.id == alice.id }.currentRole)
+        assertEquals(WerewolfRole.INSOMNIAC, afterDrunk.first { it.id == bob.id }.currentRole)
+        assertEquals(WerewolfRole.TANNER, afterDrunk.first { it.id == dan.id }.currentRole)
+        assertEquals(WerewolfRole.ROBBER, afterDrunk.first { it.id == eli.id }.currentRole)
+        assertEquals(WerewolfRole.DRUNK, updatedCenter[2])
+    }
+
+    @Test
+    fun `werewolf voting rules handle no-kill center wolves, hunter chain, and tanner wins`() {
+        val a = WerewolfPlayer("a", "Alice", 0, WerewolfRole.VILLAGER, WerewolfRole.VILLAGER)
+        val b = WerewolfPlayer("b", "Bob", 1, WerewolfRole.SEER, WerewolfRole.SEER)
+        val c = WerewolfPlayer("c", "Cara", 2, WerewolfRole.ROBBER, WerewolfRole.ROBBER)
+
+        // Everyone receives 1 vote, no Werewolves in hands -> Village wins
+        val noWolfVotes = mapOf("a" to "b", "b" to "c", "c" to "a")
+        val noWolfRes = evaluateWerewolfGameResult(listOf(a, b, c), noWolfVotes)
+        assertTrue(noWolfRes.eliminatedPlayerIds.isEmpty())
+        assertEquals(WerewolfWinningSide.VILLAGE, noWolfRes.winningSide)
+
+        // Hunter eliminated drags target Werewolf down -> Village wins!
+        val hunter = WerewolfPlayer("h", "Hunter", 0, WerewolfRole.HUNTER, WerewolfRole.HUNTER)
+        val wolf = WerewolfPlayer("w", "Wolf", 1, WerewolfRole.WEREWOLF, WerewolfRole.WEREWOLF)
+        val vill = WerewolfPlayer("v", "Vill", 2, WerewolfRole.VILLAGER, WerewolfRole.VILLAGER)
+        val hunterVotes = mapOf("w" to "h", "v" to "h", "h" to "w")
+        val hunterRes = evaluateWerewolfGameResult(listOf(hunter, wolf, vill), hunterVotes)
+        assertEquals(setOf("h", "w"), hunterRes.eliminatedPlayerIds)
+        assertEquals(setOf("h"), hunterRes.hunterTriggeredByIds)
+        assertEquals(WerewolfWinningSide.VILLAGE, hunterRes.winningSide)
+
+        // Tanner dies alone -> TANNER_SOLO; Tanner + Werewolf tie at 2 votes -> TANNER_AND_VILLAGE
+        val tanner = WerewolfPlayer("t", "Tanner", 0, WerewolfRole.TANNER, WerewolfRole.TANNER)
+        val d = WerewolfPlayer("d", "Dan", 3, WerewolfRole.VILLAGER, WerewolfRole.VILLAGER)
+        val tannerSoloRes = evaluateWerewolfGameResult(
+            listOf(tanner, wolf, vill, d),
+            mapOf("w" to "t", "v" to "t", "d" to "t", "t" to "v")
+        )
+        assertEquals(WerewolfWinningSide.TANNER_SOLO, tannerSoloRes.winningSide)
+
+        val sharedWinRes = evaluateWerewolfGameResult(
+            listOf(tanner, wolf, vill, d),
+            mapOf("w" to "t", "v" to "t", "d" to "w", "t" to "w")
+        )
+        assertEquals(setOf("t", "w"), sharedWinRes.eliminatedPlayerIds)
+        assertEquals(WerewolfWinningSide.TANNER_AND_VILLAGE, sharedWinRes.winningSide)
     }
 }

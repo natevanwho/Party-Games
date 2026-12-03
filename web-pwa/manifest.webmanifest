@@ -1,7 +1,7 @@
 {
   "name": "Party Games",
   "short_name": "Party Games",
-  "description": "All-ages pass-and-play party games: Imposter, Just One, Empire, Mafia, and Act Your Age.",
+  "description": "All-ages pass-and-play party games: Imposter, Just One, Empire, Mafia, Act Your Age, and One Night Ultimate Werewolf.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

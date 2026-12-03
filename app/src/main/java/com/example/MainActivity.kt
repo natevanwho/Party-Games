@@ -19,6 +19,7 @@ import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
+import com.example.ui.viewmodel.OneNightWerewolfViewModel
 import com.example.ui.viewmodel.PacksViewModel
 
 class MainActivity : ComponentActivity() {
@@ -48,6 +49,9 @@ class MainActivity : ComponentActivity() {
                 val actYourAgeViewModel: ActYourAgeViewModel = viewModel(
                     factory = ActYourAgeViewModel.Factory(repository)
                 )
+                val oneNightWerewolfViewModel: OneNightWerewolfViewModel = viewModel(
+                    factory = OneNightWerewolfViewModel.Factory(application, repository)
+                )
                 val packsViewModel: PacksViewModel = viewModel(
                     factory = PacksViewModel.Factory(repository, catalogClient)
                 )
@@ -69,6 +73,7 @@ class MainActivity : ComponentActivity() {
                     empireViewModel = empireViewModel,
                     mafiaViewModel = mafiaViewModel,
                     actYourAgeViewModel = actYourAgeViewModel,
+                    oneNightWerewolfViewModel = oneNightWerewolfViewModel,
                     packsViewModel = packsViewModel
                 )
             }

@@ -64,6 +64,20 @@ export function badgeActYourAge(small = false) {
   `;
 }
 
+export function badgeWerewolf(small = false) {
+  return `
+    <div class="game-badge werewolf ${small ? "sm" : ""}" aria-hidden="true">
+      <div class="game-badge-back"></div>
+      <div class="game-badge-front">
+        <svg width="${small ? 22 : 30}" height="${small ? 22 : 30}" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M18.2,3.4 C15.2,3.1 12.6,5.2 12.1,8.1 C11.7,10.7 13.1,13.2 15.5,14.2 C16.9,14.8 18.5,14.7 19.8,14.0 C18.1,14.3 16.4,13.5 15.6,12.0 C14.8,10.4 15.1,8.5 16.3,7.3 C17.3,6.3 18.7,5.9 20.0,6.2 C19.5,4.8 18.9,3.7 18.2,3.4 Z" />
+          <path d="M4.2,20.5 L6.2,13.2 L4.9,8.8 L8.4,11.0 L11.4,10.8 L13.8,7.9 L14.4,12.1 L16.9,14.0 L15.5,15.6 L13.4,15.3 L12.9,20.5 Z" />
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
 export const svg = {
   back: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
   forward: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
@@ -109,5 +123,7 @@ export const svg = {
   howToVote: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></svg>`,
   book: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
   style: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="16" x="8" y="4" rx="2"/><path d="M4 8v10a2 2 0 0 0 2 2h10"/></svg>`,
-  voice: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`
+  voice: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`,
+  volumeUp: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  volumeOff: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`
 };

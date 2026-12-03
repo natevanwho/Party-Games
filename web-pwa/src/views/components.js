@@ -87,142 +87,182 @@ export function showConfirmModal({ title, body, confirmLabel = "Confirm", onConf
 export function showGuideModal(game) {
   const guides = {
     imposter: {
-      title: "Imposter · Rules",
+      title: "Imposter · How to Play",
       badge: "3+ Players",
+      overviewTitle: "How It Plays (Quick Overview)",
       introText:
-        "A fast social-deduction party game on one shared device. Crew members know the real prompt while secret Imposters bluff their way through—unless the table sets 0 Imposters as a twist!",
+        "Pass one phone around the circle so each player secretly sees the prompt—everyone gets the real word or question except the hidden Imposter(s). Give clues or read your answers in circle order, discuss who sounds suspicious, and vote out every Imposter together.",
+      flowSummary: "Setup → Pass & Hold Reveal → Circle Clues/Answers → Group Vote → Reveal",
       rows: [
         [
           svg.touch,
           "1. Setup & Secret Pass-and-Hold",
-          "Add players in exact seating order, pick the Imposter count (even 0 for a sneaky all-crew round), and choose Words or Questions mode. Pass the phone around—each player taps their name and presses & holds briefly to unlock their card."
+          "Enter players in exact seating order, pick how many Imposters are hidden (even 0 Imposters for a surprise all-crew twist!), and choose Words Mode or Questions Mode. Pass the device around so each player taps their name and holds briefly to unlock their card."
         ],
         [
           svg.sparkle,
           "2. Words Mode vs. Questions Mode",
-          "Words Mode: Crew see the Secret Word and Category; Imposters see only the Category. Questions Mode: Crew answer the real prompt privately; Imposters receive a subtly altered prompt without knowing it."
+          "Words Mode: Crew members see the Secret Word and Category; Imposters see only the Category. Questions Mode: Crew members quietly type their answer to the real prompt; Imposters get a subtly different prompt without knowing they are the Imposter!"
         ],
         [
           svg.forum,
-          "3. Circle Speaking Order",
-          "One player is randomly spotlighted to go first, and clues or read-out answers continue clockwise in seating order. Never say the exact secret word directly."
+          "3. Circle Clues & Speaking Order",
+          "A random starting player is chosen, then turns proceed clockwise in seating order. In Words Mode, give a 1-word or short clue without saying the secret word directly. In Questions Mode, reveal the main question and share answers aloud."
         ],
         [
           svg.howToVote,
-          "4. Discussion, Voting & Winning",
-          "Debate before the discussion timer runs out, then accuse every suspect together (or vote \"No Imposters\"). Crew win only if every Imposter is caught cleanly; any missed Imposter lets the Imposters escape!"
+          "4. Discussion Timer, Voting & Winning",
+          "Debate freely before the discussion timer runs out, then lock in the group's accusation (or vote \"No Imposters\"). Crew wins ONLY if every Imposter is caught (or everyone correctly picks \"No Imposters\" when 0 exist); missing even 1 Imposter gives Evil the win!"
         ]
       ]
     },
     just_one: {
-      title: "Just One · Rules",
+      title: "Just One · How to Play",
       badge: "3+ Players",
+      overviewTitle: "How It Plays (Quick Overview)",
       introText:
-        "A cooperative word-guessing game where the whole table teams up to help one Guesser per card—but duplicate clues cancel out before the Guesser ever sees them!",
+        "Work together as one team to get a high score across a 13-card word deck! Each round, one Guesser picks a number 1–5 blind while everyone else secretly writes a single-word clue—but any duplicate or matching clues cancel out before the Guesser sees them.",
+      flowSummary: "Pick Slot 1–5 → Secret 1-Word Clues → Cancel Duplicates → 1 Guess → Score",
       rows: [
         [
           svg.touch,
-          "1. Pick a Number (1–5)",
-          "Each card rotates the Guesser clockwise. Without peeking at the words, the Guesser chooses slot 1 to 5 to pick that round's mystery word."
+          "1. Rotate Guesser & Pick a Slot (1–5)",
+          "The Guesser changes clockwise each card. Without looking at the screen, the Guesser chooses a number from 1 to 5 to select that round's Mystery Word."
         ],
         [
           svg.sparkle,
-          "2. Secret One-Word Clues",
-          "Everyone else holds to reveal the word and enters one single word (no spaces or translations). Official 3-player rule: with 3 players, each writer submits 2 separate clues! Paper Mode is also available."
+          "2. Secret One-Word Clues (Pass & Play or Paper)",
+          "Every other player holds to reveal the Mystery Word and submits 1 single word (no spaces, translations, or variants of the word). Official 3-player rule: with 3 players, each clue writer submits 2 separate clues!"
         ],
         [
           svg.forum,
-          "3. Cancel Duplicate & Invalid Clues",
-          "Matching clues—including plurals, root forms, slight misspellings, and direct matches to the mystery word—are auto-canceled. Writers review together and tap any borderline clue to toggle it."
+          "3. Auto-Cancel Matching & Invalid Clues",
+          "Identical words, plurals, same word roots, minor spelling variants, and clues matching the Mystery Word cancel automatically. Writers review together and tap any borderline clue to toggle it off or back on."
         ],
         [
           svg.howToVote,
-          "4. Guessing & Deck Scoring",
-          "The Guesser makes 1 guess from the surviving clues (or skips if all were canceled). Classic decks have 13 cards (scaling to 2 turns each with 8+ players); score +1 per Correct word."
+          "4. Final Guess & Official Deck Scoring",
+          "The Guesser sees only the surviving clues and gets 1 guess (or can skip safely). Correct scores +1! Wrong or Skipped loses only that card (no extra penalty). With 8+ players, Auto mode scales to 2 turns per player."
         ]
       ]
     },
     empire: {
-      title: "Empire · Rules",
+      title: "Empire · How to Play",
       badge: "3+ Players + Host",
+      overviewTitle: "How It Plays (Quick Overview)",
       introText:
-        "A hilarious memory-and-bluffing party game where everyone hides behind a famous or fictional identity—and tries to deduce who chose which name to build the biggest empire!",
+        "Everyone secretly feeds the host one famous or fictional identity, the host mixes in 3 fake decoy names, and reads the full shuffled list aloud twice. Take turns guessing who belongs to which identity—correct guesses capture opponents into your growing Empire!",
+      flowSummary: "Secret Names → +3 Host Fakes → Read Aloud Twice → Guess & Merge Empires",
       rows: [
         [
           svg.touch,
-          "1. Gather Secret Names",
-          "Each player privately gives the host one famous or fictional name. Toggle \"Mask List\" anytime so nearby players cannot peek at the screen."
+          "1. Collect Secret Identities",
+          "Each player privately tells the host one famous person or fictional character (anything everyone at the table will recognize). Use \"Mask List\" while typing so nobody else peeks at submitted names."
         ],
         [
           svg.sparkle,
-          "2. Host Adds 3 Fake Decoy Names",
-          "Once all player names are locked in, the host adds 3 extra decoy names. All real and fake names are shuffled together into one pool."
+          "2. Add 3 Host Decoy Names",
+          "Once all player names are added, the host secretly enters 3 extra fake decoy names that fit the group's vibe. The app shuffles all real and fake names together."
         ],
         [
           svg.forum,
-          "3. Read Aloud Twice & Deduce",
-          "The host reads the complete shuffled list aloud twice—no writing down! Players take turns guessing which name belongs to which person; a right guess captures that player's team, while a wrong guess passes the turn."
+          "3. Read Aloud Twice (No Notes!)",
+          "The host reads the entire shuffled board aloud two times in a row—players must rely purely on memory! On your turn, guess any uncaptured player's secret name."
         ],
         [
           svg.howToVote,
-          "4. Track Eliminations & Fakes",
-          "Fake names stay highlighted for the host so they are never accused by mistake. Tap any name to cross it off as empires merge until one empire captures everyone!"
+          "4. Capture Empires & Cross Off Names",
+          "Guess right and that player (plus their whole team!) joins your Empire, and you keep guessing. Guess a wrong person—or accidentally guess one of the 3 highlighted fakes—and your turn ends. Tap names on the board to cross them off until one Empire rules all!"
         ]
       ]
     },
     mafia: {
-      title: "Mafia · Rules",
+      title: "Mafia · How to Play",
       badge: "4+ Players + Mod",
+      overviewTitle: "How It Plays (Quick Overview)",
       introText:
-        "The classic hidden-roles showdown between the uninformed Town and the coordinated Mafia, guided by one neutral Dedicated Moderator.",
+        "A hidden-team showdown led by one neutral Moderator who runs the console. After players privately peek at their secret roles, alternate between secret Night actions (Mafia kills, Doctor saves, Detective checks) and lively Day debates to vote suspects out.",
+      flowSummary: "Setup → Secret Hold-Reveal → Hand to Moderator → Night / Morning / Day Vote Loop",
       rows: [
         [
           svg.touch,
-          "1. Roles & Pass-and-Hold Reveal",
-          "Set Mafia count plus optional Doctor, Detective, Godfather, Jester, or Mayor. Pass the phone so every player holds to see their role (Mafia also learn their teammates), then hand the phone exclusively to the Moderator."
+          "1. Roles, Moderator & Pass-and-Hold",
+          "Pick Mafia count plus optional Doctor, Detective, Godfather, Jester, or Mayor. Pass the phone so players press & hold to learn their role (Mafia see fellow Mafia), then hand the device solely to the Moderator."
         ],
         [
           svg.sparkle,
-          "2. Night Actions (Moderator Scripted)",
-          "Everyone closes eyes. Mafia agree on a target. Doctor protects 1 living player (never the same player two nights in a row). Detective checks 1 player—the Godfather reads Innocent to the Detective!"
+          "2. Night Phase (Moderator Guided)",
+          "Everyone closes eyes. Mafia quietly point to 1 elimination target. Doctor chooses 1 living player to protect (cannot protect the same player two nights in a row). Detective inspects 1 player—Godfather reads as Innocent!"
         ],
         [
           svg.forum,
           "3. Morning News & Day Discussion",
-          "Moderator announces who was saved or eliminated (and reveals eliminated roles). Living players debate within the timer; if Mayor is active, they may claim a 2× Day vote."
+          "Moderator reveals overnight news (who died and their role, or if Doctor saved them). Living players debate within the timer; an active Mayor can reveal their badge to count as 2 votes."
         ],
         [
           svg.gavel,
-          "4. Official Win Conditions",
-          "Town wins when all Mafia are eliminated. Mafia win when living Mafia equal or outnumber remaining players. Jester wins solo immediately if Town votes them out during a Day vote!"
+          "4. Eliminations & Win Conditions",
+          "Day ends with a majority vote elimination (or a Skip/Tie). Town wins when all Mafia are eliminated. Mafia win when living Mafia equal or outnumber remaining players. Jester wins solo immediately if Town votes them out during the Day!"
         ]
       ]
     },
     act_your_age: {
-      title: "Act Your Age · Rules",
+      title: "Act Your Age · How to Play",
       badge: "3+ Players",
+      overviewTitle: "How It Plays (Quick Overview)",
       introText:
-        "Can your friends guess whether you're acting 6, 37, or 84? One player adopts a secret age from 1 to 100 while everyone else grills them with question cards.",
+        "One Actor gets a secret age from 1 to 100 and acts that age through a rapid-fire Q&A! Each guesser secretly picks 1 question card from their 5-card hand, the group reads every question aloud, and everyone secretly guesses the Actor's exact age.",
+      flowSummary: "Secret Age → Pick 1 Question From Hand → Group Q&A → Secret Guesses → Score",
       rows: [
         [
           svg.touch,
           "1. Rotations & Secret Age (1–100)",
-          "Choose 1, 2, or 3 full circle rotations (everyone acts once per rotation using a non-repeating 1–100 deck). The active Actor holds to peek at their secret age—stay in character and never say the number!"
+          "Choose 1, 2, or 3 full circle rotations (everyone acts once per rotation using a non-repeating 1–100 deck). The active Actor holds to see their secret age and responds in character without ever stating the number."
         ],
         [
           svg.sparkle,
-          "2. Secret 5-Card Hand Selection",
-          "Every player holds a persistent 5-card hand. Pass the phone so each guesser secretly locks in 1 question without knowing what others chose, keeps their other 4 cards, and immediately draws 1 new card."
+          "2. Private 5-Card Question Hands",
+          "Every player holds a persistent 5-card hand. Pass the phone so each guesser secretly chooses 1 question card to ask (keeping their other 4 cards and drawing 1 new replacement card immediately)."
         ],
         [
           svg.forum,
-          "3. Group Q&A Read-Out & Secret Guesses",
-          "Once all guessers have picked, go around the circle reading every chosen question aloud while the Actor answers in character. Then pass the phone around for private 1–100 guesses."
+          "3. Group Read-Out & Secret Guesses",
+          "All chosen questions appear in a shared list—read them aloud while the Actor answers in character! Next, pass the phone around for private 1–100 guesses via the keypad."
         ],
         [
           svg.howToVote,
-          "4. Official Scoring & Ties",
-          "The closest guesser earns +1 point. If two or more guessers tie for closest, ALL tied closest players earn +1 point! If anyone guesses the exact age, the Actor ALSO earns +1 bonus point."
+          "4. Official Scoring & Exact Bonus",
+          "Closest guesser(s) to the Actor's secret age earn +1 point (if tied for closest, every tied player scores +1!). If any player nails the exact age, the Actor ALSO receives +1 bonus point!"
+        ]
+      ]
+    },
+    werewolf: {
+      title: "One Night Ultimate Werewolf · How to Play",
+      badge: "3–10 Players · Audio Host",
+      overviewTitle: "How It Plays (Quick Overview)",
+      introText:
+        "No moderator needed! Everyone peeks at a secret role while 3 extra cards sit face-down in the Center. Put the phone in the middle of the table—its automated voice wakes only active night roles to peek or swap cards secretly, followed by one fast Day debate and vote!",
+      flowSummary: "Setup (N+3 Deck) → Role Reveal → Automated Night → Day Debate → Private Vote",
+      rows: [
+        [
+          svg.touch,
+          "1. Setup (N + 3 Role Deck)",
+          "Add 3 to 10 players and pick exactly Player Count + 3 role cards (use a Recommended Preset or customize freely). Three cards will remain face-down in the Center (Center 1, 2, 3). Pass the phone so everyone secretly views their initial role."
+        ],
+        [
+          svg.moon,
+          "2. Automated Night Phase (Voice + Screen)",
+          "Set the phone in the center of the table and everyone closes eyes. Only roles in this round's deck wake up in strict order, separated by 3-second eye-close buffers: Werewolves (Lone Wolf peeks 1 Center) → Minion → Seer → Robber → Troublemaker → Drunk → Insomniac."
+        ],
+        [
+          svg.forum,
+          "3. Day Debate & Night Swap Secrets",
+          "Everyone opens their eyes! Discuss claims before the timer expires (use View Role Reference anytime to see which cards started in play). Watch out: Robber, Troublemaker, and Drunk swaps change your true team—and you win or lose by your FINAL card!"
+        ],
+        [
+          svg.gavel,
+          "4. Pass-and-Play Voting & Win Conditions",
+          "Vote privately (you cannot vote for yourself). Highest votes (2+ required) are eliminated; tied top players all die, and if everyone gets 1 vote, nobody dies. Hunter takes their vote target down with them! Village wins if a Werewolf dies (or if no Werewolves are in players' hands & nobody dies). Tanner wins if killed (sharing with Village if a Wolf also dies). Otherwise Werewolves win!"
         ]
       ]
     }
@@ -232,14 +272,15 @@ export function showGuideModal(game) {
   if (!info) return;
 
   const introHtml = `
-    <div class="card primary-tint" style="padding:14px; gap:6px; margin-bottom:12px;">
+    <div class="card primary-tint" style="padding:14px; gap:8px; margin-bottom:14px;">
       <div class="row-gap" style="gap:6px; color:var(--primary); font-weight:750; font-size:13px;">
         <span style="display:inline-flex;">${svg.book}</span>
-        <span>Introduction</span>
+        <span>${escapeHtml(info.overviewTitle)}</span>
       </div>
       <div style="font-size:14px; line-height:1.45;">${escapeHtml(info.introText)}</div>
+      <div class="pill primary" style="margin-top:2px; white-space:normal; line-height:1.35;">${escapeHtml(info.flowSummary)}</div>
     </div>
-    <div style="font-weight:750; font-size:16px; margin-bottom:10px;">Official Rules</div>
+    <div style="font-weight:750; font-size:16px; margin-bottom:10px;">Detailed Rules</div>
   `;
 
   const rowsHtml = info.rows
