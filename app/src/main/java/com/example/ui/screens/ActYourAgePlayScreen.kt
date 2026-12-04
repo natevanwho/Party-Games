@@ -629,19 +629,14 @@ private fun GuesserHandoffView(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = onContinue,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .testTag(buttonTag),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Text(
-                text = buttonText,
-                style = MaterialTheme.typography.titleMedium
-            )
-        }
+        com.example.ui.components.HoldToUnlockCard(
+            resetKey = "$badgeText-$targetPlayerName-$buttonTag",
+            title = "Press & Hold: $buttonText",
+            subtitle = "Confirm you are $targetPlayerName before unlocking",
+            onUnlocked = onContinue,
+            testTag = buttonTag,
+            compact = true
+        )
         Spacer(modifier = Modifier.height(10.dp))
     }
 }

@@ -221,9 +221,11 @@ export function renderActYourAgeScreen(state) {
           </div>
         </div>
         <div class="sticky-footer">
-          <button type="button" class="btn btn-secondary full" id="aya-show-hand">
-            <span>View My 5 Question Cards</span> ${svg.forward}
-          </button>
+          <div class="hold-card secondary compact" id="aya-show-hand" role="button" tabindex="0">
+            <div style="font-size:17px; font-weight:850;">Press &amp; Hold: View My 5 Question Cards</div>
+            <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before unlocking</div>
+            <div class="hold-progress-bar" id="aya-show-hand-bar" style="width:0%;"></div>
+          </div>
         </div>
       </div>
     `;
@@ -348,9 +350,11 @@ export function renderActYourAgeScreen(state) {
           </div>
         </div>
         <div class="sticky-footer">
-          <button type="button" class="btn btn-secondary full" id="aya-open-guess">
-            <span>Enter Secret Age Guess</span> ${svg.forward}
-          </button>
+          <div class="hold-card secondary compact" id="aya-open-guess" role="button" tabindex="0">
+            <div style="font-size:17px; font-weight:850;">Press &amp; Hold: Enter Secret Age Guess</div>
+            <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before guessing</div>
+            <div class="hold-progress-bar" id="aya-open-guess-bar" style="width:0%;"></div>
+          </div>
         </div>
       </div>
     `;
@@ -601,7 +605,7 @@ export function bindActYourAgeEvents(container, state, actions) {
   }
 
   if (aya.phase === "QUESTION_HANDOFF") {
-    document.getElementById("aya-show-hand")?.addEventListener("click", () => actions.ayaOpenQuestionPick());
+    attachHoldToReveal(document.getElementById("aya-show-hand"), document.getElementById("aya-show-hand-bar"), () => actions.ayaOpenQuestionPick());
   }
 
   if (aya.phase === "QUESTION_PICK") {
@@ -620,7 +624,7 @@ export function bindActYourAgeEvents(container, state, actions) {
 
   if (aya.phase === "GUESS_HANDOFF") {
     document.getElementById("aya-toggle-recap")?.addEventListener("click", () => actions.ayaToggleRecap());
-    document.getElementById("aya-open-guess")?.addEventListener("click", () => actions.ayaOpenGuessInput());
+    attachHoldToReveal(document.getElementById("aya-open-guess"), document.getElementById("aya-open-guess-bar"), () => actions.ayaOpenGuessInput());
   }
 
   if (aya.phase === "GUESS_INPUT") {

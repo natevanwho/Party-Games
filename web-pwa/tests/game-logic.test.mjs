@@ -37,6 +37,7 @@ import {
   isSingleWordClueValid,
   playCardAndDrawReplacement,
   recommendedWerewolfCounts,
+  resolveCanonicalNightSwaps,
   resolveJustOneDeckSize,
   resolveMafiaNight,
   scoreActYourAgeTurn,
@@ -336,5 +337,43 @@ test("werewolf N+3 presets, canonical night queue, swaps, hunter chain, and tann
   const p4 = { id: "x", name: "Dan", initialRole: WerewolfRole.VILLAGER, currentRole: WerewolfRole.VILLAGER };
   const sharedRes = evaluateWerewolfGameResult([tanner, wolf, vill, p4], { w: "t", v: "t", x: "w", t: "w" });
   assert.equal(sharedRes.winningSide, WerewolfWinningSide.TANNER_AND_VILLAGE);
+});
+
+test("werewolf resolveCanonicalNightSwaps runs Robber -> Troublemaker -> Drunk regardless of seating", () => {
+  const drunk = { id: "p1", name: "Dan", circleIndex: 0, initialRole: WerewolfRole.DRUNK, currentRole: WerewolfRole.DRUNK };
+  const tm = { id: "p2", name: "Cara", circleIndex: 1, initialRole: WerewolfRole.TROUBLEMAKER, currentRole: WerewolfRole.TROUBLEMAKER };
+  const robber = { id: "p3", name: "Alice", circleIndex: 2, initialRole: WerewolfRole.ROBBER, currentRole: WerewolfRole.ROBBER };
+  const wolf = { id: "p4", name: "Bob", circleIndex: 3, initialRole: WerewolfRole.WEREWOLF, currentRole: WerewolfRole.WEREWOLF };
+  const insomniac = { id: "p5", name: "Eli", circleIndex: 4, initialRole: WerewolfRole.INSOMNIAC, currentRole: WerewolfRole.INSOMNIAC };
+  const center = [WerewolfRole.SEER, WerewolfRole.VILLAGER, WerewolfRole.TANNER];
+
+  const resolved = resolveCanonicalNightSwaps({
+    players: [drunk, tm, robber, wolf, insomniac],
+    centerCards: center,
+    robberTargetPlayerId: wolf.id,
+    troublemakerSelectedIds: [robber.id, insomniac.id],
+    drunkCenterIndex: 0
+  });
+
+  assert.equal(resolved.players.find((p) => p.id === "p1").currentRole.id, WerewolfRole.SEER.id);
+  assert.equal(resolved.players.find((p) => p.id === "p2").currentRole.id, WerewolfRole.TROUBLEMAKER.id);
+  assert.equal(resolved.players.find((p) => p.id === "p3").currentRole.id, WerewolfRole.INSOMNIAC.id);
+  assert.equal(resolved.players.find((p) => p.id === "p4").currentRole.id, WerewolfRole.ROBBER.id);
+  assert.equal(resolved.players.find((p) => p.id === "p5").currentRole.id, WerewolfRole.WEREWOLF.id);
+  assert.deepEqual(
+    resolved.centerCards.map((c) => c.id),
+    [WerewolfRole.DRUNK.id, WerewolfRole.VILLAGER.id, WerewolfRole.TANNER.id]
+  );
+
+  // Skipped Robber & Troublemaker keep initial roles intact
+  const skipped = resolveCanonicalNightSwaps({
+    players: [drunk, tm, robber, wolf, insomniac],
+    centerCards: center,
+    robberTargetPlayerId: null,
+    troublemakerSelectedIds: [],
+    drunkCenterIndex: null
+  });
+  assert.ok(skipped.players.every((p) => p.currentRole.id === p.initialRole.id));
+  assert.deepEqual(skipped.centerCards.map((c) => c.id), center.map((c) => c.id));
 });
 

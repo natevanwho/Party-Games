@@ -238,31 +238,31 @@ export function showGuideModal(game) {
     },
     werewolf: {
       title: "One Night Ultimate Werewolf · How to Play",
-      badge: "3–10 Players · Audio Host",
+      badge: "3–10 Players · Male Voice Host",
       overviewTitle: "How It Plays (Quick Overview)",
       introText:
-        "No moderator needed! Everyone peeks at a secret role while 3 extra cards sit face-down in the Center. Put the phone in the middle of the table—its automated voice wakes only active night roles to peek or swap cards secretly, followed by one fast Day debate and vote!",
-      flowSummary: "Setup (N+3 Deck) → Role Reveal → Automated Night → Day Debate → Private Vote",
+        "No moderator or movement tells! Everyone peeks at a secret role, then the phone passes around the circle so every player takes a private Night turn—including decoy Night Watch taps for Villagers, Tanner, and Hunter—guided by a male voice host with built-in pauses before Day debate and voting.",
+      flowSummary: "Setup (N+3 Deck) → Hold Role Reveal → Pass-Around Night (With Decoys) → Day Debate → Hold Vote",
       rows: [
         [
           svg.touch,
           "1. Setup (N + 3 Role Deck)",
-          "Add 3 to 10 players and pick exactly Player Count + 3 role cards (use a Recommended Preset or customize freely). Three cards will remain face-down in the Center (Center 1, 2, 3). Pass the phone so everyone secretly views their initial role."
+          "Add 3 to 10 players and pick exactly Player Count + 3 role cards (use a Recommended Preset or customize freely). Three cards will remain face-down in the Center (Center 1, 2, 3). Pass the phone so everyone presses & holds to view their initial role."
         ],
         [
           svg.moon,
-          "2. Automated Night Phase (Voice + Screen)",
-          "Set the phone in the center of the table and everyone closes eyes. Only roles in this round's deck wake up in strict order, separated by 3-second eye-close buffers: Werewolves (Lone Wolf peeks 1 Center) → Minion → Seer → Robber → Troublemaker → Drunk → Insomniac."
+          "2. Blind Pass-Around Night & Decoys",
+          "The voice host introduces Night with a brief pause before each player takes a private turn in circle order. Active roles peek or swap (swaps still resolve strictly in canonical order: Werewolves → Minion → Seer → Robber → Troublemaker → Drunk → Insomniac), while passive roles tap 2 Night Watch decoy seals so nobody hears who has an ability! If Insomniac is in play, everyone does a quick 1-tap Morning Check right before dawn."
         ],
         [
           svg.forum,
           "3. Day Debate & Night Swap Secrets",
-          "Everyone opens their eyes! Discuss claims before the timer expires (use View Role Reference anytime to see which cards started in play). Watch out: Robber, Troublemaker, and Drunk swaps change your true team—and you win or lose by your FINAL card!"
+          "The voice host announces dawn with a brief settle pause before the Day timer begins. Discuss claims before the timer expires (use View Role Reference anytime to see which cards started in play). Watch out: Robber, Troublemaker, and Drunk swaps change your true team—and you win or lose by your FINAL card!"
         ],
         [
           svg.gavel,
-          "4. Pass-and-Play Voting & Win Conditions",
-          "Vote privately (you cannot vote for yourself). Highest votes (2+ required) are eliminated; tied top players all die, and if everyone gets 1 vote, nobody dies. Hunter takes their vote target down with them! Village wins if a Werewolf dies (or if no Werewolves are in players' hands & nobody dies). Tanner wins if killed (sharing with Village if a Wolf also dies). Otherwise Werewolves win!"
+          "4. Pass-and-Hold Voting & Win Conditions",
+          "Press & hold to vote privately (you cannot vote for yourself). Highest votes (2+ required) are eliminated; tied top players all die, and if everyone gets 1 vote, nobody dies. Hunter takes their vote target down with them! Village wins if a Werewolf dies (or if no Werewolves are in players' hands & nobody dies). Tanner wins if killed (sharing with Village if a Wolf also dies). Otherwise Werewolves win!"
         ]
       ]
     }

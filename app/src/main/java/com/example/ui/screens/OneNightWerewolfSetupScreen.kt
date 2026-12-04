@@ -98,7 +98,7 @@ fun OneNightWerewolfSetupScreen(
     onSetRoleCount: (WerewolfRole, Int) -> Unit,
     onToggleSingleRole: (WerewolfRole) -> Unit,
     onApplyRecommendedPreset: () -> Unit,
-    onSelectNightActionSeconds: (Int) -> Unit,
+    onSelectCuePauseSeconds: (Int) -> Unit,
     onSelectDayDiscussionSeconds: (Int) -> Unit,
     onToggleMute: () -> Unit,
     onStartGame: () -> Unit,
@@ -247,7 +247,7 @@ fun OneNightWerewolfSetupScreen(
                             }
 
                             Text(
-                                text = "Everyone plays! No moderator is needed—place the device in the center of the table during the Night Phase.",
+                                text = "Everyone plays! Pass the phone around the circle during Night—passive roles get Night Watch decoy taps so nobody hears or sees a tell.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -535,23 +535,23 @@ fun OneNightWerewolfSetupScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Night Action Duration",
+                                    text = "Cue Pause Duration",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                             }
                             Text(
-                                text = "Time each waking role has to open their eyes, peek/swap, and close eyes (plus a 3s buffer between roles).",
+                                text = "Brief settle pause after Charon speaks Night, Morning, and Dawn cues aloud.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(5 to "5s Fast", 8 to "8s Standard", 12 to "12s Relaxed").forEach { (sec, label) ->
+                                listOf(2 to "2s Quick", 3 to "3s Standard", 5 to "5s Relaxed").forEach { (sec, label) ->
                                     FilterChip(
-                                        selected = setupState.nightActionSeconds == sec,
-                                        onClick = { onSelectNightActionSeconds(sec) },
+                                        selected = setupState.cuePauseSeconds == sec,
+                                        onClick = { onSelectCuePauseSeconds(sec) },
                                         label = { Text(label) },
                                         shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.testTag("onuw_night_duration_$sec")
+                                        modifier = Modifier.testTag("onuw_cue_pause_$sec")
                                     )
                                 }
                             }
@@ -592,11 +592,11 @@ fun OneNightWerewolfSetupScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Voice Audio Announcer",
+                                        text = "Charon Voice Host",
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
-                                        text = "Speaks wake cues and 3-second eye-close buffers aloud during the Night Phase.",
+                                        text = "Uses Gemini's calm, deep Charon voice (with offline male fallback) for Night, Pass, and Dawn cues.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

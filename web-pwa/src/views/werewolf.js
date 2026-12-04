@@ -2,7 +2,6 @@ import { badgeWerewolf, svg } from "../icons.js";
 import {
   MAX_WEREWOLF_PLAYERS,
   MIN_WEREWOLF_PLAYERS,
-  WEREWOLF_NIGHT_BUFFER_SECONDS,
   WEREWOLF_ROLE_LIST,
   WerewolfRole,
   WerewolfTeam,
@@ -10,7 +9,7 @@ import {
   getWerewolfDeckTotal,
   validateWerewolfSetup
 } from "../logic.js";
-import { closeModal, escapeHtml, showConfirmModal, showModal } from "./components.js";
+import { attachHoldToReveal, closeModal, escapeHtml, showConfirmModal, showModal } from "./components.js";
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -34,6 +33,31 @@ function nightTeamPillStyle(team) {
   if (team === WerewolfTeam.EVIL) return "background:#56281E; color:#F2A18F;";
   if (team === WerewolfTeam.VILLAGE) return "background:#214738; color:#8FD0B4;";
   return "background:#3A3463; color:#BDB5F4;";
+}
+
+export function isWerewolfNightTurnCompleted(onuw) {
+  const active = onuw.players[onuw.nightPassPlayerIndex];
+  if (!active) return false;
+  if (onuw.nightStage === "MORNING_CHECK") return true;
+
+  switch (active.initialRole.id) {
+    case WerewolfRole.WEREWOLF.id: {
+      const wolvesCount = onuw.players.filter((p) => p.initialRole.id === WerewolfRole.WEREWOLF.id).length;
+      return wolvesCount === 1 ? onuw.loneWolfCenterIndex !== null && onuw.loneWolfCenterIndex !== undefined : true;
+    }
+    case WerewolfRole.MINION.id:
+      return true;
+    case WerewolfRole.SEER.id:
+      return Boolean(onuw.seerRevealedPlayerId) || (onuw.seerRevealedCenterIndices?.length ?? 0) >= 2;
+    case WerewolfRole.ROBBER.id:
+      return Boolean(onuw.robberTargetPlayerId) || Boolean(onuw.robberSkippedSwap);
+    case WerewolfRole.TROUBLEMAKER.id:
+      return Boolean(onuw.troublemakerConfirmed) || Boolean(onuw.troublemakerSkippedSwap);
+    case WerewolfRole.DRUNK.id:
+      return onuw.drunkSwappedCenterIndex !== null && onuw.drunkSwappedCenterIndex !== undefined;
+    default:
+      return (onuw.decoyTappedIndices?.length ?? 0) >= 2;
+  }
 }
 
 function showRoleReferenceModal(roundState) {
@@ -81,6 +105,15 @@ function renderNightRevealedBox(headline, role) {
   `;
 }
 
+function renderNightConfirmationBox(message) {
+  return `
+    <div class="night-card-elevated" style="background:#214738; display:flex; align-items:center; gap:10px;">
+      <span style="color:#8FD0B4; display:inline-flex;">${svg.checkCircle}</span>
+      <div style="font-weight:650;">${escapeHtml(message)}</div>
+    </div>
+  `;
+}
+
 function renderNightCenterGrid(revealedIndices, centerCards, enabled, attrPrefix) {
   return `
     <div class="center-cards-grid">
@@ -116,52 +149,47 @@ function renderNightCenterGrid(revealedIndices, centerCards, enabled, attrPrefix
   `;
 }
 
-function renderNightInteractiveBody(onuw, role) {
+function renderNightPassInteractiveBody(onuw, player) {
+  const role = player.initialRole;
+
   if (role.id === WerewolfRole.WEREWOLF.id) {
-    const wolves = onuw.players.filter((p) => p.initialRole.id === WerewolfRole.WEREWOLF.id);
-    if (wolves.length >= 2) {
+    const partnerWolves = onuw.players.filter(
+      (p) => p.initialRole.id === WerewolfRole.WEREWOLF.id && p.id !== player.id
+    );
+    if (partnerWolves.length > 0) {
       return `
-        <div style="font-weight:750; font-size:16px;">Werewolves at the table:</div>
+        <div style="font-weight:750; font-size:16px;">Your Fellow Werewolf Partner(s):</div>
         <div class="flow-row">
-          ${wolves
+          ${partnerWolves
             .map(
               (w) =>
                 `<span class="pill" style="background:#56281E; color:#F2A18F; font-size:14px; padding:6px 14px;">${escapeHtml(w.name)}</span>`
             )
             .join("")}
         </div>
-        <div class="night-muted">Acknowledge your partner(s) silently before the timer ends.</div>
+        <div class="night-muted">Remember your pack, then tap Hide &amp; Pass Device.</div>
       `;
     }
-    if (wolves.length === 1) {
-      const revealed = onuw.loneWolfCenterIndex !== null ? [onuw.loneWolfCenterIndex] : [];
-      return `
-        <div style="font-weight:750; font-size:16px;">Lone Wolf Bonus (${escapeHtml(wolves[0].name)})</div>
-        <div class="night-muted">You are the only Werewolf among players. Tap 1 Center card to peek at it:</div>
-        ${renderNightCenterGrid(revealed, onuw.centerCards, onuw.loneWolfCenterIndex === null, "data-onuw-wolf-center")}
-      `;
-    }
+    const revealed =
+      onuw.loneWolfCenterIndex !== null && onuw.loneWolfCenterIndex !== undefined
+        ? [onuw.loneWolfCenterIndex]
+        : [];
     return `
-      <div class="night-card-elevated" style="text-align:center;">
-        <div style="font-weight:750; font-size:16px; margin-bottom:4px;">Keep Eyes Closed</div>
-        <div class="night-muted">Wait calmly for the countdown to finish.</div>
-      </div>
+      <div style="font-weight:750; font-size:16px;">Lone Wolf Bonus</div>
+      <div class="night-muted">No other player started as a Werewolf. Tap 1 Center card to peek before passing:</div>
+      ${renderNightCenterGrid(
+        revealed,
+        onuw.centerCards,
+        onuw.loneWolfCenterIndex === null || onuw.loneWolfCenterIndex === undefined,
+        "data-onuw-wolf-center"
+      )}
     `;
   }
 
   if (role.id === WerewolfRole.MINION.id) {
-    const minion = onuw.players.find((p) => p.initialRole.id === WerewolfRole.MINION.id);
-    if (!minion) {
-      return `
-        <div class="night-card-elevated" style="text-align:center;">
-          <div style="font-weight:750; font-size:16px; margin-bottom:4px;">Keep Eyes Closed</div>
-          <div class="night-muted">Wait calmly for the countdown to finish.</div>
-        </div>
-      `;
-    }
     const wolves = onuw.players.filter((p) => p.initialRole.id === WerewolfRole.WEREWOLF.id);
     return `
-      <div style="font-weight:750; font-size:16px;">Werewolf Identities for ${escapeHtml(minion.name)}:</div>
+      <div style="font-weight:750; font-size:16px;">Werewolf Identities:</div>
       ${
         wolves.length === 0
           ? `<div class="night-card-elevated">No players hold a Werewolf card — all Werewolves are in the Center! Protect yourself and misdirect the Village.</div>`
@@ -181,24 +209,21 @@ function renderNightInteractiveBody(onuw, role) {
   }
 
   if (role.id === WerewolfRole.SEER.id) {
-    const seer = onuw.players.find((p) => p.initialRole.id === WerewolfRole.SEER.id);
     const pickedPlayer = onuw.players.find((p) => p.id === onuw.seerRevealedPlayerId);
     const pickedCenters = onuw.seerRevealedCenterIndices ?? [];
     const playerBtnsEnabled = pickedCenters.length === 0 && !pickedPlayer;
     const centerBtnsEnabled = !pickedPlayer && pickedCenters.length < 2;
 
     return `
-      <div style="font-weight:750; font-size:16px;">
-        ${seer ? `${escapeHtml(seer.name)}, choose ONE action:` : "Seer Action:"}
-      </div>
+      <div style="font-weight:750; font-size:16px;">Choose ONE Seer Vision:</div>
       ${
         pickedPlayer
-          ? renderNightRevealedBox(`${pickedPlayer.name}'s Card`, pickedPlayer.currentRole)
+          ? renderNightRevealedBox(`${pickedPlayer.name}'s Card`, pickedPlayer.initialRole)
           : `
             <div style="font-size:13px; font-weight:700; color:#BDB5F4;">Option A · View 1 Player's Card</div>
             <div class="flow-row">
               ${onuw.players
-                .filter((p) => p.initialRole.id !== WerewolfRole.SEER.id)
+                .filter((p) => p.id !== player.id)
                 .map(
                   (target) => `
                 <button
@@ -224,19 +249,21 @@ function renderNightInteractiveBody(onuw, role) {
   }
 
   if (role.id === WerewolfRole.ROBBER.id) {
-    const robber = onuw.players.find((p) => p.initialRole.id === WerewolfRole.ROBBER.id);
     const target = onuw.players.find((p) => p.id === onuw.robberTargetPlayerId);
     if (target && onuw.robberNewRole) {
       return `
-        <div style="font-weight:750; font-size:16px;">You robbed ${escapeHtml(target.name)}!</div>
+        <div style="font-weight:750; font-size:16px;">You will swap with ${escapeHtml(target.name)}!</div>
         ${renderNightRevealedBox("Your New Role", onuw.robberNewRole)}
       `;
     }
+    if (onuw.robberSkippedSwap) {
+      return renderNightConfirmationBox("You chose not to swap. You remain the Robber tonight.");
+    }
     return `
-      <div class="night-muted">Tap 1 player to swap cards with them and view your new role (optional):</div>
+      <div class="night-muted">Tap 1 player to swap cards with them and view your new role (or skip to stay Robber):</div>
       <div class="flow-row">
         ${onuw.players
-          .filter((p) => !robber || p.id !== robber.id)
+          .filter((p) => p.id !== player.id)
           .map(
             (candidate) => `
           <button type="button" class="night-btn accent" data-onuw-robber-player="${escapeHtml(candidate.id)}">
@@ -247,27 +274,29 @@ function renderNightInteractiveBody(onuw, role) {
           )
           .join("")}
       </div>
+      <button type="button" class="night-btn" id="onuw-robber-skip" style="width:100%; margin-top:4px; color:#B3AEBF;">
+        Skip Swap (Keep Robber)
+      </button>
     `;
   }
 
   if (role.id === WerewolfRole.TROUBLEMAKER.id) {
-    const tm = onuw.players.find((p) => p.initialRole.id === WerewolfRole.TROUBLEMAKER.id);
     if (onuw.troublemakerConfirmed) {
       const names = onuw.troublemakerSelectedIds
         .map((id) => onuw.players.find((p) => p.id === id)?.name)
         .filter(Boolean);
-      return `
-        <div class="night-card-elevated" style="background:#214738; display:flex; align-items:center; gap:10px;">
-          <span style="color:#8FD0B4; display:inline-flex;">${svg.checkCircle}</span>
-          <div style="font-weight:650;">Silently swapped ${escapeHtml(names.join(" & "))}'s cards without looking!</div>
-        </div>
-      `;
+      return renderNightConfirmationBox(
+        `Queued blind swap between ${names.join(" & ")} in canonical Night order!`
+      );
+    }
+    if (onuw.troublemakerSkippedSwap) {
+      return renderNightConfirmationBox("You skipped your swap — no players were swapped.");
     }
     return `
-      <div class="night-muted">Select 2 other players, then tap Confirm Swap (${onuw.troublemakerSelectedIds.length}/2):</div>
+      <div class="night-muted">Select 2 other players, then tap Confirm Swap (${onuw.troublemakerSelectedIds.length}/2), or skip:</div>
       <div class="flow-row">
         ${onuw.players
-          .filter((p) => !tm || p.id !== tm.id)
+          .filter((p) => p.id !== player.id)
           .map((candidate) => {
             const isSel = onuw.troublemakerSelectedIds.includes(candidate.id);
             return `
@@ -291,17 +320,17 @@ function renderNightInteractiveBody(onuw, role) {
       >
         ${svg.repeat} <span>Confirm Silent Swap</span>
       </button>
+      <button type="button" class="night-btn" id="onuw-tm-skip" style="width:100%; color:#B3AEBF;">
+        Skip Swap
+      </button>
     `;
   }
 
   if (role.id === WerewolfRole.DRUNK.id) {
-    if (onuw.drunkSwappedCenterIndex !== null) {
-      return `
-        <div class="night-card-elevated" style="background:#214738; display:flex; align-items:center; gap:10px;">
-          <span style="color:#8FD0B4; display:inline-flex;">${svg.checkCircle}</span>
-          <div style="font-weight:650;">Swapped your card with Center ${onuw.drunkSwappedCenterIndex + 1} without looking!</div>
-        </div>
-      `;
+    if (onuw.drunkSwappedCenterIndex !== null && onuw.drunkSwappedCenterIndex !== undefined) {
+      return renderNightConfirmationBox(
+        `Queued blind swap with Center ${onuw.drunkSwappedCenterIndex + 1} (happens last after Robber & Troublemaker)!`
+      );
     }
     return `
       <div class="night-muted">Tap 1 Center card to blindly swap your card with it:</div>
@@ -319,27 +348,42 @@ function renderNightInteractiveBody(onuw, role) {
     `;
   }
 
-  if (role.id === WerewolfRole.INSOMNIAC.id) {
-    const insomniac = onuw.players.find((p) => p.initialRole.id === WerewolfRole.INSOMNIAC.id);
-    if (!insomniac) {
-      return `
-        <div class="night-card-elevated" style="text-align:center;">
-          <div style="font-weight:750; font-size:16px; margin-bottom:4px;">Keep Eyes Closed</div>
-          <div class="night-muted">Wait calmly for the countdown to finish.</div>
-        </div>
-      `;
-    }
-    const stayedSame = insomniac.currentRole.id === WerewolfRole.INSOMNIAC.id;
-    return `
-      <div style="font-weight:750; font-size:16px;">${escapeHtml(insomniac.name)}, check your final role card:</div>
-      ${renderNightRevealedBox(
-        stayedSame ? "Unchanged — Still Insomniac" : "Swapped! Your Current Role",
-        insomniac.currentRole
-      )}
-    `;
-  }
-
-  return "";
+  // Passive / Pass-1 roles (Insomniac, Villager, Tanner, Hunter) -> Night Watch Decoy (tap 2 of 3)
+  const tapped = onuw.decoyTappedIndices ?? [];
+  const isInsomniac = role.id === WerewolfRole.INSOMNIAC.id;
+  return `
+    <div class="row-between">
+      <div style="font-weight:750; font-size:16px;">Night Watch Decoy</div>
+      <span class="pill" style="${tapped.length >= 2 ? "background:#214738; color:#8FD0B4;" : "background:#3A3463; color:#BDB5F4;"}">
+        ${tapped.length} / 2 seals
+      </span>
+    </div>
+    <div class="night-muted">
+      ${
+        isInsomniac
+          ? "Tap any 2 of the 3 Dream Seals below to blend in during Pass 1. You will inspect your final role during Morning Check right before dawn!"
+          : "Tap any 2 of the 3 Dream Seals below so your turn feels identical to active Night roles."
+      }
+    </div>
+    <div class="center-cards-grid">
+      ${[0, 1, 2]
+        .map((idx) => {
+          const sel = tapped.includes(idx);
+          return `
+            <button
+              type="button"
+              class="night-btn ${sel ? "selected" : ""}"
+              style="height:82px; flex-direction:column; ${sel ? "background:#214738; color:#8FD0B4; border-color:#8FD0B4;" : ""}"
+              data-onuw-decoy-seal="${idx}"
+            >
+              ${sel ? svg.checkCircle : svg.moon}
+              <span>Seal ${idx + 1}</span>
+            </button>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
 }
 
 export function renderWerewolfScreen(state) {
@@ -364,7 +408,7 @@ export function renderWerewolfScreen(state) {
           ${badgeWerewolf(true)}
           <div class="top-header-text">
             <h1>One Night Werewolf</h1>
-            <div class="subtitle">No-moderator audio host · N + 3 deck</div>
+            <div class="subtitle">Blind pass-around Night · N + 3 deck</div>
           </div>
           <button type="button" class="icon-btn" id="onuw-setup-mute" aria-label="${onuw.isMuted ? "Unmute announcer" : "Mute announcer"}">
             ${onuw.isMuted ? svg.volumeOff : svg.volumeUp}
@@ -378,7 +422,7 @@ export function renderWerewolfScreen(state) {
               <div style="font-weight:750; font-size:17px;">Players (${MIN_WEREWOLF_PLAYERS}–${MAX_WEREWOLF_PLAYERS})</div>
               <span class="pill tertiary">${count} / ${MAX_WEREWOLF_PLAYERS}</span>
             </div>
-            <div class="muted-text">Everyone plays! No moderator is needed—place the phone in the center of the table during the Night Phase.</div>
+            <div class="muted-text">Everyone plays! Pass the phone around the circle during Night—passive roles get Night Watch decoy taps so nobody hears or sees a tell.</div>
             ${
               count === 0 && recent.length >= MIN_WEREWOLF_PLAYERS
                 ? `<button type="button" class="btn btn-outline btn-sm" id="onuw-load-all-recent">${svg.groups} <span>Use Recent Circle (${Math.min(MAX_WEREWOLF_PLAYERS, recent.length)} players)</span></button>`
@@ -477,17 +521,17 @@ export function renderWerewolfScreen(state) {
           </div>
 
           <div class="card">
-            <div style="font-weight:750; font-size:16px;">Night Action Duration</div>
-            <div class="muted-text">Time each active role has to peek or swap cards (plus 3s eye-close buffers between roles).</div>
+            <div style="font-weight:750; font-size:16px;">Cue Pause Duration</div>
+            <div class="muted-text">Brief settle pause after the male voice host speaks Night, Morning, and Dawn cues aloud.</div>
             <div class="flow-row">
               ${[
-                [5, "5s Fast"],
-                [8, "8s Standard"],
-                [12, "12s Relaxed"]
+                [2, "2s Quick"],
+                [3, "3s Standard"],
+                [5, "5s Relaxed"]
               ]
                 .map(
                   ([sec, lbl]) =>
-                    `<button type="button" class="chip ${onuw.nightActionSeconds === sec ? "selected" : ""}" data-onuw-night-sec="${sec}">${lbl}</button>`
+                    `<button type="button" class="chip ${onuw.cuePauseSeconds === sec ? "selected" : ""}" data-onuw-cue-sec="${sec}">${lbl}</button>`
                 )
                 .join("")}
             </div>
@@ -514,10 +558,10 @@ export function renderWerewolfScreen(state) {
 
             <div class="row-between">
               <div style="flex:1;">
-                <div style="font-weight:750; font-size:15px;">Voice Audio Announcer</div>
-                <div class="muted-text">Speaks wake prompts and 3-second eye-close cues aloud during Night Phase.</div>
+                <div style="font-weight:750; font-size:15px;">Male Voice Host</div>
+                <div class="muted-text">Uses your browser's calm male voice for Night, Pass, and Dawn cues with built-in pauses.</div>
               </div>
-              <button type="button" id="onuw-voice-switch" class="switch-btn ${!onuw.isMuted ? "on" : ""}" role="switch" aria-checked="${!onuw.isMuted}" aria-label="Toggle voice audio announcer">
+              <button type="button" id="onuw-voice-switch" class="switch-btn ${!onuw.isMuted ? "on" : ""}" role="switch" aria-checked="${!onuw.isMuted}" aria-label="Toggle voice host">
                 <span class="switch-knob"></span>
               </button>
             </div>
@@ -534,58 +578,167 @@ export function renderWerewolfScreen(state) {
     `;
   }
 
-  if (onuw.phase === "NIGHT_BUFFER" || onuw.phase === "NIGHT_ROLE_ACTIVE") {
-    const totalSteps = onuw.nightQueue.length;
-    const stepText =
-      totalSteps > 0 && onuw.currentNightRole
-        ? `Role ${Math.min(totalSteps, onuw.currentNightQueueIndex + 1)} of ${totalSteps}`
-        : "Everyone Close Your Eyes";
+  const inNightStage =
+    onuw.phase === "NIGHT_INTRO_PAUSE" ||
+    onuw.phase === "NIGHT_PASS_HANDOFF" ||
+    onuw.phase === "NIGHT_PASS_TURN" ||
+    onuw.phase === "NIGHT_MORNING_INTRO" ||
+    onuw.phase === "NIGHT_DAWN_PAUSE";
 
-    let stageContent = "";
-    if (onuw.phase === "NIGHT_BUFFER") {
-      const shownSec = Math.max(0, Math.min(WEREWOLF_NIGHT_BUFFER_SECONDS, onuw.nightCountdownSeconds));
-      stageContent = `
-        <div class="screen-scroll" style="justify-content:center; align-items:center; text-align:center; gap:20px;">
+  if (inNightStage) {
+    const isMorning = onuw.nightStage === "MORNING_CHECK";
+    const totalPlayers = onuw.players.length;
+    const passNumber = Math.min(totalPlayers, Math.max(1, onuw.nightPassPlayerIndex + 1));
+
+    const headerTitle =
+      isMorning && (onuw.phase === "NIGHT_PASS_HANDOFF" || onuw.phase === "NIGHT_PASS_TURN")
+        ? "Morning Check"
+        : "Night Phase";
+
+    let subtitle = "Blind Pass-Around Night";
+    if (onuw.phase === "NIGHT_INTRO_PAUSE") subtitle = "Voice Cue · Night Falls";
+    else if (onuw.phase === "NIGHT_MORNING_INTRO") subtitle = "Voice Cue · Morning Check";
+    else if (onuw.phase === "NIGHT_DAWN_PAUSE") subtitle = "Voice Cue · Dawn Approaches";
+    else if (isMorning) subtitle = `Final Check ${passNumber} of ${totalPlayers}`;
+    else subtitle = `Pass ${passNumber} of ${totalPlayers} · Blind Night Circle`;
+
+    let stageBody = "";
+    let stickyFooterHtml = "";
+
+    if (
+      onuw.phase === "NIGHT_INTRO_PAUSE" ||
+      onuw.phase === "NIGHT_MORNING_INTRO" ||
+      onuw.phase === "NIGHT_DAWN_PAUSE"
+    ) {
+      let cueTitle = "Listen Carefully";
+      if (onuw.phase === "NIGHT_INTRO_PAUSE") cueTitle = "Night Falls on the Village";
+      else if (onuw.phase === "NIGHT_MORNING_INTRO") cueTitle = "Night Swaps Complete";
+      else if (onuw.phase === "NIGHT_DAWN_PAUSE") cueTitle = "Dawn Approaches";
+
+      stageBody = `
+        <div class="screen-scroll" style="justify-content:center; align-items:center; text-align:center; gap:18px;">
           <div style="width:92px; height:92px; border-radius:50%; background:#3A3463; color:#BDB5F4; display:inline-flex; align-items:center; justify-content:center;">
-            ${svg.moon}
+            ${onuw.phase === "NIGHT_DAWN_PAUSE" ? svg.sun : svg.moon}
           </div>
+          <span class="pill" style="background:#2C2937; color:${onuw.isSpeakingCue ? "#BDB5F4" : "#8FD0B4"};">
+            ${onuw.isSpeakingCue ? "Voice speaking..." : "Pause before next step"}
+          </span>
           <div>
-            <div style="font-size:24px; font-weight:800; line-height:1.2;">Night Phase — Everyone Close Your Eyes</div>
-            <div class="night-muted" style="font-size:15px; margin-top:8px;">${escapeHtml(onuw.nightBufferMessage)}</div>
+            <div style="font-size:24px; font-weight:800; line-height:1.2;">${escapeHtml(cueTitle)}</div>
+            <div class="night-muted" style="font-size:15px; margin-top:8px;">${escapeHtml(onuw.activeCueCaption)}</div>
           </div>
-          <div class="night-countdown-ring" id="onuw-night-countdown">${shownSec}</div>
+          <div class="night-countdown-ring" id="onuw-cue-countdown" style="font-size:${onuw.isSpeakingCue ? "28px" : "42px"};">
+            ${onuw.isSpeakingCue ? "..." : Math.max(0, onuw.cuePauseRemainingSeconds)}
+          </div>
         </div>
       `;
-    } else {
-      const activeRole = onuw.currentNightRole;
-      const pct =
-        onuw.nightActionTotalSeconds > 0
-          ? Math.max(0, Math.min(100, (onuw.nightCountdownSeconds / onuw.nightActionTotalSeconds) * 100))
-          : 0;
-      stageContent = `
-        <div class="screen-scroll">
-          ${
-            activeRole
-              ? `
-            <div class="night-card">
-              <div class="row-between">
-                <span class="pill" style="${nightTeamPillStyle(activeRole.team)}">${escapeHtml(activeRole.teamLabel)}</span>
-                <span class="pill" id="onuw-night-countdown" style="background:#3A3463; color:#F2EFF6;">${onuw.nightCountdownSeconds}s left</span>
-              </div>
-              <div style="font-size:28px; font-weight:850; line-height:1.15;">${escapeHtml(activeRole.displayName)}, Wake Up</div>
-              <div class="night-muted" style="font-size:14px;">${escapeHtml(activeRole.nightPrompt)}</div>
-              <div class="night-progress-track">
-                <div class="night-progress-fill" id="onuw-night-progress" style="width:${pct}%;"></div>
-              </div>
-            </div>
-            <div class="night-card">
-              ${renderNightInteractiveBody(onuw, activeRole)}
-            </div>
-          `
-              : ""
-          }
+      stickyFooterHtml = `
+        <div style="padding:12px 20px calc(16px + var(--safe-bottom)); border-top:1px solid #3C3849; background:#23212C; width:100%;">
+          <button type="button" class="night-btn" id="onuw-skip-cue" style="width:100%; height:52px;">
+            <span>Continue Now</span> ${svg.forward}
+          </button>
         </div>
       `;
+    } else if (onuw.phase === "NIGHT_PASS_HANDOFF") {
+      const player = onuw.players[onuw.nightPassPlayerIndex];
+      stageBody = `
+        <div class="screen-scroll" style="justify-content:center; align-items:center; text-align:center; gap:16px;">
+          <span class="pill" style="background:#3A3463; color:#BDB5F4;">
+            ${isMorning ? `Morning Check ${passNumber} of ${totalPlayers}` : `Night Turn ${passNumber} of ${totalPlayers}`}
+          </span>
+          <div style="font-size:26px; font-weight:850;">Pass the device to ${escapeHtml(player?.name ?? "")}</div>
+          <div class="night-muted" style="font-size:14px;">
+            ${
+              isMorning
+                ? "Everyone completes a quick Morning Check before dawn so nobody knows who the Insomniac is."
+                : "Hold to unlock privately. Every player completes a brief interaction so nobody hears who has a Night power."
+            }
+          </div>
+          <div class="hold-card night" id="onuw-night-hold" role="button" tabindex="0" style="width:100%; min-height:180px;">
+            <div style="font-size:20px; font-weight:850;">
+              ${isMorning ? "Press &amp; Hold for Morning Check" : "Press &amp; Hold to Begin Night Turn"}
+            </div>
+            <div class="night-muted">Confirm you are ${escapeHtml(player?.name ?? "")} so nobody else peeks</div>
+            <div class="hold-progress-bar" id="onuw-night-hold-bar" style="width:0%;"></div>
+          </div>
+        </div>
+      `;
+    } else if (onuw.phase === "NIGHT_PASS_TURN") {
+      const player = onuw.players[onuw.nightPassPlayerIndex];
+      const isLastPlayer = passNumber >= totalPlayers;
+      const footerLabel = isMorning
+        ? isLastPlayer
+          ? "Finish Morning Checks"
+          : "Confirm Dawn & Pass"
+        : isLastPlayer
+          ? "Finish Night Pass"
+          : "Hide & Pass Device";
+      const completed = isWerewolfNightTurnCompleted(onuw);
+
+      if (player) {
+        if (isMorning) {
+          const stayedSame = player.currentRole.id === WerewolfRole.INSOMNIAC.id;
+          stageBody = `
+            <div class="screen-scroll">
+              <div class="night-card">
+                <div class="row-between">
+                  <span class="pill" style="background:#3A3463; color:#F2EFF6;">${escapeHtml(player.name)}</span>
+                  <span class="pill" style="background:#214738; color:#8FD0B4;">Morning Check</span>
+                </div>
+                <div style="font-size:26px; font-weight:850;">Final Dawn Check</div>
+                <div class="night-muted">All night swaps are locked in. Tap Confirm Dawn when ready to pass.</div>
+              </div>
+              <div class="night-card">
+                ${
+                  player.initialRole.id === WerewolfRole.INSOMNIAC.id
+                    ? `
+                      <div style="font-weight:750; font-size:16px;">${escapeHtml(player.name)}, inspect your final card:</div>
+                      ${renderNightRevealedBox(
+                        stayedSame ? "Unchanged — Still Insomniac" : "Swapped Overnight! Your Final Role",
+                        player.currentRole
+                      )}
+                    `
+                    : `
+                      <div style="font-weight:750; font-size:17px;">Quiet Sleep</div>
+                      <div class="night-muted">You slept soundly through the night. Tap Confirm Dawn below to pass cleanly to the next player.</div>
+                    `
+                }
+              </div>
+            </div>
+          `;
+        } else {
+          const role = player.initialRole;
+          stageBody = `
+            <div class="screen-scroll">
+              <div class="night-card">
+                <div class="row-between">
+                  <span class="pill" style="background:#3A3463; color:#F2EFF6;">${escapeHtml(player.name)}</span>
+                  <span class="pill" style="${nightTeamPillStyle(role.team)}">${escapeHtml(role.teamLabel)}</span>
+                </div>
+                <div style="font-size:28px; font-weight:850; line-height:1.15;">${escapeHtml(role.displayName)}</div>
+                <div class="night-muted" style="font-size:14px;">${escapeHtml(role.nightPrompt)}</div>
+              </div>
+              <div class="night-card">
+                ${renderNightPassInteractiveBody(onuw, player)}
+              </div>
+            </div>
+          `;
+        }
+
+        stickyFooterHtml = `
+          <div style="padding:12px 20px calc(16px + var(--safe-bottom)); border-top:1px solid #3C3849; background:#23212C; width:100%;">
+            <button
+              type="button"
+              class="btn full"
+              id="onuw-night-confirm-pass"
+              style="background:#BDB5F4; color:#191820;"
+              ${completed ? "" : "disabled"}
+            >
+              ${svg.eyeOff} <span>${escapeHtml(footerLabel)}</span>
+            </button>
+          </div>
+        `;
+      }
     }
 
     return `
@@ -594,14 +747,18 @@ export function renderWerewolfScreen(state) {
           <div class="top-header">
             <button type="button" class="icon-btn" id="onuw-exit-game" style="color:#F2EFF6;" aria-label="Leave round">${svg.close}</button>
             <div class="top-header-text">
-              <h1 style="color:#F2EFF6;">Night Phase</h1>
-              <div class="night-muted">${escapeHtml(stepText)}</div>
+              <h1 style="color:#F2EFF6;">${escapeHtml(headerTitle)}</h1>
+              <div class="night-muted">${escapeHtml(subtitle)}</div>
             </div>
-            <button type="button" class="icon-btn" id="onuw-play-mute" style="color:${onuw.isMuted ? "#B3AEBF" : "#BDB5F4"};" aria-label="${onuw.isMuted ? "Unmute voice announcer" : "Mute voice announcer"}">
+            <span class="pill" style="background:${onuw.isMuted ? "#2C2937" : "#3A3463"}; color:${onuw.isMuted ? "#B3AEBF" : "#BDB5F4"};">
+              ${onuw.isMuted ? "Muted" : "Male Voice"}
+            </span>
+            <button type="button" class="icon-btn" id="onuw-play-mute" style="color:${onuw.isMuted ? "#B3AEBF" : "#BDB5F4"};" aria-label="${onuw.isMuted ? "Unmute voice host" : "Mute voice host"}">
               ${onuw.isMuted ? svg.volumeOff : svg.volumeUp}
             </button>
           </div>
-          ${stageContent}
+          ${stageBody}
+          ${stickyFooterHtml}
         </div>
       </div>
     `;
@@ -633,10 +790,12 @@ export function renderWerewolfScreen(state) {
                 ${svg.eyeOff}
               </div>
               <div style="font-size:24px; font-weight:800;">Pass the device to ${escapeHtml(player.name)}</div>
-              <div class="muted-text" style="font-size:14px;">Make sure nobody else can see the screen before tapping reveal.</div>
-              <button type="button" class="btn btn-tertiary full" id="onuw-tap-reveal">
-                ${svg.eye} <span>Tap to Reveal Secret Role</span>
-              </button>
+              <div class="muted-text" style="font-size:14px;">Make sure nobody else can see the screen, then press and hold to reveal.</div>
+              <div class="hold-card tertiary compact" id="onuw-tap-reveal" role="button" tabindex="0" style="width:100%;">
+                <div style="font-size:17px; font-weight:850;">Press &amp; Hold to Reveal Role</div>
+                <div class="muted-text" style="font-size:12px;">Keep holding for a moment so nobody else sees</div>
+                <div class="hold-progress-bar" id="onuw-tap-reveal-bar" style="width:0%;"></div>
+              </div>
             </div>
           </div>
         `;
@@ -663,20 +822,21 @@ export function renderWerewolfScreen(state) {
       }
     }
   } else if (onuw.phase === "NIGHT_READY") {
+    const hasInsomniac = (onuw.startingDeckCounts?.[WerewolfRole.INSOMNIAC.id] ?? 0) > 0;
     bodyHtml = `
       <div class="screen-scroll" style="justify-content:center; align-items:center;">
         <div class="card" style="width:100%; align-items:center; text-align:center; padding:24px; gap:14px;">
           <div class="hero-circle">${svg.moon}</div>
-          <div style="font-size:24px; font-weight:800;">Place Device in Center</div>
+          <div style="font-size:24px; font-weight:800;">Pass-Around Night Circle</div>
           <div class="muted-text" style="font-size:14px;">
-            Set the device face-up within reach of everyone. When you tap Begin Night Phase, everyone closes their eyes while the automated host wakes active roles in order.
+            The voice host will open Night with a brief pause before the phone passes around the circle. Passive roles get Night Watch decoy seals so nobody hears or sees a tell!
           </div>
           <span class="pill secondary">
-            ${onuw.nightQueue.length} waking role${onuw.nightQueue.length === 1 ? "" : "s"} · ${onuw.nightActionTotalSeconds}s each + 3s buffers
+            ${onuw.players.length} night turns${hasInsomniac ? " + Morning Check" : ""} · ${onuw.cuePauseSeconds}s cue pauses
           </span>
           <button type="button" class="btn btn-outline btn-sm" id="onuw-ready-mute">
             ${onuw.isMuted ? svg.volumeOff : svg.volumeUp}
-            <span>${onuw.isMuted ? "Voice Announcer Muted (Tap to Enable)" : "Voice Announcer Active"}</span>
+            <span>${onuw.isMuted ? "Voice Host Muted (Tap to Enable)" : "Male Voice Host Active"}</span>
           </button>
           <button type="button" class="btn btn-primary full" id="onuw-begin-night" style="margin-top:4px;">
             ${svg.play} <span>Begin Night Phase</span>
@@ -728,9 +888,11 @@ export function renderWerewolfScreen(state) {
         <div class="card" style="width:100%; align-items:center; text-align:center; padding:24px; gap:14px;">
           <div style="font-size:24px; font-weight:800;">Pass to ${escapeHtml(voter?.name ?? "")}</div>
           <div class="muted-text" style="font-size:14px;">Vote secretly to eliminate a suspect (you cannot vote for yourself).</div>
-          <button type="button" class="btn btn-tertiary full" id="onuw-open-ballot">
-            ${svg.gavel} <span>Open Secret Ballot</span>
-          </button>
+          <div class="hold-card tertiary compact" id="onuw-open-ballot" role="button" tabindex="0" style="width:100%;">
+            <div style="font-size:17px; font-weight:850;">Press &amp; Hold to Open Ballot</div>
+            <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(voter?.name ?? "")} before voting</div>
+            <div class="hold-progress-bar" id="onuw-open-ballot-bar" style="width:0%;"></div>
+          </div>
         </div>
       </div>
     `;
@@ -781,12 +943,13 @@ export function renderWerewolfScreen(state) {
     const hunterNames = onuw.players
       .filter((p) => summary.hunterTriggeredByIds.has(p.id))
       .map((p) => p.name);
+    const winningTitle = summary.winningSide?.title ?? String(summary.winningSide ?? "");
 
     bodyHtml = `
       <div class="screen-scroll">
         <div class="card ${bannerClass}" style="align-items:center; text-align:center; padding:22px; gap:8px;">
           <div>${svg.trophy}</div>
-          <div style="font-size:24px; font-weight:850;">${escapeHtml(summary.winningSide)}</div>
+          <div style="font-size:24px; font-weight:850;">${escapeHtml(winningTitle)}</div>
           <div style="font-size:14px; line-height:1.45;">${escapeHtml(summary.winReason)}</div>
         </div>
 
@@ -940,8 +1103,8 @@ export function bindWerewolfEvents(container, state, actions) {
     container.querySelectorAll("[data-onuw-role-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => actions.onuwToggleRole(btn.getAttribute("data-onuw-role-toggle")));
     });
-    container.querySelectorAll("[data-onuw-night-sec]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.onuwSetNightSeconds(Number(btn.getAttribute("data-onuw-night-sec"))));
+    container.querySelectorAll("[data-onuw-cue-sec]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.onuwSetCueSeconds(Number(btn.getAttribute("data-onuw-cue-sec"))));
     });
     container.querySelectorAll("[data-onuw-day-sec]").forEach((btn) => {
       btn.addEventListener("click", () => actions.onuwSetDaySeconds(Number(btn.getAttribute("data-onuw-day-sec"))));
@@ -966,12 +1129,28 @@ export function bindWerewolfEvents(container, state, actions) {
   });
 
   if (onuw.phase === "ROLE_REVEAL_HANDOFF") {
-    document.getElementById("onuw-tap-reveal")?.addEventListener("click", actions.onuwRevealActiveRole);
+    attachHoldToReveal(
+      document.getElementById("onuw-tap-reveal"),
+      document.getElementById("onuw-tap-reveal-bar"),
+      actions.onuwRevealActiveRole
+    );
   } else if (onuw.phase === "ROLE_REVEAL_CARD") {
     document.getElementById("onuw-confirm-reveal")?.addEventListener("click", actions.onuwConfirmRoleAndPass);
   } else if (onuw.phase === "NIGHT_READY") {
     document.getElementById("onuw-begin-night")?.addEventListener("click", actions.onuwBeginNight);
-  } else if (onuw.phase === "NIGHT_ROLE_ACTIVE") {
+  } else if (
+    onuw.phase === "NIGHT_INTRO_PAUSE" ||
+    onuw.phase === "NIGHT_MORNING_INTRO" ||
+    onuw.phase === "NIGHT_DAWN_PAUSE"
+  ) {
+    document.getElementById("onuw-skip-cue")?.addEventListener("click", actions.onuwSkipCuePause);
+  } else if (onuw.phase === "NIGHT_PASS_HANDOFF") {
+    attachHoldToReveal(
+      document.getElementById("onuw-night-hold"),
+      document.getElementById("onuw-night-hold-bar"),
+      actions.onuwOpenNightTurn
+    );
+  } else if (onuw.phase === "NIGHT_PASS_TURN") {
     container.querySelectorAll("[data-onuw-wolf-center]").forEach((btn) => {
       btn.addEventListener("click", () =>
         actions.onuwLoneWolfPeekCenter(Number(btn.getAttribute("data-onuw-wolf-center")))
@@ -992,24 +1171,38 @@ export function bindWerewolfEvents(container, state, actions) {
         actions.onuwRobberSwapPlayer(btn.getAttribute("data-onuw-robber-player"))
       );
     });
+    document.getElementById("onuw-robber-skip")?.addEventListener("click", actions.onuwRobberSkipSwap);
     container.querySelectorAll("[data-onuw-tm-player]").forEach((btn) => {
       btn.addEventListener("click", () =>
         actions.onuwTroublemakerTogglePlayer(btn.getAttribute("data-onuw-tm-player"))
       );
     });
     document.getElementById("onuw-tm-confirm")?.addEventListener("click", actions.onuwTroublemakerConfirm);
+    document.getElementById("onuw-tm-skip")?.addEventListener("click", actions.onuwTroublemakerSkipSwap);
     container.querySelectorAll("[data-onuw-drunk-center]").forEach((btn) => {
       btn.addEventListener("click", () =>
         actions.onuwDrunkSwapCenter(Number(btn.getAttribute("data-onuw-drunk-center")))
       );
     });
+    container.querySelectorAll("[data-onuw-decoy-seal]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.onuwToggleDecoySeal(Number(btn.getAttribute("data-onuw-decoy-seal")))
+      );
+    });
+    document
+      .getElementById("onuw-night-confirm-pass")
+      ?.addEventListener("click", actions.onuwConfirmNightTurnAndPass);
   } else if (onuw.phase === "DAY_DISCUSSION") {
     document.getElementById("onuw-day-timer-toggle")?.addEventListener("click", actions.onuwToggleDayTimer);
     document.getElementById("onuw-day-timer-reset")?.addEventListener("click", actions.onuwResetDayTimer);
     document.getElementById("onuw-open-role-ref")?.addEventListener("click", () => showRoleReferenceModal(onuw));
     document.getElementById("onuw-vote-now")?.addEventListener("click", actions.onuwBeginVoting);
   } else if (onuw.phase === "VOTE_HANDOFF") {
-    document.getElementById("onuw-open-ballot")?.addEventListener("click", actions.onuwOpenBallot);
+    attachHoldToReveal(
+      document.getElementById("onuw-open-ballot"),
+      document.getElementById("onuw-open-ballot-bar"),
+      actions.onuwOpenBallot
+    );
   } else if (onuw.phase === "VOTE_PICK") {
     container.querySelectorAll("[data-onuw-vote-target]").forEach((btn) => {
       btn.addEventListener("click", () =>

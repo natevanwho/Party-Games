@@ -617,6 +617,18 @@ button, input, textarea, select {
   background: color-mix(in srgb, var(--tertiary-container) 52%, var(--surface));
 }
 
+.hold-card.compact {
+  min-height: 112px;
+  padding: 18px 20px;
+  gap: 6px;
+}
+
+.hold-card.night {
+  background: #2C2937;
+  border: 2px dashed #BDB5F4;
+  color: #F2EFF6;
+}
+
 .hold-progress-bar {
   position: absolute;
   left: 0;
@@ -632,6 +644,10 @@ button, input, textarea, select {
 
 .hold-card.tertiary .hold-progress-bar {
   background: var(--tertiary);
+}
+
+.hold-card.night .hold-progress-bar {
+  background: #BDB5F4;
 }
 
 /* List Rows */

@@ -1,28 +1,27 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
-import android.speech.tts.TextToSpeech
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.audio.VoiceHostEngineState
+import com.example.audio.WerewolfVoiceHost
 import com.example.data.model.MAX_WEREWOLF_PLAYERS
 import com.example.data.model.MIN_WEREWOLF_PLAYERS
 import com.example.data.model.WEREWOLF_CENTER_CARD_COUNT
-import com.example.data.model.WEREWOLF_NIGHT_BUFFER_SECONDS
+import com.example.data.model.WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS
 import com.example.data.model.WerewolfDeckCounts
+import com.example.data.model.WerewolfNightStage
 import com.example.data.model.WerewolfPhase
 import com.example.data.model.WerewolfPlayer
 import com.example.data.model.WerewolfResultSummary
 import com.example.data.model.WerewolfRole
-import com.example.data.model.applyDrunkSwap
-import com.example.data.model.applyRobberSwap
-import com.example.data.model.applyTroublemakerSwap
 import com.example.data.model.dealWerewolfGame
 import com.example.data.model.evaluateWerewolfGameResult
 import com.example.data.model.recommendedWerewolfCounts
+import com.example.data.model.resolveCanonicalNightSwaps
 import com.example.data.model.validateWerewolfSetup
 import com.example.data.repository.GameRepository
-import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +35,7 @@ data class OneNightWerewolfSetupUiState(
     val playerNameInput: String = "",
     val deckCounts: WerewolfDeckCounts = WerewolfDeckCounts(recommendedWerewolfCounts(MIN_WEREWOLF_PLAYERS)),
     val hasCustomDeck: Boolean = false,
-    val nightActionSeconds: Int = 8,
+    val cuePauseSeconds: Int = WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS,
     val dayDiscussionSecondsOption: Int = 300,
     val isMuted: Boolean = false,
     val inputError: String? = null
@@ -54,22 +53,28 @@ data class OneNightWerewolfRoundState(
     val centerCards: List<WerewolfRole> = emptyList(),
     val startingDeckCounts: WerewolfDeckCounts = WerewolfDeckCounts(),
     val nightQueue: List<WerewolfRole> = emptyList(),
-    val currentNightQueueIndex: Int = 0,
-    val currentNightRole: WerewolfRole? = null,
-    val nightCountdownSeconds: Int = 0,
-    val nightActionTotalSeconds: Int = 8,
-    val nightBufferMessage: String = "",
+    val cuePauseSeconds: Int = WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS,
+    val nightStage: WerewolfNightStage = WerewolfNightStage.PASS_ONE_ACTIONS,
+    val nightPassPlayerIndex: Int = 0,
+    val isSpeakingCue: Boolean = false,
+    val cuePauseRemainingSeconds: Int = 0,
+    val activeCueCaption: String = "",
+    val voiceEngineState: VoiceHostEngineState = VoiceHostEngineState.GEMINI_CHARON,
+    val voiceNotice: String? = null,
     val isMuted: Boolean = false,
     val revealPlayerIndex: Int = 0,
-    // Night interactive turn state
+    // Pass-around Night recorded actions & decoy tracking
     val loneWolfCenterIndex: Int? = null,
     val seerRevealedPlayerId: String? = null,
     val seerRevealedCenterIndices: List<Int> = emptyList(),
     val robberTargetPlayerId: String? = null,
     val robberNewRole: WerewolfRole? = null,
+    val robberSkippedSwap: Boolean = false,
     val troublemakerSelectedIds: List<String> = emptyList(),
     val troublemakerConfirmed: Boolean = false,
+    val troublemakerSkippedSwap: Boolean = false,
     val drunkSwappedCenterIndex: Int? = null,
+    val decoyTappedIndices: List<Int> = emptyList(),
     // Day & voting state
     val dayTotalSeconds: Int = 300,
     val dayRemainingSeconds: Int = 300,
@@ -83,14 +88,52 @@ data class OneNightWerewolfRoundState(
     val currentRevealPlayer: WerewolfPlayer?
         get() = players.getOrNull(revealPlayerIndex)
 
+    val currentNightPlayer: WerewolfPlayer?
+        get() = players.getOrNull(nightPassPlayerIndex)
+
     val currentVoter: WerewolfPlayer?
         get() = players.getOrNull(voterIndex)
+
+    val hasInsomniacInDeck: Boolean
+        get() = startingDeckCounts.countOf(WerewolfRole.INSOMNIAC) > 0
+
+    val isCurrentNightTurnCompleted: Boolean
+        get() {
+            val active = currentNightPlayer ?: return false
+            if (nightStage == WerewolfNightStage.MORNING_CHECK) return true
+            return when (active.initialRole) {
+                WerewolfRole.WEREWOLF -> {
+                    val wolvesCount = players.count { it.initialRole == WerewolfRole.WEREWOLF }
+                    if (wolvesCount == 1) loneWolfCenterIndex != null else true
+                }
+                WerewolfRole.MINION -> true
+                WerewolfRole.SEER -> seerRevealedPlayerId != null || seerRevealedCenterIndices.size >= 2
+                WerewolfRole.ROBBER -> robberTargetPlayerId != null || robberSkippedSwap
+                WerewolfRole.TROUBLEMAKER -> troublemakerConfirmed || troublemakerSkippedSwap
+                WerewolfRole.DRUNK -> drunkSwappedCenterIndex != null
+                WerewolfRole.INSOMNIAC,
+                WerewolfRole.VILLAGER,
+                WerewolfRole.TANNER,
+                WerewolfRole.HUNTER -> decoyTappedIndices.size >= 2
+            }
+        }
 }
 
 class OneNightWerewolfViewModel(
     private val application: Application,
     private val repository: GameRepository
 ) : ViewModel() {
+
+    private companion object {
+        const val CUE_NIGHT_INTRO =
+            "Night falls on the village. Keep your eyes down and pass the device around the circle for your secret night turns."
+        const val CUE_MORNING_INTRO =
+            "Night swaps are complete. Pass the device around the circle once more for final morning checks."
+        const val CUE_DAWN_WAKE =
+            "Dawn breaks over the village. Everyone, wake up!"
+        const val CUE_VOTE_START =
+            "Discussion is over. Cast your secret votes around the circle."
+    }
 
     private val _recentPlayers = MutableStateFlow<List<String>>(emptyList())
     val recentPlayers: StateFlow<List<String>> = _recentPlayers.asStateFlow()
@@ -101,11 +144,13 @@ class OneNightWerewolfViewModel(
     private val _roundState = MutableStateFlow(OneNightWerewolfRoundState())
     val roundState: StateFlow<OneNightWerewolfRoundState> = _roundState.asStateFlow()
 
-    private var nightJob: Job? = null
-    private var dayTimerJob: Job? = null
+    private val voiceHost = WerewolfVoiceHost(application)
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady: Boolean = false
+    private var cueJob: Job? = null
+    private var handoffSpeechJob: Job? = null
+    private var prewarmJob: Job? = null
+    private var dayTimerJob: Job? = null
+    private var pendingCueContinuation: (() -> Unit)? = null
 
     init {
         viewModelScope.launch {
@@ -113,34 +158,15 @@ class OneNightWerewolfViewModel(
                 _recentPlayers.value = names
             }
         }
-        try {
-            tts = TextToSpeech(application) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    tts?.language = Locale.US
-                    tts?.setSpeechRate(0.95f)
-                    ttsReady = true
-                }
+        viewModelScope.launch {
+            voiceHost.engineState.collect { engine ->
+                _roundState.update { it.copy(voiceEngineState = engine) }
             }
-        } catch (_: Exception) {
-            ttsReady = false
         }
-    }
-
-    private fun speak(text: String) {
-        if (text.isBlank()) return
-        if (_roundState.value.isMuted) return
-        if (!ttsReady) return
-        try {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "onuw_${System.nanoTime()}")
-        } catch (_: Exception) {
-            // Ignore TTS hardware quirks on headless/emulator audio
-        }
-    }
-
-    private fun stopSpeech() {
-        try {
-            tts?.stop()
-        } catch (_: Exception) {
+        viewModelScope.launch {
+            voiceHost.lastErrorMessage.collect { notice ->
+                _roundState.update { it.copy(voiceNotice = notice) }
+            }
         }
     }
 
@@ -279,8 +305,8 @@ class OneNightWerewolfViewModel(
         }
     }
 
-    fun setNightActionSeconds(seconds: Int) {
-        _setupState.update { it.copy(nightActionSeconds = seconds) }
+    fun setCuePauseSeconds(seconds: Int) {
+        _setupState.update { it.copy(cuePauseSeconds = seconds) }
     }
 
     fun setDayDiscussionSeconds(seconds: Int) {
@@ -291,12 +317,15 @@ class OneNightWerewolfViewModel(
         _setupState.update { it.copy(isMuted = !it.isMuted) }
         _roundState.update { current ->
             val nextMuted = !current.isMuted
-            if (nextMuted) stopSpeech()
-            current.copy(isMuted = nextMuted)
+            if (nextMuted) {
+                handoffSpeechJob?.cancel()
+                voiceHost.stop()
+            }
+            current.copy(isMuted = nextMuted, isSpeakingCue = false)
         }
     }
 
-    // ==================== GAME FLOW ====================
+    // ==================== GAME FLOW & PASS-AROUND NIGHT ====================
 
     fun startGame(): Boolean {
         val setup = _setupState.value
@@ -311,20 +340,42 @@ class OneNightWerewolfViewModel(
             repository.recordRecentPlayers(setup.circlePlayers)
         }
 
-        cancelAllTimers()
+        cancelAllAudioAndTimers()
         _roundState.value = OneNightWerewolfRoundState(
             phase = WerewolfPhase.ROLE_REVEAL_HANDOFF,
             players = deal.players,
             centerCards = deal.centerCards,
             startingDeckCounts = setup.deckCounts,
             nightQueue = setup.deckCounts.canonicalActiveNightQueue(),
-            nightActionTotalSeconds = setup.nightActionSeconds,
+            cuePauseSeconds = setup.cuePauseSeconds,
+            isMuted = setup.isMuted,
+            revealPlayerIndex = 0,
             dayTotalSeconds = setup.dayDiscussionSecondsOption,
             dayRemainingSeconds = setup.dayDiscussionSecondsOption,
-            isMuted = setup.isMuted,
-            revealPlayerIndex = 0
+            voiceEngineState = voiceHost.engineState.value,
+            voiceNotice = voiceHost.lastErrorMessage.value
         )
+
+        if (!setup.isMuted) {
+            prewarmRoundVoices(deal.players, setup.deckCounts)
+        }
         return true
+    }
+
+    private fun prewarmRoundVoices(players: List<WerewolfPlayer>, deck: WerewolfDeckCounts) {
+        prewarmJob?.cancel()
+        prewarmJob = viewModelScope.launch {
+            val phrases = buildList {
+                add(CUE_NIGHT_INTRO)
+                if (deck.countOf(WerewolfRole.INSOMNIAC) > 0) {
+                    add(CUE_MORNING_INTRO)
+                }
+                add(CUE_DAWN_WAKE)
+                add(CUE_VOTE_START)
+                players.forEach { add("Pass the device to ${it.name}.") }
+            }
+            voiceHost.prewarmPhrases(phrases)
+        }
     }
 
     fun openActivePlayerRoleCard() {
@@ -349,102 +400,160 @@ class OneNightWerewolfViewModel(
         }
     }
 
-    fun beginAutomatedNightPhase() {
-        nightJob?.cancel()
-        dayTimerJob?.cancel()
-        val state = _roundState.value
-        val queue = state.nightQueue
-        val actionDuration = state.nightActionTotalSeconds
+    fun beginPassAroundNightPhase() {
+        val pauseSeconds = _roundState.value.cuePauseSeconds
+        runCueAndPause(
+            phaseDuringCue = WerewolfPhase.NIGHT_INTRO_PAUSE,
+            caption = CUE_NIGHT_INTRO,
+            spokenText = CUE_NIGHT_INTRO,
+            pauseSeconds = pauseSeconds
+        ) {
+            startNightPass(WerewolfNightStage.PASS_ONE_ACTIONS, playerIndex = 0)
+        }
+    }
 
-        nightJob = viewModelScope.launch {
-            if (queue.isEmpty()) {
-                _roundState.update {
-                    it.copy(
-                        phase = WerewolfPhase.NIGHT_BUFFER,
-                        nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS,
-                        nightBufferMessage = "Everyone close your eyes... Morning is about to break..."
-                    )
-                }
-                speak("Everyone, close your eyes.")
-                for (sec in WEREWOLF_NIGHT_BUFFER_SECONDS downTo 1) {
-                    _roundState.update { it.copy(nightCountdownSeconds = sec) }
-                    delay(1000L)
-                }
-                enterDayPhaseFromNight()
-                return@launch
+    fun skipCurrentCuePause() {
+        val continuation = pendingCueContinuation ?: return
+        cueJob?.cancel()
+        cueJob = null
+        pendingCueContinuation = null
+        voiceHost.stop()
+        _roundState.update { it.copy(isSpeakingCue = false, cuePauseRemainingSeconds = 0) }
+        continuation()
+    }
+
+    private fun runCueAndPause(
+        phaseDuringCue: WerewolfPhase,
+        caption: String,
+        spokenText: String,
+        pauseSeconds: Int,
+        onComplete: () -> Unit
+    ) {
+        cueJob?.cancel()
+        handoffSpeechJob?.cancel()
+        voiceHost.stop()
+        pendingCueContinuation = onComplete
+
+        val muted = _roundState.value.isMuted
+        _roundState.update {
+            it.copy(
+                phase = phaseDuringCue,
+                activeCueCaption = caption,
+                isSpeakingCue = !muted,
+                cuePauseRemainingSeconds = pauseSeconds
+            )
+        }
+
+        cueJob = viewModelScope.launch {
+            if (!_roundState.value.isMuted) {
+                voiceHost.speakAndWait(spokenText, isMuted = false)
             }
-
-            var prevRole: WerewolfRole? = null
-            for ((index, role) in queue.withIndex()) {
-                val closeMsg = if (prevRole == null) {
-                    "Everyone close your eyes... ${role.displayName} waking up in"
-                } else {
-                    "${prevRole.displayName}, close your eyes. Everyone keep eyes closed... Next role in"
-                }
-                val closeSpeech = if (prevRole == null) {
-                    "Everyone, close your eyes."
-                } else {
-                    "${prevRole.displayName}, close your eyes. Everyone keep your eyes closed."
-                }
-
-                _roundState.update {
-                    it.copy(
-                        phase = WerewolfPhase.NIGHT_BUFFER,
-                        currentNightQueueIndex = index,
-                        currentNightRole = role,
-                        nightBufferMessage = closeMsg,
-                        nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS
-                    )
-                }
-                speak(closeSpeech)
-                for (sec in WEREWOLF_NIGHT_BUFFER_SECONDS downTo 1) {
-                    _roundState.update { it.copy(nightCountdownSeconds = sec) }
-                    delay(1000L)
-                }
-
-                // Active Role Turn
-                _roundState.update {
-                    it.copy(
-                        phase = WerewolfPhase.NIGHT_ROLE_ACTIVE,
-                        currentNightQueueIndex = index,
-                        currentNightRole = role,
-                        nightCountdownSeconds = actionDuration
-                    )
-                }
-                speak(role.nightPrompt)
-                for (sec in actionDuration downTo 1) {
-                    _roundState.update { it.copy(nightCountdownSeconds = sec) }
-                    delay(1000L)
-                }
-                prevRole = role
-            }
-
-            // Final eye-close buffer before everyone wakes up
-            val finalRoleName = prevRole?.displayName ?: "Everyone"
-            _roundState.update {
-                it.copy(
-                    phase = WerewolfPhase.NIGHT_BUFFER,
-                    currentNightRole = null,
-                    nightBufferMessage = "$finalRoleName, close your eyes. Waking the village in",
-                    nightCountdownSeconds = WEREWOLF_NIGHT_BUFFER_SECONDS
-                )
-            }
-            speak("$finalRoleName, close your eyes. Everyone keep your eyes closed.")
-            for (sec in WEREWOLF_NIGHT_BUFFER_SECONDS downTo 1) {
-                _roundState.update { it.copy(nightCountdownSeconds = sec) }
+            _roundState.update { it.copy(isSpeakingCue = false) }
+            for (sec in pauseSeconds downTo 1) {
+                _roundState.update { it.copy(cuePauseRemainingSeconds = sec) }
                 delay(1000L)
             }
+            val done = pendingCueContinuation
+            pendingCueContinuation = null
+            done?.invoke()
+        }
+    }
 
+    private fun startNightPass(stage: WerewolfNightStage, playerIndex: Int) {
+        val player = _roundState.value.players.getOrNull(playerIndex) ?: return
+        _roundState.update {
+            it.copy(
+                phase = WerewolfPhase.NIGHT_PASS_HANDOFF,
+                nightStage = stage,
+                nightPassPlayerIndex = playerIndex,
+                decoyTappedIndices = emptyList(),
+                isSpeakingCue = false,
+                cuePauseRemainingSeconds = 0
+            )
+        }
+        announceHandoffIfUnmuted("Pass the device to ${player.name}.")
+    }
+
+    private fun announceHandoffIfUnmuted(text: String) {
+        handoffSpeechJob?.cancel()
+        if (_roundState.value.isMuted) return
+        handoffSpeechJob = viewModelScope.launch {
+            voiceHost.speakAndWait(text, isMuted = false)
+        }
+    }
+
+    fun openActiveNightTurn() {
+        handoffSpeechJob?.cancel()
+        voiceHost.stop()
+        _roundState.update { state ->
+            if (state.phase != WerewolfPhase.NIGHT_PASS_HANDOFF) return@update state
+            state.copy(
+                phase = WerewolfPhase.NIGHT_PASS_TURN,
+                decoyTappedIndices = emptyList()
+            )
+        }
+    }
+
+    fun confirmNightTurnAndPass() {
+        val state = _roundState.value
+        if (state.phase != WerewolfPhase.NIGHT_PASS_TURN || !state.isCurrentNightTurnCompleted) return
+
+        val nextIdx = state.nightPassPlayerIndex + 1
+        if (nextIdx < state.players.size) {
+            startNightPass(state.nightStage, nextIdx)
+            return
+        }
+
+        if (state.nightStage == WerewolfNightStage.PASS_ONE_ACTIONS) {
+            val resolved = resolveCanonicalNightSwaps(
+                players = state.players,
+                centerCards = state.centerCards,
+                robberTargetPlayerId = state.robberTargetPlayerId,
+                troublemakerSelectedIds = state.troublemakerSelectedIds,
+                drunkCenterIndex = state.drunkSwappedCenterIndex
+            )
+            _roundState.update {
+                it.copy(
+                    players = resolved.players,
+                    centerCards = resolved.centerCards
+                )
+            }
+
+            if (state.hasInsomniacInDeck) {
+                runCueAndPause(
+                    phaseDuringCue = WerewolfPhase.NIGHT_MORNING_INTRO,
+                    caption = CUE_MORNING_INTRO,
+                    spokenText = CUE_MORNING_INTRO,
+                    pauseSeconds = state.cuePauseSeconds
+                ) {
+                    startNightPass(WerewolfNightStage.MORNING_CHECK, playerIndex = 0)
+                }
+            } else {
+                triggerDawnAndOpenDay()
+            }
+        } else {
+            triggerDawnAndOpenDay()
+        }
+    }
+
+    private fun triggerDawnAndOpenDay() {
+        val pauseSeconds = _roundState.value.cuePauseSeconds
+        runCueAndPause(
+            phaseDuringCue = WerewolfPhase.NIGHT_DAWN_PAUSE,
+            caption = CUE_DAWN_WAKE,
+            spokenText = CUE_DAWN_WAKE,
+            pauseSeconds = pauseSeconds
+        ) {
             enterDayPhaseFromNight()
         }
     }
 
     private fun enterDayPhaseFromNight() {
-        speak("Everyone wake up!")
         _roundState.update {
             it.copy(
                 phase = WerewolfPhase.DAY_DISCUSSION,
-                currentNightRole = null,
+                isSpeakingCue = false,
+                cuePauseRemainingSeconds = 0,
                 dayRemainingSeconds = it.dayTotalSeconds,
                 isDayTimerRunning = it.dayTotalSeconds > 0,
                 showRoleReference = false
@@ -455,11 +564,33 @@ class OneNightWerewolfViewModel(
         }
     }
 
-    // ==================== NIGHT INTERACTIVE ACTIONS ====================
+    // ==================== PASS-AROUND NIGHT ACTIONS & DECOYS ====================
+
+    fun toggleDecoySeal(sealIndex: Int) {
+        _roundState.update { state ->
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN || state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS) {
+                return@update state
+            }
+            if (sealIndex !in 0..2) return@update state
+            val current = state.decoyTappedIndices
+            val next = if (sealIndex in current) {
+                current - sealIndex
+            } else if (current.size < 2) {
+                current + sealIndex
+            } else {
+                current
+            }
+            state.copy(decoyTappedIndices = next)
+        }
+    }
 
     fun loneWolfPeekCenter(centerIndex: Int) {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.WEREWOLF) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.WEREWOLF
+            ) {
                 return@update state
             }
             if (state.loneWolfCenterIndex != null || centerIndex !in state.centerCards.indices) {
@@ -473,14 +604,18 @@ class OneNightWerewolfViewModel(
 
     fun seerInspectPlayer(targetPlayerId: String) {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.SEER) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.SEER
+            ) {
                 return@update state
             }
             if (state.seerRevealedPlayerId != null || state.seerRevealedCenterIndices.isNotEmpty()) {
                 return@update state
             }
             val target = state.players.firstOrNull {
-                it.id == targetPlayerId && it.initialRole != WerewolfRole.SEER
+                it.id == targetPlayerId && it.id != active.id
             } ?: return@update state
             state.copy(seerRevealedPlayerId = target.id)
         }
@@ -488,7 +623,11 @@ class OneNightWerewolfViewModel(
 
     fun seerInspectCenterCard(centerIndex: Int) {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.SEER) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.SEER
+            ) {
                 return@update state
             }
             if (state.seerRevealedPlayerId != null) return@update state
@@ -502,31 +641,48 @@ class OneNightWerewolfViewModel(
 
     fun robberSwapWithPlayer(targetPlayerId: String) {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.ROBBER) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.ROBBER
+            ) {
                 return@update state
             }
-            if (state.robberTargetPlayerId != null) return@update state
-            val robber = state.players.firstOrNull { it.initialRole == WerewolfRole.ROBBER }
+            if (state.robberTargetPlayerId != null || state.robberSkippedSwap) return@update state
+            val target = state.players.firstOrNull { it.id == targetPlayerId && it.id != active.id }
                 ?: return@update state
-            if (targetPlayerId == robber.id) return@update state
-            val (updatedPlayers, newRole) = applyRobberSwap(state.players, robber.id, targetPlayerId)
-            if (newRole == null) return@update state
+            // In canonical ONUW (#1-#3 never swap), at Robber #4 the target holds their initialRole.
             state.copy(
-                players = updatedPlayers,
-                robberTargetPlayerId = targetPlayerId,
-                robberNewRole = newRole
+                robberTargetPlayerId = target.id,
+                robberNewRole = target.initialRole
             )
+        }
+    }
+
+    fun robberSkipSwap() {
+        _roundState.update { state ->
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                active.initialRole != WerewolfRole.ROBBER ||
+                state.robberTargetPlayerId != null
+            ) {
+                return@update state
+            }
+            state.copy(robberSkippedSwap = true)
         }
     }
 
     fun troublemakerTogglePlayer(targetPlayerId: String) {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.TROUBLEMAKER) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.TROUBLEMAKER
+            ) {
                 return@update state
             }
-            if (state.troublemakerConfirmed) return@update state
-            val tm = state.players.firstOrNull { it.initialRole == WerewolfRole.TROUBLEMAKER }
-            if (tm != null && tm.id == targetPlayerId) return@update state
+            if (state.troublemakerConfirmed || state.troublemakerSkippedSwap) return@update state
+            if (targetPlayerId == active.id) return@update state
 
             val current = state.troublemakerSelectedIds
             val next = if (targetPlayerId in current) {
@@ -542,45 +698,46 @@ class OneNightWerewolfViewModel(
 
     fun troublemakerConfirmSwap() {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.TROUBLEMAKER) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.TROUBLEMAKER
+            ) {
                 return@update state
             }
             if (state.troublemakerConfirmed || state.troublemakerSelectedIds.size != 2) {
                 return@update state
             }
-            val updated = applyTroublemakerSwap(
-                players = state.players,
-                firstTargetId = state.troublemakerSelectedIds[0],
-                secondTargetId = state.troublemakerSelectedIds[1]
-            )
-            state.copy(
-                players = updated,
-                troublemakerConfirmed = true
-            )
+            state.copy(troublemakerConfirmed = true)
+        }
+    }
+
+    fun troublemakerSkipSwap() {
+        _roundState.update { state ->
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                active.initialRole != WerewolfRole.TROUBLEMAKER ||
+                state.troublemakerConfirmed
+            ) {
+                return@update state
+            }
+            state.copy(troublemakerSelectedIds = emptyList(), troublemakerSkippedSwap = true)
         }
     }
 
     fun drunkSwapWithCenter(centerIndex: Int) {
         _roundState.update { state ->
-            if (state.phase != WerewolfPhase.NIGHT_ROLE_ACTIVE || state.currentNightRole != WerewolfRole.DRUNK) {
+            val active = state.currentNightPlayer ?: return@update state
+            if (state.phase != WerewolfPhase.NIGHT_PASS_TURN ||
+                state.nightStage != WerewolfNightStage.PASS_ONE_ACTIONS ||
+                active.initialRole != WerewolfRole.DRUNK
+            ) {
                 return@update state
             }
             if (state.drunkSwappedCenterIndex != null || centerIndex !in state.centerCards.indices) {
                 return@update state
             }
-            val drunk = state.players.firstOrNull { it.initialRole == WerewolfRole.DRUNK }
-                ?: return@update state
-            val (updatedPlayers, updatedCenter) = applyDrunkSwap(
-                players = state.players,
-                centerCards = state.centerCards,
-                drunkPlayerId = drunk.id,
-                centerIndex = centerIndex
-            )
-            state.copy(
-                players = updatedPlayers,
-                centerCards = updatedCenter,
-                drunkSwappedCenterIndex = centerIndex
-            )
+            state.copy(drunkSwappedCenterIndex = centerIndex)
         }
     }
 
@@ -646,9 +803,12 @@ class OneNightWerewolfViewModel(
                 votesByVoterId = emptyMap()
             )
         }
+        announceHandoffIfUnmuted(CUE_VOTE_START)
     }
 
     fun openVotePicker() {
+        handoffSpeechJob?.cancel()
+        voiceHost.stop()
         _roundState.update { state ->
             if (state.phase != WerewolfPhase.VOTE_HANDOFF) return@update state
             state.copy(
@@ -698,26 +858,32 @@ class OneNightWerewolfViewModel(
     }
 
     fun resetToSetup() {
-        cancelAllTimers()
-        _roundState.value = OneNightWerewolfRoundState(isMuted = _setupState.value.isMuted)
+        cancelAllAudioAndTimers()
+        _roundState.value = OneNightWerewolfRoundState(
+            isMuted = _setupState.value.isMuted,
+            cuePauseSeconds = _setupState.value.cuePauseSeconds,
+            voiceEngineState = voiceHost.engineState.value,
+            voiceNotice = voiceHost.lastErrorMessage.value
+        )
     }
 
-    private fun cancelAllTimers() {
-        nightJob?.cancel()
-        nightJob = null
+    private fun cancelAllAudioAndTimers() {
+        cueJob?.cancel()
+        cueJob = null
+        pendingCueContinuation = null
+        handoffSpeechJob?.cancel()
+        handoffSpeechJob = null
+        prewarmJob?.cancel()
+        prewarmJob = null
         dayTimerJob?.cancel()
         dayTimerJob = null
-        stopSpeech()
+        voiceHost.stop()
     }
 
     override fun onCleared() {
         super.onCleared()
-        cancelAllTimers()
-        try {
-            tts?.shutdown()
-        } catch (_: Exception) {
-        }
-        tts = null
+        cancelAllAudioAndTimers()
+        voiceHost.release()
     }
 
     class Factory(

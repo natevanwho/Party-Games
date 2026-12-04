@@ -45,6 +45,7 @@ import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.model.playCardAndDrawReplacement
 import com.example.data.model.recommendedWerewolfCounts
+import com.example.data.model.resolveCanonicalNightSwaps
 import com.example.data.model.resolveJustOneDeckSize
 import com.example.data.model.scoreActYourAgeTurn
 import com.example.data.model.validateEmpireFakeNames
@@ -826,5 +827,46 @@ class GameLogicTest {
         )
         assertEquals(setOf("t", "w"), sharedWinRes.eliminatedPlayerIds)
         assertEquals(WerewolfWinningSide.TANNER_AND_VILLAGE, sharedWinRes.winningSide)
+    }
+
+    @Test
+    fun `werewolf resolveCanonicalNightSwaps enforces Robber then Troublemaker then Drunk regardless of seating`() {
+        // Seated in reverse canonical order: Drunk (0) -> Troublemaker (1) -> Robber (2) -> Werewolf (3) -> Insomniac (4)
+        val drunk = WerewolfPlayer("p1", "Dan", 0, WerewolfRole.DRUNK, WerewolfRole.DRUNK)
+        val tm = WerewolfPlayer("p2", "Cara", 1, WerewolfRole.TROUBLEMAKER, WerewolfRole.TROUBLEMAKER)
+        val robber = WerewolfPlayer("p3", "Alice", 2, WerewolfRole.ROBBER, WerewolfRole.ROBBER)
+        val wolf = WerewolfPlayer("p4", "Bob", 3, WerewolfRole.WEREWOLF, WerewolfRole.WEREWOLF)
+        val insomniac = WerewolfPlayer("p5", "Eli", 4, WerewolfRole.INSOMNIAC, WerewolfRole.INSOMNIAC)
+        val center = listOf(WerewolfRole.SEER, WerewolfRole.VILLAGER, WerewolfRole.TANNER)
+
+        // Robber steals from Wolf, Troublemaker swaps Robber's seat (p3) & Insomniac (p5), Drunk takes Center 0
+        val resolved = resolveCanonicalNightSwaps(
+            players = listOf(drunk, tm, robber, wolf, insomniac),
+            centerCards = center,
+            robberTargetPlayerId = wolf.id,
+            troublemakerSelectedIds = listOf(robber.id, insomniac.id),
+            drunkCenterIndex = 0
+        )
+
+        // Step 1 (Robber): p3=WEREWOLF, p4=ROBBER
+        // Step 2 (Troublemaker swaps p3 & p5): p3=INSOMNIAC, p5=WEREWOLF
+        // Step 3 (Drunk swaps p1 & Center 0): p1=SEER, Center[0]=DRUNK
+        assertEquals(WerewolfRole.SEER, resolved.players.first { it.id == drunk.id }.currentRole)
+        assertEquals(WerewolfRole.TROUBLEMAKER, resolved.players.first { it.id == tm.id }.currentRole)
+        assertEquals(WerewolfRole.INSOMNIAC, resolved.players.first { it.id == robber.id }.currentRole)
+        assertEquals(WerewolfRole.ROBBER, resolved.players.first { it.id == wolf.id }.currentRole)
+        assertEquals(WerewolfRole.WEREWOLF, resolved.players.first { it.id == insomniac.id }.currentRole)
+        assertEquals(listOf(WerewolfRole.DRUNK, WerewolfRole.VILLAGER, WerewolfRole.TANNER), resolved.centerCards)
+
+        // Skipped Robber & Troublemaker keep all other roles intact (only Drunk swaps if chosen, or untouched if null)
+        val skipped = resolveCanonicalNightSwaps(
+            players = listOf(drunk, tm, robber, wolf, insomniac),
+            centerCards = center,
+            robberTargetPlayerId = null,
+            troublemakerSelectedIds = emptyList(),
+            drunkCenterIndex = null
+        )
+        assertTrue(skipped.players.all { it.currentRole == it.initialRole })
+        assertEquals(center, skipped.centerCards)
     }
 }

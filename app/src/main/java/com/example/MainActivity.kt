@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.configureAppCheck
 import com.example.data.local.ImposterDatabase
 import com.example.data.repository.GameRepository
 import com.example.data.sync.CatalogSyncScheduler
@@ -25,6 +26,8 @@ import com.example.ui.viewmodel.PacksViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        configureAppCheck(this, intent)
 
         enableEdgeToEdge()
 

@@ -1,7 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +37,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -36,18 +45,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import kotlinx.coroutines.delay
 
 @Composable
 fun PastelCard(
@@ -111,6 +131,129 @@ fun CircleOrderBadge(
             fontWeight = FontWeight.Bold,
             color = contentColor
         )
+    }
+}
+
+private const val DEFAULT_HOLD_UNLOCK_MS = 260
+
+@Composable
+fun HoldToUnlockCard(
+    resetKey: Any?,
+    title: String,
+    subtitle: String = "Keep pressing for a moment so nobody peeks accidentally",
+    onUnlocked: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Rounded.TouchApp,
+    testTag: String? = null,
+    compact: Boolean = false,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    pressingBorderColor: Color = MaterialTheme.colorScheme.primary,
+    badgeContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    badgeContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    progressColor: Color = MaterialTheme.colorScheme.primary,
+    progressTrackColor: Color = MaterialTheme.colorScheme.surfaceVariant
+) {
+    var isPressing by remember(resetKey) { mutableStateOf(false) }
+    var unlocked by remember(resetKey) { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+
+    LaunchedEffect(resetKey, isPressing, unlocked) {
+        if (isPressing && !unlocked) {
+            delay(DEFAULT_HOLD_UNLOCK_MS.toLong())
+            unlocked = true
+            isPressing = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onUnlocked()
+        }
+    }
+
+    val cardScale by animateFloatAsState(
+        targetValue = if (isPressing && !unlocked) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "hold_unlock_scale"
+    )
+    val holdProgress by animateFloatAsState(
+        targetValue = if (isPressing || unlocked) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isPressing && !unlocked) DEFAULT_HOLD_UNLOCK_MS else 120,
+            easing = LinearEasing
+        ),
+        label = "hold_unlock_progress"
+    )
+
+    val cardShape = RoundedCornerShape(if (compact) 20.dp else 24.dp)
+    val baseModifier = modifier
+        .fillMaxWidth()
+        .graphicsLayer {
+            scaleX = cardScale
+            scaleY = cardScale
+        }
+        .clip(cardShape)
+        .pointerInput(resetKey, unlocked) {
+            if (!unlocked) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    isPressing = true
+                    waitForUpOrCancellation()
+                    isPressing = false
+                }
+            }
+        }
+    val taggedModifier = if (testTag != null) baseModifier.testTag(testTag) else baseModifier
+
+    Surface(
+        modifier = taggedModifier,
+        shape = cardShape,
+        color = containerColor,
+        border = BorderStroke(if (isPressing) 2.dp else 1.5.dp, if (isPressing) pressingBorderColor else borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = if (compact) 16.dp else 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 48.dp else 68.dp)
+                    .clip(CircleShape)
+                    .background(badgeContainerColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = badgeContentColor,
+                    modifier = Modifier.size(if (compact) 24.dp else 34.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = subtitleColor,
+                textAlign = TextAlign.Center
+            )
+            LinearProgressIndicator(
+                progress = { holdProgress },
+                modifier = Modifier
+                    .width(if (compact) 160.dp else 180.dp)
+                    .height(6.dp)
+                    .clip(CircleShape),
+                color = progressColor,
+                trackColor = progressTrackColor
+            )
+        }
     }
 }
 
@@ -757,24 +900,24 @@ fun WerewolfGameBadge(
 fun WerewolfHowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
         title = "One Night Ultimate Werewolf · How to Play",
-        playerBadge = "3–10 Players · Audio Host",
-        introText = "No moderator needed! Everyone peeks at a secret role while 3 extra cards sit face-down in the Center. Put the phone in the middle of the table—its automated voice wakes only active night roles to peek or swap cards secretly, followed by one fast Day debate and vote!",
-        flowSummary = "Setup (N+3 Deck) → Role Reveal → Automated Night → Day Debate → Private Vote",
+        playerBadge = "3–10 Players · Charon Voice Host",
+        introText = "No moderator or movement tells! Everyone peeks at a secret role, then the phone passes around the circle so every player takes a private Night turn—including decoy Night Watch taps for Villagers, Tanner, and Hunter—guided by calm Charon voice cues with built-in pauses before Day debate and voting.",
+        flowSummary = "Setup (N+3 Deck) → Role Reveal → Pass-Around Night (With Decoys) → Day Debate → Private Vote",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
                 title = "1. Setup (N + 3 Role Deck)",
-                body = "Add 3 to 10 players and pick exactly Player Count + 3 role cards (use a Recommended Preset or customize freely). Three cards will remain face-down in the Center (Center 1, 2, 3). Pass the phone so everyone secretly views their initial role."
+                body = "Add 3 to 10 players and pick exactly Player Count + 3 role cards (use a Recommended Preset or customize freely). Three cards sit face-down in the Center (Center 1, 2, 3). Pass the phone so everyone secretly views their starting role."
             ),
             RuleSection(
                 icon = Icons.Rounded.NightsStay,
-                title = "2. Automated Night Phase (Voice + Screen)",
-                body = "Set the phone in the center of the table and everyone closes eyes. Only roles in this round's deck wake up in strict order, separated by 3-second eye-close buffers: Werewolves (Lone Wolf peeks 1 Center) → Minion → Seer → Robber → Troublemaker → Drunk → Insomniac."
+                title = "2. Blind Pass-Around Night & Decoys",
+                body = "The Charon voice host introduces Night with a brief pause before each player takes a private turn in circle order. Active roles peek or swap (swaps still resolve strictly in canonical order: Werewolves → Minion → Seer → Robber → Troublemaker → Drunk → Insomniac), while passive roles tap 2 Night Watch decoy seals so nobody hears who has an ability! If Insomniac is in play, everyone does a quick 1-tap Morning Check right before dawn."
             ),
             RuleSection(
                 icon = Icons.Rounded.Forum,
                 title = "3. Day Debate & Night Swap Secrets",
-                body = "Everyone opens their eyes! Discuss claims before the timer expires (use View Role Reference anytime to see which cards started in play). Watch out: Robber, Troublemaker, and Drunk swaps change your true team—and you win or lose by your FINAL card!"
+                body = "Charon announces dawn with a brief settle pause before the Day timer begins. Discuss claims (use View Role Reference anytime to see which cards started in play). Watch out: Robber, Troublemaker, and Drunk swaps change your true team—and you win or lose by your FINAL card!"
             ),
             RuleSection(
                 icon = Icons.Rounded.Gavel,

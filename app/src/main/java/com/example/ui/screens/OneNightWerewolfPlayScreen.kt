@@ -74,6 +74,7 @@ import com.example.data.model.WerewolfRole
 import com.example.data.model.WerewolfTeam
 import com.example.data.model.WerewolfWinningSide
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.HoldToUnlockCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.components.WerewolfHowToPlaySheet
@@ -86,12 +87,18 @@ fun OneNightWerewolfPlayScreen(
     onConfirmRoleAndPass: () -> Unit,
     onBeginNightPhase: () -> Unit,
     onToggleMute: () -> Unit,
+    onSkipCuePause: () -> Unit,
+    onOpenNightTurn: () -> Unit,
+    onConfirmNightTurnAndPass: () -> Unit,
+    onToggleDecoySeal: (Int) -> Unit,
     onLoneWolfPeekCenter: (Int) -> Unit,
     onSeerInspectPlayer: (String) -> Unit,
     onSeerInspectCenter: (Int) -> Unit,
     onRobberSwapPlayer: (String) -> Unit,
+    onRobberSkipSwap: () -> Unit,
     onTroublemakerTogglePlayer: (String) -> Unit,
     onTroublemakerConfirmSwap: () -> Unit,
+    onTroublemakerSkipSwap: () -> Unit,
     onDrunkSwapCenter: (Int) -> Unit,
     onToggleRoleReference: () -> Unit,
     onToggleDayTimer: () -> Unit,
@@ -132,16 +139,28 @@ fun OneNightWerewolfPlayScreen(
         WerewolfHowToPlaySheet(onDismiss = { showGuideSheet = false })
     }
 
-    if (roundState.phase == WerewolfPhase.NIGHT_BUFFER || roundState.phase == WerewolfPhase.NIGHT_ROLE_ACTIVE) {
+    val inNightStage = roundState.phase == WerewolfPhase.NIGHT_INTRO_PAUSE ||
+        roundState.phase == WerewolfPhase.NIGHT_PASS_HANDOFF ||
+        roundState.phase == WerewolfPhase.NIGHT_PASS_TURN ||
+        roundState.phase == WerewolfPhase.NIGHT_MORNING_INTRO ||
+        roundState.phase == WerewolfPhase.NIGHT_DAWN_PAUSE
+
+    if (inNightStage) {
         OneNightWerewolfNightStage(
             roundState = roundState,
             onToggleMute = onToggleMute,
+            onSkipCuePause = onSkipCuePause,
+            onOpenNightTurn = onOpenNightTurn,
+            onConfirmTurnAndPass = onConfirmNightTurnAndPass,
+            onToggleDecoySeal = onToggleDecoySeal,
             onLoneWolfPeekCenter = onLoneWolfPeekCenter,
             onSeerInspectPlayer = onSeerInspectPlayer,
             onSeerInspectCenter = onSeerInspectCenter,
             onRobberSwapPlayer = onRobberSwapPlayer,
+            onRobberSkipSwap = onRobberSkipSwap,
             onTroublemakerTogglePlayer = onTroublemakerTogglePlayer,
             onTroublemakerConfirmSwap = onTroublemakerConfirmSwap,
+            onTroublemakerSkipSwap = onTroublemakerSkipSwap,
             onDrunkSwapCenter = onDrunkSwapCenter,
             onRequestLeave = { showExitConfirm = true },
             modifier = modifier
@@ -348,28 +367,27 @@ private fun RoleRevealContent(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Make sure nobody else can see the screen before tapping reveal.",
+                        text = "Make sure nobody else can see the screen, then press and hold to reveal.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Button(
-                        onClick = onReveal,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("onuw_tap_reveal_role_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            contentColor = MaterialTheme.colorScheme.onTertiary
-                        )
-                    ) {
-                        Icon(imageVector = Icons.Rounded.Visibility, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Tap to Reveal Secret Role", style = MaterialTheme.typography.titleMedium)
-                    }
+                    HoldToUnlockCard(
+                        resetKey = "${roundState.revealPlayerIndex}-${player.id}",
+                        title = "Press & Hold to Reveal Role",
+                        subtitle = "Keep holding for a moment so nobody else sees",
+                        onUnlocked = onReveal,
+                        icon = Icons.Rounded.Visibility,
+                        testTag = "onuw_tap_reveal_role_button",
+                        compact = true,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+                        pressingBorderColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContainerColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContentColor = MaterialTheme.colorScheme.onTertiary,
+                        progressColor = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
         } else {
@@ -466,19 +484,20 @@ private fun NightReadyContent(
                     )
                 }
                 Text(
-                    text = "Place Device in Center",
+                    text = "Pass-Around Night Circle",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Set the phone face-up within reach of everyone. When you tap Begin Night Phase, everyone closes their eyes while the automated host wakes active roles in order.",
+                    text = "Charon will open Night with a brief pause before the phone passes around the circle. Passive roles get Night Watch decoy seals so nobody hears or sees a tell!",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+                val morningLabel = if (roundState.hasInsomniacInDeck) " + Morning Check" else ""
                 PastelPill(
-                    text = "${roundState.nightQueue.size} waking role${if (roundState.nightQueue.size == 1) "" else "s"} · ${roundState.nightActionTotalSeconds}s each + 3s buffers",
+                    text = "${roundState.players.size} night turns$morningLabel · ${roundState.cuePauseSeconds}s cue pauses",
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -496,7 +515,7 @@ private fun NightReadyContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (roundState.isMuted) "Voice Announcer Muted (Tap to Enable)" else "Voice Announcer Active")
+                    Text(if (roundState.isMuted) "Charon Voice Muted (Tap to Enable)" else "Charon Voice Host Active")
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
@@ -775,22 +794,21 @@ private fun VotePhaseContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
-                    Button(
-                        onClick = onOpenPicker,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("onuw_open_ballot_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            contentColor = MaterialTheme.colorScheme.onTertiary
-                        )
-                    ) {
-                        Icon(imageVector = Icons.Rounded.Gavel, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open Secret Ballot", style = MaterialTheme.typography.titleMedium)
-                    }
+                    HoldToUnlockCard(
+                        resetKey = "${roundState.voterIndex}-${voter.id}",
+                        title = "Press & Hold to Open Ballot",
+                        subtitle = "Confirm you are ${voter.name} before voting",
+                        onUnlocked = onOpenPicker,
+                        icon = Icons.Rounded.Gavel,
+                        testTag = "onuw_open_ballot_button",
+                        compact = true,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+                        pressingBorderColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContainerColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContentColor = MaterialTheme.colorScheme.onTertiary,
+                        progressColor = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
         }

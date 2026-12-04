@@ -6,6 +6,7 @@ const val MIN_WEREWOLF_PLAYERS = 3
 const val MAX_WEREWOLF_PLAYERS = 10
 const val WEREWOLF_CENTER_CARD_COUNT = 3
 const val WEREWOLF_NIGHT_BUFFER_SECONDS = 3
+const val WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS = 3
 
 enum class WerewolfTeam(val label: String) {
     VILLAGE("Village Team"),
@@ -26,24 +27,24 @@ enum class WerewolfRole(
         team = WerewolfTeam.EVIL,
         maxCards = 2,
         wakeOrder = 1,
-        summary = "Wakes up to see other Werewolves. If alone, may peek at 1 Center card.",
-        nightPrompt = "Werewolves, wake up and look for other Werewolves. If you are the only Werewolf, you may peek at one Center card."
+        summary = "Sees other Werewolves during the Night turn. If alone, peeks at 1 Center card.",
+        nightPrompt = "Look for any fellow Werewolves below. If you are the Lone Wolf, tap 1 Center card to peek at it."
     ),
     MINION(
         displayName = "Minion",
         team = WerewolfTeam.EVIL,
         maxCards = 1,
         wakeOrder = 2,
-        summary = "Wakes up to see who the Werewolves are. Helps Evil survive without Werewolves knowing them.",
-        nightPrompt = "Minion, wake up. Werewolves, stick out your thumbs so the Minion knows who you are."
+        summary = "Learns who the Werewolves are during Night. Helps Evil survive without Wolves knowing them.",
+        nightPrompt = "Learn which players hold Werewolf cards and protect them during Day discussion."
     ),
     SEER(
         displayName = "Seer",
         team = WerewolfTeam.VILLAGE,
         maxCards = 1,
         wakeOrder = 3,
-        summary = "May look at 1 other player's card OR 2 Center cards during the night.",
-        nightPrompt = "Seer, wake up. You may look at one player's card, or two of the Center cards."
+        summary = "May look at 1 other player's starting card OR 2 Center cards during the night.",
+        nightPrompt = "Choose ONE action: view 1 other player's card, or peek at 2 Center cards."
     ),
     ROBBER(
         displayName = "Robber",
@@ -51,7 +52,7 @@ enum class WerewolfRole(
         maxCards = 1,
         wakeOrder = 4,
         summary = "May swap their card with another player's card, then view their new role.",
-        nightPrompt = "Robber, wake up. You may exchange your card with another player's card, and then view your new card."
+        nightPrompt = "Optionally tap 1 other player to steal their card and immediately see your new role."
     ),
     TROUBLEMAKER(
         displayName = "Troublemaker",
@@ -59,7 +60,7 @@ enum class WerewolfRole(
         maxCards = 1,
         wakeOrder = 5,
         summary = "May swap the cards of 2 other players without looking at either one.",
-        nightPrompt = "Troublemaker, wake up. You may exchange cards between two other players without looking."
+        nightPrompt = "Optionally select 2 other players to silently swap their cards after Robber acts."
     ),
     DRUNK(
         displayName = "Drunk",
@@ -67,23 +68,23 @@ enum class WerewolfRole(
         maxCards = 1,
         wakeOrder = 6,
         summary = "Must swap their card with 1 Center card without looking at their new card.",
-        nightPrompt = "Drunk, wake up and exchange your card with a card from the Center without looking at it."
+        nightPrompt = "Tap 1 Center card to blindly swap your card with it."
     ),
     INSOMNIAC(
         displayName = "Insomniac",
         team = WerewolfTeam.VILLAGE,
         maxCards = 1,
         wakeOrder = 7,
-        summary = "Wakes at the end of the night to check their own card to see if it changed.",
-        nightPrompt = "Insomniac, wake up and look at your own card to see if it has changed."
+        summary = "Checks their own final card right before dawn to see whether it was swapped.",
+        nightPrompt = "Complete a Night Watch decoy now; you will inspect your final role in the Morning Check pass."
     ),
     VILLAGER(
         displayName = "Villager",
         team = WerewolfTeam.VILLAGE,
         maxCards = 3,
         wakeOrder = null,
-        summary = "No night action. Listen closely during the day and help find the Werewolves.",
-        nightPrompt = ""
+        summary = "No night swap ability. Uses decoy Night Watch taps so other players cannot read your turn.",
+        nightPrompt = "Tap 2 Night Watch seals to keep your turn timing identical to active night roles."
     ),
     TANNER(
         displayName = "Tanner",
@@ -91,7 +92,7 @@ enum class WerewolfRole(
         maxCards = 1,
         wakeOrder = null,
         summary = "Hates their job and wins ONLY if they are voted out during the day.",
-        nightPrompt = ""
+        nightPrompt = "Tap 2 Night Watch seals to blend in, then convince the Village to eliminate you."
     ),
     HUNTER(
         displayName = "Hunter",
@@ -99,7 +100,7 @@ enum class WerewolfRole(
         maxCards = 1,
         wakeOrder = null,
         summary = "If voted out during the day, the player the Hunter voted for is also eliminated.",
-        nightPrompt = ""
+        nightPrompt = "Tap 2 Night Watch seals to blend in and listen carefully during Day debate."
     );
 
     val wakesAtNight: Boolean
@@ -123,12 +124,20 @@ enum class WerewolfPhase {
     ROLE_REVEAL_HANDOFF,
     ROLE_REVEAL_CARD,
     NIGHT_READY,
-    NIGHT_BUFFER,
-    NIGHT_ROLE_ACTIVE,
+    NIGHT_INTRO_PAUSE,
+    NIGHT_PASS_HANDOFF,
+    NIGHT_PASS_TURN,
+    NIGHT_MORNING_INTRO,
+    NIGHT_DAWN_PAUSE,
     DAY_DISCUSSION,
     VOTE_HANDOFF,
     VOTE_PICK,
     RESULTS
+}
+
+enum class WerewolfNightStage {
+    PASS_ONE_ACTIONS,
+    MORNING_CHECK
 }
 
 enum class WerewolfWinningSide(val title: String) {
@@ -379,6 +388,53 @@ fun applyDrunkSwap(
     return updatedPlayers to updatedCenter
 }
 
+/**
+ * Executes recorded Night intents in strict canonical One Night Ultimate Werewolf wake order:
+ * Robber (#4) -> Troublemaker (#5) -> Drunk (#6), regardless of player seating order.
+ */
+fun resolveCanonicalNightSwaps(
+    players: List<WerewolfPlayer>,
+    centerCards: List<WerewolfRole>,
+    robberTargetPlayerId: String?,
+    troublemakerSelectedIds: List<String>,
+    drunkCenterIndex: Int?
+): WerewolfDeal {
+    var updatedPlayers = players.map { it.copy(currentRole = it.initialRole) }
+    var updatedCenter = centerCards.toList()
+
+    if (robberTargetPlayerId != null) {
+        val robber = updatedPlayers.firstOrNull { it.initialRole == WerewolfRole.ROBBER }
+        if (robber != null && robber.id != robberTargetPlayerId) {
+            val (afterRobber, _) = applyRobberSwap(updatedPlayers, robber.id, robberTargetPlayerId)
+            updatedPlayers = afterRobber
+        }
+    }
+
+    if (troublemakerSelectedIds.size == 2) {
+        updatedPlayers = applyTroublemakerSwap(
+            players = updatedPlayers,
+            firstTargetId = troublemakerSelectedIds[0],
+            secondTargetId = troublemakerSelectedIds[1]
+        )
+    }
+
+    if (drunkCenterIndex != null) {
+        val drunk = updatedPlayers.firstOrNull { it.initialRole == WerewolfRole.DRUNK }
+        if (drunk != null) {
+            val (afterDrunkPlayers, afterDrunkCenter) = applyDrunkSwap(
+                players = updatedPlayers,
+                centerCards = updatedCenter,
+                drunkPlayerId = drunk.id,
+                centerIndex = drunkCenterIndex
+            )
+            updatedPlayers = afterDrunkPlayers
+            updatedCenter = afterDrunkCenter
+        }
+    }
+
+    return WerewolfDeal(players = updatedPlayers, centerCards = updatedCenter)
+}
+
 fun evaluateWerewolfGameResult(
     players: List<WerewolfPlayer>,
     votesByVoterId: Map<String, String>
@@ -397,7 +453,6 @@ fun evaluateWerewolfGameResult(
         mutableSetOf()
     }
 
-    // Hunter Rule: if an eliminated player holds final HUNTER role, their vote target also dies.
     val hunterTriggeredBy = mutableSetOf<String>()
     val processingQueue = ArrayDeque(initialEliminated)
     while (processingQueue.isNotEmpty()) {
