@@ -77,6 +77,7 @@ import com.example.ui.components.HowToPlaySheet
 import com.example.ui.components.ImposterGameBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.QuickAddRecentPlayersSection
 import com.example.ui.viewmodel.SetupUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,6 +89,8 @@ fun SetupScreen(
     onNameInputChange: (String) -> Unit,
     onAddPlayerFromInput: () -> Unit,
     onAddQuickPlayer: (String) -> Unit,
+    onRemoveRecentPlayer: (String) -> Unit,
+    onClearRecentPlayers: () -> Unit,
     onRemovePlayerAt: (Int) -> Unit,
     onMovePlayerUp: (Int) -> Unit,
     onMovePlayerDown: (Int) -> Unit,
@@ -307,29 +310,14 @@ fun SetupScreen(
                                 recentPlayers.filter { it.lowercase() !in currentLower }
                             }
                             if (availableRecent.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Quick add recent players",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        availableRecent.take(8).forEach { name ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = { onAddQuickPlayer(name) },
-                                                label = { Text("+ $name") },
-                                                shape = RoundedCornerShape(50),
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
+                                QuickAddRecentPlayersSection(
+                                    availableRecent = availableRecent,
+                                    onAddQuickPlayer = onAddQuickPlayer,
+                                    onRemoveRecentPlayer = onRemoveRecentPlayer,
+                                    onClearRecentPlayers = onClearRecentPlayers,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    testTagPrefix = "imp"
+                                )
                             }
 
                             if (setupState.circlePlayers.isEmpty()) {

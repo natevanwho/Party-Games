@@ -202,6 +202,12 @@ class GameViewModel(
         }
     }
 
+    fun clearRecentPlayers() {
+        viewModelScope.launch {
+            repository.clearRecentPlayers()
+        }
+    }
+
     fun incrementImposters() {
         _setupState.update { state ->
             val maxAllowed = state.circlePlayers.size.coerceAtLeast(1)

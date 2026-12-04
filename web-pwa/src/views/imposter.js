@@ -7,7 +7,13 @@ import {
   getTurnPositionFor,
   isPackForImposter
 } from "../logic.js";
-import { attachHoldToReveal, escapeHtml, showConfirmModal } from "./components.js";
+import {
+  attachHoldToReveal,
+  bindQuickAddRecentEvents,
+  escapeHtml,
+  renderQuickAddRecentSection,
+  showConfirmModal
+} from "./components.js";
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -58,21 +64,11 @@ export function renderImposterScreen(state) {
             </div>
             ${imp.inputError ? `<div class="error-text">${escapeHtml(imp.inputError)}</div>` : ""}
 
-            ${
-              quickNames.length && imp.circlePlayers.length > 0
-                ? `
-              <div>
-                <div class="muted-text" style="margin-bottom:6px;">Saved circle quick-add:</div>
-                <div class="flow-row">
-                  ${quickNames
-                    .slice(0, 8)
-                    .map((n) => `<button type="button" class="chip" data-imp-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
-                    .join("")}
-                </div>
-              </div>
-            `
-                : ""
-            }
+            ${renderQuickAddRecentSection({
+              quickNames,
+              gamePrefix: "imp",
+              accentColorVar: "var(--primary)"
+            })}
 
             ${
               imp.circlePlayers.length
@@ -525,8 +521,10 @@ export function bindImposterEvents(container, state, actions) {
     });
     document.getElementById("imp-add-player")?.addEventListener("click", () => actions.imposterAddPlayerFromInput());
     document.getElementById("imp-load-all-recent")?.addEventListener("click", () => actions.imposterLoadAllRecent());
-    container.querySelectorAll("[data-imp-quick]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.imposterAddPlayer(btn.getAttribute("data-imp-quick")));
+    bindQuickAddRecentEvents(container, {
+      gamePrefix: "imp",
+      onAdd: (name) => actions.imposterAddPlayer(name),
+      actions
     });
     container.querySelectorAll("[data-imp-up]").forEach((btn) => {
       btn.addEventListener("click", () => actions.imposterMovePlayer(Number(btn.getAttribute("data-imp-up")), -1));

@@ -66,12 +66,12 @@ export function showModal({ title, badgeHtml = "", bodyHtml, actionsHtml, onMoun
   onMount?.(root);
 }
 
-export function showConfirmModal({ title, body, confirmLabel = "Confirm", onConfirm }) {
+export function showConfirmModal({ title, body, confirmLabel = "Confirm", cancelLabel = "Stay", onConfirm }) {
   showModal({
     title,
     bodyHtml: `<p class="muted-text" style="margin:0; font-size:15px;">${escapeHtml(body)}</p>`,
     actionsHtml: `
-      <button type="button" class="btn btn-outline flex-1" id="confirm-cancel-btn">Stay</button>
+      <button type="button" class="btn btn-outline flex-1" id="confirm-cancel-btn">${escapeHtml(cancelLabel)}</button>
       <button type="button" class="btn btn-primary flex-1" id="confirm-ok-btn">${escapeHtml(confirmLabel)}</button>
     `,
     onMount: () => {
@@ -362,4 +362,47 @@ export function attachHoldToReveal(element, progressBarEl, onUnlocked, durationM
   element.addEventListener("pointercancel", stop);
   element.addEventListener("pointerleave", stop);
   element.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+
+export function renderQuickAddRecentSection({ quickNames, gamePrefix, accentColorVar = "var(--primary)" }) {
+  if (!quickNames || !quickNames.length) return "";
+  return `
+    <div style="display:flex; flex-direction:column; gap:6px;">
+      <div class="row-between">
+        <span class="muted-text">Quick Add Recent</span>
+        <button type="button" class="btn-text" data-clear-recent style="padding:2px 6px; min-height:36px; font-size:13px; color:${accentColorVar};">Clear saved</button>
+      </div>
+      <div class="flow-row">
+        ${quickNames
+          .map(
+            (n) => `
+          <div class="chip-group">
+            <button type="button" class="chip-group-add" data-${gamePrefix}-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>
+            <span class="chip-group-divider" aria-hidden="true"></span>
+            <button type="button" class="chip-group-remove" data-remove-recent="${escapeHtml(n)}" aria-label="Remove ${escapeHtml(n)} from saved names">${svg.close}</button>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
+export function bindQuickAddRecentEvents(container, { gamePrefix, onAdd, actions }) {
+  container.querySelectorAll(`[data-${gamePrefix}-quick]`).forEach((btn) => {
+    btn.addEventListener("click", () => onAdd(btn.getAttribute(`data-${gamePrefix}-quick`)));
+  });
+  container.querySelectorAll("[data-remove-recent]").forEach((btn) => {
+    btn.addEventListener("click", () => actions.removeRecentPlayer(btn.getAttribute("data-remove-recent")));
+  });
+  container.querySelector("[data-clear-recent]")?.addEventListener("click", () => {
+    showConfirmModal({
+      title: "Clear Saved Names?",
+      body: "Remove all saved quick-add player names from this browser?",
+      confirmLabel: "Clear Saved",
+      cancelLabel: "Cancel",
+      onConfirm: () => actions.clearRecentPlayers()
+    });
+  });
 }

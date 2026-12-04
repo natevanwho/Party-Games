@@ -596,6 +596,20 @@ const actions = {
     persist();
     render();
   },
+  removeRecentPlayer(name) {
+    const target = (name ?? "").trim().toLowerCase();
+    if (!target) return;
+    state.persisted.recentPlayers = (state.persisted.recentPlayers ?? []).filter(
+      (n) => n.trim().toLowerCase() !== target
+    );
+    persist();
+    render();
+  },
+  clearRecentPlayers() {
+    state.persisted.recentPlayers = [];
+    persist();
+    render();
+  },
 
   // ==================== IMPOSTER ====================
   imposterSetPlayerInput(val, rerender = true) {

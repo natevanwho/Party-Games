@@ -7,7 +7,13 @@ import {
   recommendedMafiaCount,
   validateMafiaRoleConfig
 } from "../logic.js";
-import { attachHoldToReveal, escapeHtml, showConfirmModal } from "./components.js";
+import {
+  attachHoldToReveal,
+  bindQuickAddRecentEvents,
+  escapeHtml,
+  renderQuickAddRecentSection,
+  showConfirmModal
+} from "./components.js";
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -95,18 +101,11 @@ export function renderMafiaScreen(state) {
             </div>
             ${maf.inputError ? `<div class="error-text">${escapeHtml(maf.inputError)}</div>` : ""}
 
-            ${
-              quickNames.length && count > 0
-                ? `
-              <div class="flow-row">
-                ${quickNames
-                  .slice(0, 8)
-                  .map((n) => `<button type="button" class="chip" data-maf-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
-                  .join("")}
-              </div>
-            `
-                : ""
-            }
+            ${renderQuickAddRecentSection({
+              quickNames,
+              gamePrefix: "maf",
+              accentColorVar: "var(--primary)"
+            })}
 
             ${
               count > 0
@@ -754,8 +753,10 @@ export function bindMafiaEvents(container, state, actions) {
     });
     document.getElementById("maf-add-player")?.addEventListener("click", () => actions.mafiaAddPlayerFromInput());
     document.getElementById("maf-load-all-recent")?.addEventListener("click", () => actions.mafiaLoadAllRecent());
-    container.querySelectorAll("[data-maf-quick]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.mafiaAddPlayer(btn.getAttribute("data-maf-quick")));
+    bindQuickAddRecentEvents(container, {
+      gamePrefix: "maf",
+      onAdd: (name) => actions.mafiaAddPlayer(name),
+      actions
     });
     container.querySelectorAll("[data-maf-up]").forEach((btn) => {
       btn.addEventListener("click", () => actions.mafiaMovePlayer(Number(btn.getAttribute("data-maf-up")), -1));

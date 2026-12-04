@@ -9,7 +9,15 @@ import {
   getWerewolfDeckTotal,
   validateWerewolfSetup
 } from "../logic.js";
-import { attachHoldToReveal, closeModal, escapeHtml, showConfirmModal, showModal } from "./components.js";
+import {
+  attachHoldToReveal,
+  bindQuickAddRecentEvents,
+  closeModal,
+  escapeHtml,
+  renderQuickAddRecentSection,
+  showConfirmModal,
+  showModal
+} from "./components.js";
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -434,18 +442,11 @@ export function renderWerewolfScreen(state) {
             </div>
             ${onuw.inputError ? `<div class="error-text">${escapeHtml(onuw.inputError)}</div>` : ""}
 
-            ${
-              quickNames.length && count < MAX_WEREWOLF_PLAYERS
-                ? `
-              <div class="flow-row">
-                ${quickNames
-                  .slice(0, 8)
-                  .map((n) => `<button type="button" class="chip" data-onuw-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
-                  .join("")}
-              </div>
-            `
-                : ""
-            }
+            ${renderQuickAddRecentSection({
+              quickNames,
+              gamePrefix: "onuw",
+              accentColorVar: "var(--tertiary)"
+            })}
 
             ${
               count > 0
@@ -1080,8 +1081,10 @@ export function bindWerewolfEvents(container, state, actions) {
     document.getElementById("onuw-load-all-recent")?.addEventListener("click", actions.onuwLoadAllRecent);
     document.getElementById("onuw-clear-players")?.addEventListener("click", actions.onuwClearPlayers);
 
-    container.querySelectorAll("[data-onuw-quick]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.onuwAddPlayer(btn.getAttribute("data-onuw-quick"), false));
+    bindQuickAddRecentEvents(container, {
+      gamePrefix: "onuw",
+      onAdd: (name) => actions.onuwAddPlayer(name, false),
+      actions
     });
     container.querySelectorAll("[data-onuw-up]").forEach((btn) => {
       btn.addEventListener("click", () => actions.onuwMovePlayer(Number(btn.getAttribute("data-onuw-up")), -1));

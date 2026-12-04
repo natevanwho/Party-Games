@@ -7,7 +7,13 @@ import {
   ageBracketLabelAndTip,
   isPackForActYourAge
 } from "../logic.js";
-import { attachHoldToReveal, escapeHtml, showConfirmModal } from "./components.js";
+import {
+  attachHoldToReveal,
+  bindQuickAddRecentEvents,
+  escapeHtml,
+  renderQuickAddRecentSection,
+  showConfirmModal
+} from "./components.js";
 
 export function extractActYourAgeCards(allPacks) {
   const seen = new Set();
@@ -69,18 +75,11 @@ export function renderActYourAgeScreen(state) {
             </div>
             ${aya.inputError ? `<div class="error-text">${escapeHtml(aya.inputError)}</div>` : ""}
 
-            ${
-              quickNames.length && count > 0
-                ? `
-              <div class="flow-row">
-                ${quickNames
-                  .slice(0, 8)
-                  .map((n) => `<button type="button" class="chip" data-aya-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
-                  .join("")}
-              </div>
-            `
-                : ""
-            }
+            ${renderQuickAddRecentSection({
+              quickNames,
+              gamePrefix: "aya",
+              accentColorVar: "var(--secondary)"
+            })}
 
             ${
               count > 0
@@ -580,8 +579,10 @@ export function bindActYourAgeEvents(container, state, actions) {
     });
     document.getElementById("aya-add-player")?.addEventListener("click", () => actions.ayaAddPlayerFromInput());
     document.getElementById("aya-load-all-recent")?.addEventListener("click", () => actions.ayaLoadAllRecent());
-    container.querySelectorAll("[data-aya-quick]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.ayaAddPlayer(btn.getAttribute("data-aya-quick")));
+    bindQuickAddRecentEvents(container, {
+      gamePrefix: "aya",
+      onAdd: (name) => actions.ayaAddPlayer(name),
+      actions
     });
     container.querySelectorAll("[data-aya-up]").forEach((btn) => {
       btn.addEventListener("click", () => actions.ayaMovePlayer(Number(btn.getAttribute("data-aya-up")), -1));

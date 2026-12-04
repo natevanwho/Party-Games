@@ -11,7 +11,13 @@ import {
   isSingleWordClueValid,
   resolveJustOneDeckSize
 } from "../logic.js";
-import { attachHoldToReveal, escapeHtml, showConfirmModal } from "./components.js";
+import {
+  attachHoldToReveal,
+  bindQuickAddRecentEvents,
+  escapeHtml,
+  renderQuickAddRecentSection,
+  showConfirmModal
+} from "./components.js";
 
 export function renderJustOneScreen(state) {
   const jo = state.justOne;
@@ -62,18 +68,11 @@ export function renderJustOneScreen(state) {
                 : ""
             }
 
-            ${
-              quickNames.length && jo.circlePlayers.length > 0
-                ? `
-              <div class="flow-row">
-                ${quickNames
-                  .slice(0, 8)
-                  .map((n) => `<button type="button" class="chip" data-jo-quick="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`)
-                  .join("")}
-              </div>
-            `
-                : ""
-            }
+            ${renderQuickAddRecentSection({
+              quickNames,
+              gamePrefix: "jo",
+              accentColorVar: "var(--secondary)"
+            })}
 
             ${
               jo.circlePlayers.length
@@ -522,8 +521,10 @@ export function bindJustOneEvents(container, state, actions) {
     });
     document.getElementById("jo-add-player")?.addEventListener("click", () => actions.joAddPlayerFromInput());
     document.getElementById("jo-load-all-recent")?.addEventListener("click", () => actions.joLoadAllRecent());
-    container.querySelectorAll("[data-jo-quick]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.joAddPlayer(btn.getAttribute("data-jo-quick")));
+    bindQuickAddRecentEvents(container, {
+      gamePrefix: "jo",
+      onAdd: (name) => actions.joAddPlayer(name),
+      actions
     });
     container.querySelectorAll("[data-jo-up]").forEach((btn) => {
       btn.addEventListener("click", () => actions.joMovePlayer(Number(btn.getAttribute("data-jo-up")), -1));

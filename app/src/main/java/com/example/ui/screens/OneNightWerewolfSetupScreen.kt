@@ -78,6 +78,7 @@ import com.example.data.model.WerewolfTeam
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.QuickAddRecentPlayersSection
 import com.example.ui.components.WerewolfGameBadge
 import com.example.ui.components.WerewolfHowToPlaySheet
 import com.example.ui.viewmodel.OneNightWerewolfSetupUiState
@@ -90,6 +91,8 @@ fun OneNightWerewolfSetupScreen(
     onNameInputChange: (String) -> Unit,
     onAddPlayerFromInput: () -> Unit,
     onAddQuickPlayer: (String) -> Unit,
+    onRemoveRecentPlayer: (String) -> Unit,
+    onClearRecentPlayers: () -> Unit,
     onUseRecentCircle: () -> Unit,
     onRemovePlayerAt: (Int) -> Unit,
     onMovePlayerUp: (Int) -> Unit,
@@ -327,33 +330,15 @@ fun OneNightWerewolfSetupScreen(
                                 val currentLower = setupState.circlePlayers.map { it.lowercase() }.toSet()
                                 recentPlayers.filter { it.lowercase() !in currentLower }
                             }
-                            if (availableRecent.isNotEmpty() && setupState.circlePlayers.size < MAX_WEREWOLF_PLAYERS) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Quick Add Recent",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        availableRecent.take(8).forEach { name ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = { onAddQuickPlayer(name) },
-                                                label = { Text(name) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Add,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                            if (availableRecent.isNotEmpty()) {
+                                QuickAddRecentPlayersSection(
+                                    availableRecent = availableRecent,
+                                    onAddQuickPlayer = onAddQuickPlayer,
+                                    onRemoveRecentPlayer = onRemoveRecentPlayer,
+                                    onClearRecentPlayers = onClearRecentPlayers,
+                                    accentColor = MaterialTheme.colorScheme.tertiary,
+                                    testTagPrefix = "onuw"
+                                )
                             }
 
                             if (setupState.circlePlayers.isNotEmpty()) {

@@ -453,6 +453,64 @@ button, input, textarea, select {
   border-color: var(--tertiary);
 }
 
+.chip-group {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.chip-group-add {
+  min-height: 44px;
+  padding: 6px 10px 6px 14px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chip-group-add:active {
+  background: var(--surface-variant);
+}
+
+.chip-group-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--outline-variant);
+  flex-shrink: 0;
+}
+
+.chip-group-remove {
+  min-width: 40px;
+  min-height: 44px;
+  padding: 6px 10px 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip-group-remove:active {
+  background: var(--surface-variant);
+  color: var(--error);
+}
+
+.chip-group-remove svg {
+  width: 15px;
+  height: 15px;
+}
+
 /* Order Badge & Game Badges */
 .order-badge {
   width: 30px;

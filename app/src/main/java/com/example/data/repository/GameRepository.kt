@@ -458,6 +458,10 @@ class GameRepository(private val dao: ImposterDao) {
         dao.deleteRecentPlayer(name)
     }
 
+    suspend fun clearRecentPlayers() {
+        dao.clearRecentPlayers()
+    }
+
     private fun buildMergedPacks(
         customList: List<CustomPackWithItems>,
         expansionList: List<PackExpansionItemEntity>,

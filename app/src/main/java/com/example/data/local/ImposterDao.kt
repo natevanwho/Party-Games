@@ -107,8 +107,11 @@ interface ImposterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRecentPlayers(players: List<RecentPlayerEntity>)
 
-    @Query("DELETE FROM recent_players WHERE name = :name")
+    @Query("DELETE FROM recent_players WHERE LOWER(name) = LOWER(:name)")
     suspend fun deleteRecentPlayer(name: String)
+
+    @Query("DELETE FROM recent_players")
+    suspend fun clearRecentPlayers()
 
     // ==================== NO-REPEAT PLAYED HISTORY ====================
 
