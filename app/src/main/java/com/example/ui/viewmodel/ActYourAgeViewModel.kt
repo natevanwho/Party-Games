@@ -134,6 +134,8 @@ class ActYourAgeViewModel(
 
     private val _questionDeck = MutableStateFlow<List<ActYourAgeQuestionCard>>(emptyList())
 
+    fun getQuestionDeckSnapshot(): List<ActYourAgeQuestionCard> = _questionDeck.value
+
     init {
         viewModelScope.launch {
             repository.allPacks.collect { allPacks ->

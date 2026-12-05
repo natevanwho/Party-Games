@@ -266,7 +266,7 @@ class JustOneViewModel(
         return getSelectedWordPool(state).size >= WORDS_PER_CARD
     }
 
-    private fun getSelectedWordPool(state: JustOneSetupUiState = _setupState.value): List<WordItem> {
+    fun getSelectedWordPool(state: JustOneSetupUiState = _setupState.value): List<WordItem> {
         return _wordPacks.value
             .filter { it.id in state.selectedWordPackIds }
             .flatMap { it.wordItems }

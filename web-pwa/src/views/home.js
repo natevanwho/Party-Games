@@ -73,6 +73,17 @@ export function renderHomeScreen(state) {
             : ""
         }
 
+        <div class="card primary-tint" style="padding:14px 16px;">
+          <div class="row-gap">
+            <div class="order-badge" style="width:42px; height:42px; border-radius:14px;">${svg.qrCode}</div>
+            <div style="flex:1;">
+              <div style="font-weight:800; font-size:16px;">Own-Device QR Room</div>
+              <div class="muted-text" style="font-size:13px;">Join a Just One or Act Your Age room hosted on another phone.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="home-join-qr-room">Join</button>
+          </div>
+        </div>
+
         <div class="card clickable" data-open-game="imposter">
           <div class="row-gap">
             ${badgeImposter()}
@@ -221,6 +232,9 @@ export function renderHomeScreen(state) {
 }
 
 export function bindHomeEvents(container, actions) {
+  document.getElementById("home-join-qr-room")?.addEventListener("click", () => {
+    actions.navigate("room");
+  });
   container.querySelectorAll("[data-open-game]").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.stopPropagation();

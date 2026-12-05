@@ -14,10 +14,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -48,6 +50,7 @@ import com.example.ui.screens.OneNightWerewolfSetupScreen
 import com.example.ui.screens.PacksScreen
 import com.example.ui.screens.PassAndPlayScreen
 import com.example.ui.screens.ResultsScreen
+import com.example.ui.screens.RoomHostScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SpeakingOrderScreen
 import com.example.ui.screens.VotingScreen
@@ -58,6 +61,7 @@ import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.OneNightWerewolfViewModel
 import com.example.ui.viewmodel.PacksViewModel
+import com.example.ui.viewmodel.RoomHostViewModel
 
 object AppRoutes {
     const val HOME = "home"
@@ -88,6 +92,8 @@ object AppRoutes {
     const val WEREWOLF_SETUP = "werewolf_setup"
     const val WEREWOLF_PLAY = "werewolf_play"
 
+    const val ROOM_HOST = "room_host"
+
     fun holdReveal(playerId: String): String = "hold_reveal/$playerId"
     fun justOneClueEntry(seatIndex: Int): String = "just_one_clue/$seatIndex"
     fun mafiaHoldReveal(playerId: String): String = "mafia_hold/$playerId"
@@ -101,9 +107,11 @@ fun ImposterPartyApp(
     mafiaViewModel: MafiaViewModel,
     actYourAgeViewModel: ActYourAgeViewModel,
     oneNightWerewolfViewModel: OneNightWerewolfViewModel,
-    packsViewModel: PacksViewModel
+    packsViewModel: PacksViewModel,
+    roomHostViewModel: RoomHostViewModel
 ) {
     val navController = rememberNavController()
+    val coroutineScope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
@@ -139,6 +147,10 @@ fun ImposterPartyApp(
     val sourceDialogState by packsViewModel.sourceDialogState.collectAsStateWithLifecycle()
     val syncPreferences by packsViewModel.syncPreferences.collectAsStateWithLifecycle()
     val hasPlayedHistory by packsViewModel.hasPlayedHistory.collectAsStateWithLifecycle()
+
+    val roomHostUiState by roomHostViewModel.uiState.collectAsStateWithLifecycle()
+    val roomState by roomHostViewModel.roomState.collectAsStateWithLifecycle()
+    val roomConnectionStatus by roomHostViewModel.connectionStatus.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -427,6 +439,30 @@ fun ImposterPartyApp(
                     },
                     onBackToHub = {
                         navController.popBackStack()
+                    },
+                    roomHostName = roomHostUiState.hostNameDraft,
+                    onRoomHostNameChange = roomHostViewModel::updateHostNameDraft,
+                    roomRelayUrl = roomHostUiState.relayUrl,
+                    roomGuestBaseUrl = roomHostUiState.guestBaseUrl,
+                    roomError = roomHostUiState.errorMessage,
+                    isOpeningRoom = roomHostUiState.isCreatingRoom,
+                    onSaveRelayConfig = roomHostViewModel::saveRelayConfig,
+                    onPrefillHostName = { roomHostViewModel.prefillHostNameIfBlank(justOneRecentPlayers) },
+                    onOpenQrRoom = {
+                        val hostName = roomHostUiState.hostNameDraft.trim()
+                            .ifEmpty { justOneRecentPlayers.firstOrNull().orEmpty() }
+                            .ifEmpty { "Host" }
+                        val pool = justOneViewModel.getSelectedWordPool()
+                        coroutineScope.launch {
+                            val opened = roomHostViewModel.openJustOneRoom(
+                                hostName = hostName,
+                                deckLengthMode = justOneSetupState.deckLengthMode,
+                                words = pool
+                            )
+                            if (opened) {
+                                navController.navigate(AppRoutes.ROOM_HOST)
+                            }
+                        }
                     }
                 )
             }
@@ -679,6 +715,30 @@ fun ImposterPartyApp(
                     },
                     onBackToHub = {
                         navController.popBackStack()
+                    },
+                    roomHostName = roomHostUiState.hostNameDraft,
+                    onRoomHostNameChange = roomHostViewModel::updateHostNameDraft,
+                    roomRelayUrl = roomHostUiState.relayUrl,
+                    roomGuestBaseUrl = roomHostUiState.guestBaseUrl,
+                    roomError = roomHostUiState.errorMessage,
+                    isOpeningRoom = roomHostUiState.isCreatingRoom,
+                    onSaveRelayConfig = roomHostViewModel::saveRelayConfig,
+                    onPrefillHostName = { roomHostViewModel.prefillHostNameIfBlank(actYourAgeRecentPlayers) },
+                    onOpenQrRoom = {
+                        val hostName = roomHostUiState.hostNameDraft.trim()
+                            .ifEmpty { actYourAgeRecentPlayers.firstOrNull().orEmpty() }
+                            .ifEmpty { "Host" }
+                        val cards = actYourAgeViewModel.getQuestionDeckSnapshot()
+                        coroutineScope.launch {
+                            val opened = roomHostViewModel.openActYourAgeRoom(
+                                hostName = hostName,
+                                rotations = actYourAgeSetupState.rotations,
+                                cards = cards
+                            )
+                            if (opened) {
+                                navController.navigate(AppRoutes.ROOM_HOST)
+                            }
+                        }
                     }
                 )
             }
@@ -805,6 +865,20 @@ fun ImposterPartyApp(
                     onBackToHub = {
                         oneNightWerewolfViewModel.resetToSetup()
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
+            }
+
+            // ==================== OWN-DEVICE QR ROOM HOST ROUTE ====================
+
+            composable(AppRoutes.ROOM_HOST) {
+                RoomHostScreen(
+                    roomState = roomState,
+                    connectionStatus = roomConnectionStatus,
+                    uiState = roomHostUiState,
+                    viewModel = roomHostViewModel,
+                    onExitRoomToSetup = {
+                        navController.popBackStack()
                     }
                 )
             }

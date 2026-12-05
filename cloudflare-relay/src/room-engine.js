@@ -1,0 +1,893 @@
+import {
+  JustOneDeckLengthMode,
+  JustOneOutcome,
+  autoFlagDuplicateClues,
+  computeJustOneTierTitle,
+  dealJustOneCard,
+  isJustOneClueCanceled,
+  isSingleWordClueValid,
+  resolveJustOneDeckSize,
+  shuffleArray
+} from "./just-one-rules.js";
+import {
+  ACT_YOUR_AGE_HAND_SIZE,
+  MAX_ACT_YOUR_AGE,
+  MIN_ACT_YOUR_AGE,
+  MIN_ACT_YOUR_AGE_PLAYERS,
+  ageBracketLabelAndTip,
+  buildShuffledAgeDeck,
+  playCardAndDrawReplacement,
+  scoreActYourAgeTurn
+} from "./act-your-age-rules.js";
+
+const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateRoomCode(randomFn = Math.random) {
+  let code = "";
+  for (let i = 0; i < 4; i++) {
+    code += ROOM_CODE_ALPHABET[Math.floor(randomFn() * ROOM_CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+export function generateToken(randomFn = Math.random) {
+  const bytes = [];
+  for (let i = 0; i < 16; i++) {
+    bytes.push(Math.floor(randomFn() * 256).toString(16).padStart(2, "0"));
+  }
+  return bytes.join("");
+}
+
+export function createInitialRoomState({ roomCode, gameType, hostName, randomFn = Math.random }) {
+  const cleanGameType = gameType === "act_your_age" ? "act_your_age" : "just_one";
+  const cleanHostName = String(hostName ?? "Host").trim() || "Host";
+  const hostToken = generateToken(randomFn);
+  const hostId = "seat_0";
+  return {
+    roomCode: String(roomCode).toUpperCase(),
+    gameType: cleanGameType,
+    status: "LOBBY", // "LOBBY" | "PLAYING" | "ENDED"
+    hostToken,
+    hostPlayerId: hostId,
+    nextSeatSeq: 1,
+    createdAt: Date.now(),
+    lastActivityAt: Date.now(),
+    seats: [
+      {
+        playerId: hostId,
+        playerName: cleanHostName,
+        seatIndex: 0,
+        isHost: true,
+        connected: false,
+        playerToken: hostToken
+      }
+    ],
+    justOne: null,
+    actYourAge: null
+  };
+}
+
+function reindexSeats(room) {
+  room.seats.forEach((seat, idx) => {
+    seat.seatIndex = idx;
+  });
+}
+
+function findSeatByToken(room, token) {
+  if (!token) return null;
+  return room.seats.find((s) => s.playerToken === token) ?? null;
+}
+
+function assertHost(room, token) {
+  if (!token || token !== room.hostToken) {
+    throw new Error("Only the room Host can perform this action.");
+  }
+}
+
+export function joinOrReconnectSeat(room, { name, token, reclaim = false }, randomFn = Math.random) {
+  room.lastActivityAt = Date.now();
+  if (room.status === "ENDED") {
+    throw new Error("This room has already ended.");
+  }
+
+  const byToken = findSeatByToken(room, token);
+  if (byToken) {
+    byToken.connected = true;
+    return { seat: byToken, reconnected: true };
+  }
+
+  const cleanName = String(name ?? "").trim();
+  if (!cleanName) {
+    throw new Error("Enter your name to join.");
+  }
+  if (cleanName.length > 24) {
+    throw new Error("Name must be 24 characters or fewer.");
+  }
+
+  const existingByName = room.seats.find(
+    (s) => s.playerName.toLowerCase() === cleanName.toLowerCase()
+  );
+  if (existingByName) {
+    if (!existingByName.isHost && (!existingByName.connected || reclaim)) {
+      existingByName.connected = true;
+      return { seat: existingByName, reconnected: true };
+    }
+    throw new Error(`${cleanName} is already in this room. Pick another name or ask the Host.`);
+  }
+
+  if (room.status !== "LOBBY") {
+    throw new Error("Game already started—ask the Host to start a new game or reclaim your previous seat.");
+  }
+  if (room.seats.length >= 12) {
+    throw new Error("Room is full (max 12 players).");
+  }
+
+  const newSeat = {
+    playerId: `seat_${room.nextSeatSeq++}`,
+    playerName: cleanName,
+    seatIndex: room.seats.length,
+    isHost: false,
+    connected: true,
+    playerToken: generateToken(randomFn)
+  };
+  room.seats.push(newSeat);
+  reindexSeats(room);
+  return { seat: newSeat, reconnected: false };
+}
+
+function startJustOneSession(room, { deckLengthMode, words }, randomFn = Math.random) {
+  if (room.seats.length < 3) {
+    throw new Error("Need at least 3 players in the room to start Just One.");
+  }
+  const cleanPool = (Array.isArray(words) ? words : [])
+    .map((w, idx) => ({
+      id: String(w?.id ?? `w_${idx}`),
+      category: String(w?.category ?? "Mixed"),
+      word: String(w?.word ?? "").trim()
+    }))
+    .filter((w) => w.word.length > 0);
+
+  if (cleanPool.length < 5) {
+    throw new Error("Select Just One packs with at least 5 words.");
+  }
+
+  const mode = Object.values(JustOneDeckLengthMode).includes(deckLengthMode)
+    ? deckLengthMode
+    : JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS;
+  const deckSize = resolveJustOneDeckSize(room.seats.length, mode);
+  const dealt = dealJustOneCard(1, cleanPool, [], randomFn);
+  if (!dealt) {
+    throw new Error("Could not deal first Just One card.");
+  }
+
+  room.status = "PLAYING";
+  room.justOne = {
+    phase: "PICK_NUMBER",
+    deckLengthMode: mode,
+    wordPool: cleanPool,
+    usedWordIds: dealt.nextUsedWordIds,
+    guesserSeatIndex: 0,
+    deckTotalCards: deckSize,
+    deckRemaining: deckSize,
+    wonCount: 0,
+    cardNumberInGame: 1,
+    currentCard: dealt.card,
+    writerStatuses: [],
+    submittedClues: [],
+    lastOutcome: null,
+    history: []
+  };
+}
+
+function startActYourAgeSession(room, { rotations, cards }, randomFn = Math.random) {
+  if (room.seats.length < MIN_ACT_YOUR_AGE_PLAYERS) {
+    throw new Error(`Need at least ${MIN_ACT_YOUR_AGE_PLAYERS} players to start Act Your Age.`);
+  }
+  const cleanCards = (Array.isArray(cards) ? cards : [])
+    .map((c, idx) => ({
+      id: String(c?.id ?? `aya_${idx}`),
+      category: String(c?.category ?? "Mixed"),
+      question: String(c?.question ?? c?.word ?? "").trim()
+    }))
+    .filter((c) => c.question.length > 0);
+
+  if (cleanCards.length < room.seats.length * ACT_YOUR_AGE_HAND_SIZE) {
+    throw new Error(
+      `Need at least ${room.seats.length * ACT_YOUR_AGE_HAND_SIZE} question cards for ${room.seats.length} players.`
+    );
+  }
+
+  const players = room.seats.map((seat, index) => ({
+    id: seat.playerId,
+    name: seat.playerName,
+    circleIndex: index,
+    score: 0,
+    closestWins: 0,
+    exactHitsAsGuesser: 0,
+    exactBonusesAsActor: 0
+  }));
+
+  const shuffledAges = buildShuffledAgeDeck(randomFn);
+  const shuffledCards = shuffleArray(cleanCards, randomFn);
+  const handsByPlayerId = {};
+  let cursor = 0;
+  for (const player of players) {
+    handsByPlayerId[player.id] = shuffledCards.slice(cursor, cursor + ACT_YOUR_AGE_HAND_SIZE);
+    cursor += ACT_YOUR_AGE_HAND_SIZE;
+  }
+
+  const clampedRotations = Math.max(1, Math.min(3, Number(rotations) || 3));
+  room.status = "PLAYING";
+  room.actYourAge = prepareActYourAgeTurn(
+    {
+      phase: "PICK_QUESTIONS",
+      rotationsTotal: clampedRotations,
+      sourceCards: cleanCards,
+      players,
+      ageDeck: shuffledAges,
+      drawPile: shuffledCards.slice(cursor),
+      discardPile: [],
+      handsByPlayerId,
+      lastDrawnCardIdByPlayer: {},
+      turnIndex: 0,
+      turnHistory: []
+    },
+    0
+  );
+}
+
+function prepareActYourAgeTurn(base, turnIndex) {
+  const players = base.players;
+  const actorIndex = turnIndex % players.length;
+  const actor = players[actorIndex];
+  const guesserOrderIds = [];
+  for (let offset = 1; offset < players.length; offset++) {
+    guesserOrderIds.push(players[(actorIndex + offset) % players.length].id);
+  }
+  const secretAge = base.ageDeck[turnIndex % base.ageDeck.length] ?? 25;
+  return {
+    ...base,
+    phase: "PICK_QUESTIONS",
+    turnIndex,
+    actorIndex,
+    actorId: actor.id,
+    guesserOrderIds,
+    currentSecretAge: secretAge,
+    pickedCardByGuesserId: {},
+    askedQuestionsThisTurn: [],
+    readoutCheckedGuesserIds: [],
+    submittedGuesses: {},
+    lastTurnResult: null
+  };
+}
+
+function finalizeQuestionsToReadout(aya, randomFn = Math.random) {
+  const orderedQuestions = [];
+  for (const guesserId of aya.guesserOrderIds) {
+    const pickedCardId = aya.pickedCardByGuesserId[guesserId];
+    const hand = aya.handsByPlayerId[guesserId] ?? [];
+    const card = hand.find((c) => c.id === pickedCardId) ?? hand[0];
+    if (!card) continue;
+
+    const guesser = aya.players.find((p) => p.id === guesserId);
+    const drawRes = playCardAndDrawReplacement(hand, card.id, aya.drawPile, aya.discardPile, randomFn);
+    aya.handsByPlayerId[guesserId] = drawRes.updatedHand;
+    aya.drawPile = drawRes.updatedDrawPile;
+    aya.discardPile = drawRes.updatedDiscardPile;
+    if (drawRes.drawnReplacementCard?.id) {
+      aya.lastDrawnCardIdByPlayer[guesserId] = drawRes.drawnReplacementCard.id;
+    } else {
+      delete aya.lastDrawnCardIdByPlayer[guesserId];
+    }
+
+    orderedQuestions.push({
+      guesserId,
+      guesserName: guesser?.name ?? "",
+      question: card.question,
+      category: card.category
+    });
+  }
+  aya.askedQuestionsThisTurn = orderedQuestions;
+  aya.readoutCheckedGuesserIds = [];
+  aya.phase = "QUESTION_READOUT";
+}
+
+function finalizeActYourAgeTurnScoring(aya) {
+  const actor = aya.players[aya.actorIndex];
+  const guessers = aya.guesserOrderIds
+    .map((id) => aya.players.find((p) => p.id === id))
+    .filter(Boolean);
+
+  const result = scoreActYourAgeTurn({
+    turnNumber: aya.turnIndex + 1,
+    rotationNumber: Math.floor(aya.turnIndex / aya.players.length) + 1,
+    actor,
+    secretAge: aya.currentSecretAge,
+    guessers,
+    guesses: aya.submittedGuesses,
+    askedQuestions: aya.askedQuestionsThisTurn
+  });
+
+  aya.players = aya.players.map((player) => {
+    const outcome = result.guessOutcomes.find((o) => o.playerId === player.id);
+    if (player.id === actor.id && result.exactMatchAwardedToActor) {
+      return {
+        ...player,
+        score: player.score + 1,
+        exactBonusesAsActor: player.exactBonusesAsActor + 1
+      };
+    }
+    if (outcome) {
+      return {
+        ...player,
+        score: player.score + outcome.pointsAwarded,
+        closestWins: player.closestWins + (outcome.isClosestWinner ? 1 : 0),
+        exactHitsAsGuesser: player.exactHitsAsGuesser + (outcome.isExactHit ? 1 : 0)
+      };
+    }
+    return player;
+  });
+
+  aya.lastTurnResult = result;
+  aya.turnHistory = [...aya.turnHistory, result];
+  aya.phase = "TURN_RESULTS";
+}
+
+export function applyRoomCommand(room, token, message, randomFn = Math.random) {
+  const seat = findSeatByToken(room, token);
+  if (!seat) {
+    throw new Error("Unauthorized room session.");
+  }
+  if (room.status === "ENDED" && message?.type !== "PING") {
+    throw new Error("This room has already ended.");
+  }
+
+  room.lastActivityAt = Date.now();
+  const type = message?.type;
+
+  switch (type) {
+    case "HOST_UPDATE_NAME": {
+      assertHost(room, token);
+      const clean = String(message.name ?? "").trim();
+      if (!clean) throw new Error("Enter a valid Host name.");
+      const conflict = room.seats.some(
+        (s) => s.playerId !== seat.playerId && s.playerName.toLowerCase() === clean.toLowerCase()
+      );
+      if (conflict) throw new Error(`${clean} is already seated.`);
+      seat.playerName = clean;
+      return;
+    }
+
+    case "REORDER_SEAT": {
+      assertHost(room, token);
+      if (room.status !== "LOBBY") throw new Error("Can only reorder seats in the lobby.");
+      const from = Number(message.fromIndex);
+      const to = Number(message.toIndex);
+      if (
+        !Number.isInteger(from) ||
+        !Number.isInteger(to) ||
+        from < 0 ||
+        to < 0 ||
+        from >= room.seats.length ||
+        to >= room.seats.length
+      ) {
+        return;
+      }
+      const [moved] = room.seats.splice(from, 1);
+      room.seats.splice(to, 0, moved);
+      reindexSeats(room);
+      return;
+    }
+
+    case "KICK_SEAT": {
+      assertHost(room, token);
+      const targetId = String(message.playerId ?? "");
+      if (targetId === room.hostPlayerId) throw new Error("Host cannot remove themselves.");
+      const idx = room.seats.findIndex((s) => s.playerId === targetId);
+      if (idx === -1) return;
+      room.seats.splice(idx, 1);
+      reindexSeats(room);
+      if (room.status === "PLAYING" && room.seats.length < 3) {
+        room.status = "LOBBY";
+        room.justOne = null;
+        room.actYourAge = null;
+      }
+      return;
+    }
+
+    case "END_ROOM": {
+      assertHost(room, token);
+      room.status = "ENDED";
+      return;
+    }
+
+    case "START_JUST_ONE": {
+      assertHost(room, token);
+      if (room.gameType !== "just_one") throw new Error("Room is not configured for Just One.");
+      startJustOneSession(room, message, randomFn);
+      return;
+    }
+
+    case "START_ACT_YOUR_AGE": {
+      assertHost(room, token);
+      if (room.gameType !== "act_your_age") throw new Error("Room is not configured for Act Your Age.");
+      startActYourAgeSession(room, message, randomFn);
+      return;
+    }
+
+    case "PLAY_AGAIN": {
+      assertHost(room, token);
+      if (room.gameType === "just_one" && room.justOne) {
+        startJustOneSession(
+          room,
+          { deckLengthMode: room.justOne.deckLengthMode, words: room.justOne.wordPool },
+          randomFn
+        );
+      } else if (room.gameType === "act_your_age" && room.actYourAge) {
+        startActYourAgeSession(
+          room,
+          { rotations: room.actYourAge.rotationsTotal, cards: room.actYourAge.sourceCards },
+          randomFn
+        );
+      }
+      return;
+    }
+
+    // ==================== JUST ONE COMMANDS ====================
+
+    case "JO_PICK_SLOT": {
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "PICK_NUMBER") throw new Error("Not waiting for slot selection.");
+      const isGuesser = seat.seatIndex === jo.guesserSeatIndex;
+      if (!isGuesser && !seat.isHost) {
+        throw new Error("Only the active Guesser or Host can pick the number.");
+      }
+      const slotIndex = Number(message.slotIndex);
+      if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= 5) {
+        throw new Error("Pick a slot from 1 to 5.");
+      }
+      jo.currentCard.chosenIndex = slotIndex;
+      jo.writerStatuses = room.seats
+        .filter((_, idx) => idx !== jo.guesserSeatIndex)
+        .map((s) => ({
+          seatIndex: s.seatIndex,
+          playerId: s.playerId,
+          name: s.playerName,
+          cluesSubmitted: false,
+          skipped: false
+        }));
+      jo.submittedClues = [];
+      jo.phase = "WRITE_CLUES";
+      return;
+    }
+
+    case "JO_SUBMIT_CLUES": {
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "WRITE_CLUES") throw new Error("Not accepting clues right now.");
+      if (seat.seatIndex === jo.guesserSeatIndex) {
+        throw new Error("The active Guesser cannot submit clues.");
+      }
+      const required = room.seats.length === 3 ? 2 : 1;
+      const rawClues = Array.isArray(message.clues) ? message.clues.slice(0, required) : [];
+      const cleaned = rawClues.map((c) => String(c ?? "").trim()).filter(Boolean);
+      if (cleaned.length !== required || !cleaned.every(isSingleWordClueValid)) {
+        throw new Error(
+          required === 2
+            ? "Enter 2 valid single-word clues with no spaces."
+            : "Enter 1 valid single-word clue with no spaces."
+        );
+      }
+
+      jo.submittedClues = [
+        ...jo.submittedClues.filter((c) => c.writerPlayerId !== seat.playerId),
+        ...cleaned.map((rawText, idx) => ({
+          id: `clue_${jo.cardNumberInGame}_${seat.playerId}_${idx + 1}`,
+          writerPlayerId: seat.playerId,
+          writerSeatIndex: seat.seatIndex,
+          writerName: seat.playerName,
+          clueNumber: idx + 1,
+          rawText,
+          isAutoCanceled: false,
+          isManuallyOverridden: false
+        }))
+      ];
+
+      jo.writerStatuses = jo.writerStatuses.map((w) =>
+        w.playerId === seat.playerId ? { ...w, cluesSubmitted: true, skipped: false } : w
+      );
+
+      if (jo.writerStatuses.every((w) => w.cluesSubmitted)) {
+        const mysteryWord = jo.currentCard.words[jo.currentCard.chosenIndex]?.word ?? "";
+        jo.submittedClues = autoFlagDuplicateClues(jo.submittedClues, mysteryWord);
+        jo.phase = "REVIEW_CLUES";
+      }
+      return;
+    }
+
+    case "JO_SKIP_WRITER": {
+      assertHost(room, token);
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "WRITE_CLUES") return;
+      const targetPlayerId = String(message.playerId ?? "");
+      jo.writerStatuses = jo.writerStatuses.map((w) =>
+        w.playerId === targetPlayerId ? { ...w, cluesSubmitted: true, skipped: true } : w
+      );
+      if (jo.writerStatuses.every((w) => w.cluesSubmitted)) {
+        const mysteryWord = jo.currentCard.words[jo.currentCard.chosenIndex]?.word ?? "";
+        jo.submittedClues = autoFlagDuplicateClues(jo.submittedClues, mysteryWord);
+        jo.phase = "REVIEW_CLUES";
+      }
+      return;
+    }
+
+    case "JO_FORCE_TO_REVIEW": {
+      assertHost(room, token);
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "WRITE_CLUES") return;
+      jo.writerStatuses = jo.writerStatuses.map((w) =>
+        w.cluesSubmitted ? w : { ...w, cluesSubmitted: true, skipped: true }
+      );
+      const mysteryWord = jo.currentCard.words[jo.currentCard.chosenIndex]?.word ?? "";
+      jo.submittedClues = autoFlagDuplicateClues(jo.submittedClues, mysteryWord);
+      jo.phase = "REVIEW_CLUES";
+      return;
+    }
+
+    case "JO_TOGGLE_CLUE": {
+      assertHost(room, token);
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "REVIEW_CLUES") return;
+      const clueId = String(message.clueId ?? "");
+      jo.submittedClues = jo.submittedClues.map((c) =>
+        c.id === clueId ? { ...c, isManuallyOverridden: !c.isManuallyOverridden } : c
+      );
+      return;
+    }
+
+    case "JO_CONFIRM_CLUES": {
+      assertHost(room, token);
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "REVIEW_CLUES") return;
+      jo.phase = "GUESS_WORD";
+      return;
+    }
+
+    case "JO_RECORD_OUTCOME": {
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "GUESS_WORD") return;
+      if (!seat.isHost && seat.seatIndex !== jo.guesserSeatIndex) {
+        throw new Error("Only the Guesser or Host can record the guess outcome.");
+      }
+      const outcome = message.outcome;
+      if (!Object.values(JustOneOutcome).includes(outcome)) {
+        throw new Error("Invalid outcome.");
+      }
+      const mysteryWord = jo.currentCard.words[jo.currentCard.chosenIndex]?.word ?? "";
+      if (jo.deckRemaining > 0) {
+        if (outcome === JustOneOutcome.CORRECT) jo.wonCount += 1;
+        jo.deckRemaining = Math.max(0, jo.deckRemaining - 1);
+      }
+      jo.lastOutcome = outcome;
+      jo.history.push({
+        cardNumber: jo.cardNumberInGame,
+        guesserName: room.seats[jo.guesserSeatIndex]?.playerName ?? "",
+        mysteryWord,
+        outcome,
+        survivingClues: jo.submittedClues.filter((c) => !isJustOneClueCanceled(c)).map((c) => c.rawText),
+        canceledClues: jo.submittedClues.filter((c) => isJustOneClueCanceled(c)).map((c) => c.rawText)
+      });
+      jo.phase = "ROUND_OUTCOME";
+      return;
+    }
+
+    case "JO_NEXT_CARD": {
+      const jo = room.justOne;
+      if (!jo || jo.phase !== "ROUND_OUTCOME") return;
+      if (!seat.isHost && seat.seatIndex !== jo.guesserSeatIndex) {
+        throw new Error("Only the Guesser or Host can advance.");
+      }
+      if (jo.deckRemaining <= 0) {
+        jo.phase = "GAME_OVER";
+        return;
+      }
+      const nextNum = jo.cardNumberInGame + 1;
+      const dealt = dealJustOneCard(nextNum, jo.wordPool, jo.usedWordIds, randomFn);
+      if (!dealt) {
+        jo.phase = "GAME_OVER";
+        return;
+      }
+      jo.usedWordIds = dealt.nextUsedWordIds;
+      jo.guesserSeatIndex = (jo.guesserSeatIndex + 1) % room.seats.length;
+      jo.cardNumberInGame = nextNum;
+      jo.currentCard = dealt.card;
+      jo.writerStatuses = [];
+      jo.submittedClues = [];
+      jo.lastOutcome = null;
+      jo.phase = "PICK_NUMBER";
+      return;
+    }
+
+    // ==================== ACT YOUR AGE COMMANDS ====================
+
+    case "AYA_SUBMIT_QUESTION": {
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "PICK_QUESTIONS") {
+        throw new Error("Not in secret question selection phase.");
+      }
+      if (seat.playerId === aya.actorId) {
+        throw new Error("The Actor does not pick a question.");
+      }
+      const cardId = String(message.cardId ?? "");
+      const hand = aya.handsByPlayerId[seat.playerId] ?? [];
+      if (!hand.some((c) => c.id === cardId)) {
+        throw new Error("Selected card is not in your hand.");
+      }
+      aya.pickedCardByGuesserId[seat.playerId] = cardId;
+      if (aya.guesserOrderIds.every((id) => Boolean(aya.pickedCardByGuesserId[id]))) {
+        finalizeQuestionsToReadout(aya, randomFn);
+      }
+      return;
+    }
+
+    case "AYA_FORCE_TO_READOUT": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "PICK_QUESTIONS") return;
+      for (const guesserId of aya.guesserOrderIds) {
+        if (!aya.pickedCardByGuesserId[guesserId]) {
+          const fallback = aya.handsByPlayerId[guesserId]?.[0];
+          if (fallback) aya.pickedCardByGuesserId[guesserId] = fallback.id;
+        }
+      }
+      finalizeQuestionsToReadout(aya, randomFn);
+      return;
+    }
+
+    case "AYA_TOGGLE_READOUT": {
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "QUESTION_READOUT") return;
+      const targetGuesserId = String(message.guesserId ?? "");
+      if (!seat.isHost && seat.playerId !== targetGuesserId && seat.playerId !== aya.actorId) {
+        throw new Error("Only that player, the Actor, or the Host can mark this question read.");
+      }
+      const set = new Set(aya.readoutCheckedGuesserIds);
+      if (set.has(targetGuesserId)) set.delete(targetGuesserId);
+      else set.add(targetGuesserId);
+      aya.readoutCheckedGuesserIds = [...set];
+      return;
+    }
+
+    case "AYA_START_GUESSING": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "QUESTION_READOUT") return;
+      aya.submittedGuesses = {};
+      aya.phase = "SUBMIT_GUESSES";
+      return;
+    }
+
+    case "AYA_SUBMIT_GUESS": {
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "SUBMIT_GUESSES") {
+        throw new Error("Not accepting age guesses right now.");
+      }
+      if (seat.playerId === aya.actorId) {
+        throw new Error("The Actor does not guess their own age.");
+      }
+      const age = Number(message.age);
+      if (!Number.isInteger(age) || age < MIN_ACT_YOUR_AGE || age > MAX_ACT_YOUR_AGE) {
+        throw new Error(`Age guess must be a whole number between ${MIN_ACT_YOUR_AGE} and ${MAX_ACT_YOUR_AGE}.`);
+      }
+      aya.submittedGuesses[seat.playerId] = age;
+      if (aya.guesserOrderIds.every((id) => Number.isInteger(aya.submittedGuesses[id]))) {
+        finalizeActYourAgeTurnScoring(aya);
+      }
+      return;
+    }
+
+    case "AYA_FORCE_SCORE_TURN": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "SUBMIT_GUESSES") return;
+      if (Object.keys(aya.submittedGuesses).length === 0) {
+        throw new Error("Wait for at least 1 guess before scoring the turn.");
+      }
+      finalizeActYourAgeTurnScoring(aya);
+      return;
+    }
+
+    case "AYA_NEXT_TURN": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || aya.phase !== "TURN_RESULTS") return;
+      const nextTurn = aya.turnIndex + 1;
+      const totalTurns = aya.players.length * aya.rotationsTotal;
+      if (nextTurn >= totalTurns) {
+        aya.phase = "GAME_OVER";
+        return;
+      }
+      room.actYourAge = prepareActYourAgeTurn(aya, nextTurn);
+      return;
+    }
+
+    default:
+      return;
+  }
+}
+
+export function projectRoomForSeat(room, viewerPlayerId) {
+  const viewerSeat = room.seats.find((s) => s.playerId === viewerPlayerId) ?? null;
+  const publicSeats = room.seats.map((s) => ({
+    playerId: s.playerId,
+    playerName: s.playerName,
+    seatIndex: s.seatIndex,
+    isHost: s.isHost,
+    connected: s.connected
+  }));
+
+  const base = {
+    roomCode: room.roomCode,
+    gameType: room.gameType,
+    status: room.status,
+    myPlayerId: viewerPlayerId,
+    myName: viewerSeat?.playerName ?? "",
+    mySeatIndex: viewerSeat?.seatIndex ?? -1,
+    isHost: Boolean(viewerSeat?.isHost),
+    seats: publicSeats,
+    justOne: null,
+    actYourAge: null
+  };
+
+  if (room.gameType === "just_one" && room.justOne) {
+    const jo = room.justOne;
+    const isGuesser = viewerSeat?.seatIndex === jo.guesserSeatIndex;
+    const guesserName = room.seats[jo.guesserSeatIndex]?.playerName ?? "";
+    const chosenWord =
+      jo.currentCard?.chosenIndex !== null && jo.currentCard?.chosenIndex !== undefined
+        ? jo.currentCard.words[jo.currentCard.chosenIndex]
+        : null;
+
+    const canSeeMysteryWord =
+      (!isGuesser && jo.phase !== "PICK_NUMBER") ||
+      jo.phase === "ROUND_OUTCOME" ||
+      jo.phase === "GAME_OVER";
+
+    const canSeeCluesList =
+      (!isGuesser && (jo.phase === "REVIEW_CLUES" || jo.phase === "GUESS_WORD" || jo.phase === "ROUND_OUTCOME")) ||
+      (isGuesser && jo.phase === "ROUND_OUTCOME");
+
+    const myExistingClues = !isGuesser && viewerSeat
+      ? jo.submittedClues
+          .filter((c) => c.writerPlayerId === viewerSeat.playerId)
+          .sort((a, b) => a.clueNumber - b.clueNumber)
+          .map((c) => c.rawText)
+      : [];
+
+    const myWriterStatus = viewerSeat
+      ? jo.writerStatuses.find((w) => w.playerId === viewerSeat.playerId) ?? null
+      : null;
+
+    base.justOne = {
+      phase: jo.phase,
+      deckLengthMode: jo.deckLengthMode,
+      cardNumberInGame: jo.cardNumberInGame,
+      deckTotalCards: jo.deckTotalCards,
+      deckRemaining: jo.deckRemaining,
+      wonCount: jo.wonCount,
+      guesserSeatIndex: jo.guesserSeatIndex,
+      guesserName,
+      isGuesser,
+      cluesPerWriter: room.seats.length === 3 ? 2 : 1,
+      chosenSlotNumber:
+        jo.currentCard?.chosenIndex !== null && jo.currentCard?.chosenIndex !== undefined
+          ? jo.currentCard.chosenIndex + 1
+          : null,
+      mysteryWord: canSeeMysteryWord ? chosenWord?.word ?? null : null,
+      mysteryCategory: canSeeMysteryWord ? chosenWord?.category ?? null : null,
+      writerStatuses: jo.writerStatuses.map((w) => ({
+        seatIndex: w.seatIndex,
+        playerId: w.playerId,
+        name: w.name,
+        cluesSubmitted: w.cluesSubmitted,
+        skipped: Boolean(w.skipped)
+      })),
+      myCluesSubmitted: Boolean(myWriterStatus?.cluesSubmitted),
+      myClues: myExistingClues,
+      reviewClues: canSeeCluesList
+        ? jo.submittedClues.map((c) => ({
+            id: c.id,
+            writerName: c.writerName,
+            rawText: c.rawText,
+            isAutoCanceled: Boolean(c.isAutoCanceled),
+            isManuallyOverridden: Boolean(c.isManuallyOverridden),
+            isCanceled: isJustOneClueCanceled(c)
+          }))
+        : [],
+      survivingClues:
+        jo.phase === "GUESS_WORD" || jo.phase === "ROUND_OUTCOME"
+          ? jo.submittedClues.filter((c) => !isJustOneClueCanceled(c)).map((c) => c.rawText)
+          : [],
+      lastOutcome: jo.lastOutcome,
+      tierTitle: jo.phase === "GAME_OVER" ? computeJustOneTierTitle(jo.wonCount, jo.deckTotalCards) : null,
+      history: jo.history
+    };
+  }
+
+  if (room.gameType === "act_your_age" && room.actYourAge) {
+    const aya = room.actYourAge;
+    const isActor = viewerPlayerId === aya.actorId;
+    const actorPlayer = aya.players[aya.actorIndex];
+    const totalTurns = aya.players.length * aya.rotationsTotal;
+    const [bracketTitle, bracketTip] = ageBracketLabelAndTip(aya.currentSecretAge);
+    const canSeeSecretAge = isActor || aya.phase === "TURN_RESULTS" || aya.phase === "GAME_OVER";
+
+    const questionProgress = aya.guesserOrderIds.map((gid) => {
+      const p = aya.players.find((x) => x.id === gid);
+      return {
+        playerId: gid,
+        playerName: p?.name ?? "",
+        submitted: Boolean(aya.pickedCardByGuesserId[gid])
+      };
+    });
+
+    const guessProgress = aya.guesserOrderIds.map((gid) => {
+      const p = aya.players.find((x) => x.id === gid);
+      return {
+        playerId: gid,
+        playerName: p?.name ?? "",
+        submitted: Number.isInteger(aya.submittedGuesses[gid])
+      };
+    });
+
+    const myPickedCardId = viewerPlayerId ? aya.pickedCardByGuesserId[viewerPlayerId] ?? null : null;
+    const myHand = !isActor && viewerPlayerId ? aya.handsByPlayerId[viewerPlayerId] ?? [] : [];
+    const myLockedCard = myPickedCardId ? myHand.find((c) => c.id === myPickedCardId) ?? null : null;
+
+    const leaderboard = [...aya.players].sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.exactHitsAsGuesser - a.exactHitsAsGuesser ||
+        b.closestWins - a.closestWins ||
+        a.circleIndex - b.circleIndex
+    );
+
+    base.actYourAge = {
+      phase: aya.phase,
+      rotationsTotal: aya.rotationsTotal,
+      currentRotation: Math.floor(aya.turnIndex / aya.players.length) + 1,
+      turnNumber: aya.turnIndex + 1,
+      totalTurns,
+      drawPileRemaining: aya.drawPile.length,
+      actorId: aya.actorId,
+      actorName: actorPlayer?.name ?? "",
+      isActor,
+      secretAge: canSeeSecretAge ? aya.currentSecretAge : null,
+      ageBracketTitle: canSeeSecretAge ? bracketTitle : null,
+      ageBracketTip: canSeeSecretAge ? bracketTip : null,
+      myHand,
+      myNewCardId: viewerPlayerId ? aya.lastDrawnCardIdByPlayer[viewerPlayerId] ?? null : null,
+      myPickedCardId,
+      myLockedQuestionText: myLockedCard?.question ?? null,
+      questionProgress,
+      askedQuestionsThisTurn:
+        aya.phase === "QUESTION_READOUT" ||
+        aya.phase === "SUBMIT_GUESSES" ||
+        aya.phase === "TURN_RESULTS"
+          ? aya.askedQuestionsThisTurn.map((q) => ({
+              ...q,
+              isMine: q.guesserId === viewerPlayerId,
+              isRead: aya.readoutCheckedGuesserIds.includes(q.guesserId)
+            }))
+          : [],
+      readoutCheckedGuesserIds: aya.readoutCheckedGuesserIds,
+      mySubmittedGuess: viewerPlayerId && Number.isInteger(aya.submittedGuesses[viewerPlayerId])
+        ? aya.submittedGuesses[viewerPlayerId]
+        : null,
+      guessProgress,
+      lastTurnResult: aya.phase === "TURN_RESULTS" ? aya.lastTurnResult : null,
+      leaderboard
+    };
+  }
+
+  return base;
+}

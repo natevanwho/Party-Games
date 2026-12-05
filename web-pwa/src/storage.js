@@ -19,6 +19,10 @@ const DEFAULT_PERSISTED = {
     lastUpdatedPacksCount: 0,
     lastSourceUsed: null
   },
+  roomConfig: {
+    relayUrl: "",
+    guestBaseUrl: ""
+  },
   installDismissed: false
 };
 
@@ -104,6 +108,10 @@ function mergeDefaults(raw) {
         ? raw.syncConfig.lastUpdatedPacksCount
         : 0,
       lastSourceUsed: typeof raw?.syncConfig?.lastSourceUsed === "string" ? raw.syncConfig.lastSourceUsed : null
+    },
+    roomConfig: {
+      relayUrl: typeof raw?.roomConfig?.relayUrl === "string" ? raw.roomConfig.relayUrl : "",
+      guestBaseUrl: typeof raw?.roomConfig?.guestBaseUrl === "string" ? raw.roomConfig.guestBaseUrl : ""
     },
     installDismissed: Boolean(raw?.installDismissed)
   };

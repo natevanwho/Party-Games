@@ -1158,4 +1158,67 @@ button, input, textarea, select {
   cursor: not-allowed;
 }
 
+/* Own-Device QR Room UI */
+.qr-frame {
+  padding: 12px;
+  border-radius: 20px;
+  background: #FFFFFF;
+  border: 1px solid var(--outline-variant);
+  box-shadow: 0 4px 16px rgba(35, 33, 44, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
+.room-code-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+}
+
+.room-code-text {
+  font-size: 22px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+}
+
+.room-code-input {
+  text-transform: uppercase;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+
+.room-host-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--surface-low);
+  border-top: 1px solid var(--outline-variant);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-dot.online {
+  background: var(--secondary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 24%, transparent);
+}
+
+.status-dot.offline {
+  background: var(--muted);
+  opacity: 0.5;
+}

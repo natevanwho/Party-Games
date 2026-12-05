@@ -11,6 +11,7 @@ import com.example.data.local.PackOverrideStateEntity
 import com.example.data.local.PlayedPromptEntity
 import com.example.data.local.RecentPlayerEntity
 import com.example.data.local.DEFAULT_GITHUB_REPO
+import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
 import com.example.data.local.SyncPreferencesEntity
 import com.example.data.model.ContentPack
 import com.example.data.model.GameMode
@@ -113,6 +114,16 @@ class GameRepository(private val dao: ImposterDao) {
                 catalogSource = normalized,
                 lastCatalogEtag = if (changed) "" else current.lastCatalogEtag,
                 lastCatalogVersion = if (changed) "" else current.lastCatalogVersion
+            )
+        )
+    }
+
+    suspend fun setRoomRelayConfig(relayUrl: String, guestBaseUrl: String) {
+        val current = getSyncPreferencesSnapshot()
+        dao.upsertSyncPreferences(
+            current.copy(
+                roomRelayUrl = relayUrl.trim(),
+                guestPwaBaseUrl = guestBaseUrl.trim().ifEmpty { DEFAULT_GUEST_PWA_BASE_URL }
             )
         )
     }

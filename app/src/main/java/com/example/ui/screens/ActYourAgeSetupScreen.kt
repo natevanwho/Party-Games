@@ -33,9 +33,11 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,13 +63,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
+import com.example.data.model.ACT_YOUR_AGE_HAND_SIZE
 import com.example.data.model.MIN_ACT_YOUR_AGE_PLAYERS
 import com.example.ui.components.ActYourAgeGameBadge
 import com.example.ui.components.ActYourAgeHowToPlaySheet
 import com.example.ui.components.CircleOrderBadge
+import com.example.ui.components.OwnDeviceHostSetupCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.PlayStyleSelectorCard
 import com.example.ui.components.QuickAddRecentPlayersSection
+import com.example.ui.components.RoomRelaySettingsDialog
 import com.example.ui.viewmodel.ActYourAgeSetupUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,15 +95,37 @@ fun ActYourAgeSetupScreen(
     onSelectRotations: (Int) -> Unit,
     onStartGame: () -> Unit,
     onBackToHub: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    roomHostName: String = "",
+    onRoomHostNameChange: (String) -> Unit = {},
+    roomRelayUrl: String = "",
+    roomGuestBaseUrl: String = DEFAULT_GUEST_PWA_BASE_URL,
+    roomError: String? = null,
+    isOpeningRoom: Boolean = false,
+    onSaveRelayConfig: (String, String) -> Unit = { _, _ -> },
+    onPrefillHostName: () -> Unit = {},
+    onOpenQrRoom: () -> Unit = {}
 ) {
     var showGuideSheet by remember { mutableStateOf(false) }
+    var ownDeviceMode by remember { mutableStateOf(false) }
+    var showRelayDialog by remember { mutableStateOf(false) }
 
     val validationError = setupState.validationError
-    val canStart = validationError == null
+    val canStartLocal = validationError == null
+    val canOpenRoom = setupState.availableQuestionCount >= MIN_ACT_YOUR_AGE_PLAYERS * ACT_YOUR_AGE_HAND_SIZE &&
+        roomRelayUrl.isNotBlank() &&
+        !isOpeningRoom
 
     if (showGuideSheet) {
         ActYourAgeHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
+    if (showRelayDialog) {
+        RoomRelaySettingsDialog(
+            initialRelayUrl = roomRelayUrl,
+            initialGuestBaseUrl = roomGuestBaseUrl,
+            onSave = onSaveRelayConfig,
+            onDismiss = { showRelayDialog = false }
+        )
     }
 
     Box(
@@ -167,9 +196,35 @@ fun ActYourAgeSetupScreen(
                     }
                 }
 
-                // Circle Players Card
+                // Play Style Selector
                 item {
-                    PastelCard(modifier = Modifier.fillMaxWidth()) {
+                    PlayStyleSelectorCard(
+                        ownDeviceMode = ownDeviceMode,
+                        onSelectOwnDeviceMode = { enableRoom ->
+                            ownDeviceMode = enableRoom
+                            if (enableRoom) onPrefillHostName()
+                        },
+                        onOpenRelaySettings = { showRelayDialog = true },
+                        testTagPrefix = "aya"
+                    )
+                }
+
+                // Circle Players Card or QR Host Card
+                if (ownDeviceMode) {
+                    item {
+                        OwnDeviceHostSetupCard(
+                            hostName = roomHostName,
+                            onHostNameChange = onRoomHostNameChange,
+                            recentPlayers = recentPlayers,
+                            relayUrl = roomRelayUrl,
+                            roomError = roomError,
+                            onOpenRelaySettings = { showRelayDialog = true },
+                            testTagPrefix = "aya"
+                        )
+                    }
+                } else {
+                    item {
+                        PastelCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -359,6 +414,7 @@ fun ActYourAgeSetupScreen(
                         }
                     }
                 }
+                }
 
                 // Circle Rotations Card
                 item {
@@ -476,32 +532,75 @@ fun ActYourAgeSetupScreen(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (validationError != null) {
-                        Text(
-                            text = validationError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Button(
-                        onClick = onStartGame,
-                        enabled = canStart,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("aya_start_game_button"),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.act_your_age_start),
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                    if (ownDeviceMode) {
+                        if (!canOpenRoom) {
+                            val reason = when {
+                                roomRelayUrl.isBlank() -> "Configure your Cloudflare Worker URL in Relay Settings to open QR rooms"
+                                isOpeningRoom -> "Connecting to Cloudflare relay…"
+                                else -> "Need at least ${MIN_ACT_YOUR_AGE_PLAYERS * ACT_YOUR_AGE_HAND_SIZE} Act Your Age questions loaded."
+                            }
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = onOpenQrRoom,
+                            enabled = canOpenRoom,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("aya_open_qr_room_button"),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            if (isOpeningRoom) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCode2,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isOpeningRoom) "Opening QR Room…" else "Open QR Room",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    } else {
+                        if (validationError != null) {
+                            Text(
+                                text = validationError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Button(
+                            onClick = onStartGame,
+                            enabled = canStartLocal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("aya_start_game_button"),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.act_your_age_start),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
             }

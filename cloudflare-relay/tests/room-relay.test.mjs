@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  applyRoomCommand,
+  createInitialRoomState,
+  joinOrReconnectSeat,
+  projectRoomForSeat
+} from "../src/room-engine.js";
+
+test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicate auto-cancel", () => {
+  const room = createInitialRoomState({
+    roomCode: "MINT",
+    gameType: "just_one",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+
+  assert.equal(room.seats.length, 3);
+
+  const sampleWords = Array.from({ length: 12 }, (_, i) => ({
+    id: `w_${i}`,
+    category: "Everyday",
+    word: ["Guitar", "Lantern", "Glacier", "Popcorn", "Compass", "Volcano", "Anchor", "Feather", "Cactus", "Marble", "Violin", "Whisper"][i]
+  }));
+
+  applyRoomCommand(room, hostToken, {
+    type: "START_JUST_ONE",
+    deckLengthMode: "CLASSIC_13",
+    words: sampleWords
+  });
+
+  // Alice is seat 0 (Guesser), Bob and Carol are writers
+  applyRoomCommand(room, hostToken, { type: "JO_PICK_SLOT", slotIndex: 2 });
+
+  const guesserView = projectRoomForSeat(room, room.hostPlayerId);
+  const bobView = projectRoomForSeat(room, bob.playerId);
+
+  // Critical anti-cheat check: Guesser MUST NOT receive mysteryWord
+  assert.equal(guesserView.justOne.isGuesser, true);
+  assert.equal(guesserView.justOne.mysteryWord, null);
+  assert.equal(guesserView.justOne.cluesPerWriter, 2);
+
+  // Writers DO receive the chosen word
+  assert.equal(bobView.justOne.isGuesser, false);
+  assert.ok(typeof bobView.justOne.mysteryWord === "string" && bobView.justOne.mysteryWord.length > 0);
+
+  // Submit matching clue ("Strings" vs "String") across writers -> auto-canceled
+  applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Strings", "Acoustic"] });
+  assert.equal(room.justOne.phase, "WRITE_CLUES");
+
+  applyRoomCommand(room, carol.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["String", "Wood"] });
+  assert.equal(room.justOne.phase, "REVIEW_CLUES");
+
+  const guesserInReview = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(guesserInReview.justOne.reviewClues.length, 0);
+  assert.equal(guesserInReview.justOne.mysteryWord, null);
+
+  applyRoomCommand(room, hostToken, { type: "JO_CONFIRM_CLUES" });
+  const guesserSeeingClues = projectRoomForSeat(room, room.hostPlayerId);
+  assert.deepEqual(guesserSeeingClues.justOne.survivingClues, ["Acoustic", "Wood"]);
+  assert.equal(guesserSeeingClues.justOne.mysteryWord, null);
+
+  applyRoomCommand(room, hostToken, { type: "JO_RECORD_OUTCOME", outcome: "CORRECT" });
+  const afterOutcome = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(afterOutcome.justOne.wonCount, 1);
+  assert.equal(afterOutcome.justOne.deckRemaining, 12);
+  assert.ok(afterOutcome.justOne.mysteryWord !== null);
+});
+
+test("Act Your Age room protects secret age/hands, enforces circle Q&A order, and scores turns", () => {
+  const room = createInitialRoomState({
+    roomCode: "SAGE",
+    gameType: "act_your_age",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+
+  const cards = Array.from({ length: 25 }, (_, i) => ({
+    id: `q_${i}`,
+    category: "Life",
+    question: `Question prompt #${i + 1}?`
+  }));
+
+  applyRoomCommand(room, hostToken, {
+    type: "START_ACT_YOUR_AGE",
+    rotations: 1,
+    cards
+  });
+
+  // Turn 0: Alice is Actor, Bob & Carol are Guessers
+  const aliceView = projectRoomForSeat(room, room.hostPlayerId);
+  const bobView = projectRoomForSeat(room, bob.playerId);
+  const carolView = projectRoomForSeat(room, carol.playerId);
+
+  assert.equal(aliceView.actYourAge.isActor, true);
+  assert.ok(Number.isInteger(aliceView.actYourAge.secretAge));
+  assert.equal(bobView.actYourAge.isActor, false);
+  assert.equal(bobView.actYourAge.secretAge, null);
+  assert.equal(bobView.actYourAge.myHand.length, 5);
+  assert.equal(carolView.actYourAge.myHand.length, 5);
+
+  // Carol submits out of seating order before Bob
+  const carolChosen = carolView.actYourAge.myHand[1];
+  const bobChosen = bobView.actYourAge.myHand[0];
+  applyRoomCommand(room, carol.playerToken, { type: "AYA_SUBMIT_QUESTION", cardId: carolChosen.id });
+  assert.equal(room.actYourAge.phase, "PICK_QUESTIONS");
+
+  applyRoomCommand(room, bob.playerToken, { type: "AYA_SUBMIT_QUESTION", cardId: bobChosen.id });
+  assert.equal(room.actYourAge.phase, "QUESTION_READOUT");
+
+  // Questions MUST be ordered clockwise starting after Actor (Bob then Carol)
+  const bobReadout = projectRoomForSeat(room, bob.playerId);
+  assert.deepEqual(
+    bobReadout.actYourAge.askedQuestionsThisTurn.map((q) => q.guesserName),
+    ["Bob", "Carol"]
+  );
+  assert.equal(bobReadout.actYourAge.askedQuestionsThisTurn[0].isMine, true);
+  assert.equal(bobReadout.actYourAge.askedQuestionsThisTurn[1].isMine, false);
+  assert.equal(bobReadout.actYourAge.myHand.length, 5);
+  assert.ok(bobReadout.actYourAge.myNewCardId !== null);
+
+  applyRoomCommand(room, hostToken, { type: "AYA_START_GUESSING" });
+  assert.equal(room.actYourAge.phase, "SUBMIT_GUESSES");
+
+  // Secret age exact hit by Bob awards Bob +1 AND Actor Alice +1
+  const secretAge = room.actYourAge.currentSecretAge;
+  const wrongAge = secretAge === 50 ? 20 : 50;
+  applyRoomCommand(room, bob.playerToken, { type: "AYA_SUBMIT_GUESS", age: secretAge });
+  assert.equal(projectRoomForSeat(room, carol.playerId).actYourAge.phase, "SUBMIT_GUESSES");
+
+  applyRoomCommand(room, carol.playerToken, { type: "AYA_SUBMIT_GUESS", age: wrongAge });
+  const resultsView = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(resultsView.actYourAge.phase, "TURN_RESULTS");
+  assert.equal(resultsView.actYourAge.lastTurnResult.exactMatchAwardedToActor, true);
+
+  const scores = Object.fromEntries(resultsView.actYourAge.leaderboard.map((p) => [p.name, p.score]));
+  assert.equal(scores.Alice, 1);
+  assert.equal(scores.Bob, 1);
+  assert.equal(scores.Carol, 0);
+});

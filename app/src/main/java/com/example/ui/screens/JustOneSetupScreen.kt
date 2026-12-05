@@ -36,9 +36,11 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
 import com.example.data.model.ContentPack
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.JustOneInputMode
@@ -74,9 +77,12 @@ import com.example.data.model.resolveJustOneDeckSize
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.JustOneGameBadge
 import com.example.ui.components.JustOneHowToPlaySheet
+import com.example.ui.components.OwnDeviceHostSetupCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.PlayStyleSelectorCard
 import com.example.ui.components.QuickAddRecentPlayersSection
+import com.example.ui.components.RoomRelaySettingsDialog
 import com.example.ui.viewmodel.JustOneSetupUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -102,9 +108,20 @@ fun JustOneSetupScreen(
     onClearPacks: () -> Unit,
     onStartGame: () -> Unit,
     onBackToHub: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    roomHostName: String = "",
+    onRoomHostNameChange: (String) -> Unit = {},
+    roomRelayUrl: String = "",
+    roomGuestBaseUrl: String = DEFAULT_GUEST_PWA_BASE_URL,
+    roomError: String? = null,
+    isOpeningRoom: Boolean = false,
+    onSaveRelayConfig: (String, String) -> Unit = { _, _ -> },
+    onPrefillHostName: () -> Unit = {},
+    onOpenQrRoom: () -> Unit = {}
 ) {
     var showGuideSheet by remember { mutableStateOf(false) }
+    var ownDeviceMode by remember { mutableStateOf(false) }
+    var showRelayDialog by remember { mutableStateOf(false) }
 
     val selectedPacks = remember(wordPacks, setupState.selectedWordPackIds) {
         wordPacks.filter { it.id in setupState.selectedWordPackIds }
@@ -120,10 +137,19 @@ fun JustOneSetupScreen(
     val resolvedDeckSize = remember(setupState.circlePlayers.size, setupState.deckLengthMode) {
         resolveJustOneDeckSize(setupState.circlePlayers.size, setupState.deckLengthMode)
     }
-    val canStart = setupState.circlePlayers.size >= 3 && uniqueWordCount >= 5
+    val canStartLocal = setupState.circlePlayers.size >= 3 && uniqueWordCount >= 5
+    val canOpenRoom = uniqueWordCount >= 5 && roomRelayUrl.isNotBlank() && !isOpeningRoom
 
     if (showGuideSheet) {
         JustOneHowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
+    if (showRelayDialog) {
+        RoomRelaySettingsDialog(
+            initialRelayUrl = roomRelayUrl,
+            initialGuestBaseUrl = roomGuestBaseUrl,
+            onSave = onSaveRelayConfig,
+            onDismiss = { showRelayDialog = false }
+        )
     }
 
     Box(
@@ -194,9 +220,35 @@ fun JustOneSetupScreen(
                     }
                 }
 
-                // Circle Players Card
+                // Play Style Selector (Pass & Play vs Own-Device QR Room)
                 item {
-                    PastelCard(modifier = Modifier.fillMaxWidth()) {
+                    PlayStyleSelectorCard(
+                        ownDeviceMode = ownDeviceMode,
+                        onSelectOwnDeviceMode = { enableRoom ->
+                            ownDeviceMode = enableRoom
+                            if (enableRoom) onPrefillHostName()
+                        },
+                        onOpenRelaySettings = { showRelayDialog = true },
+                        testTagPrefix = "just_one"
+                    )
+                }
+
+                // Circle Players Card or QR Host Card
+                if (ownDeviceMode) {
+                    item {
+                        OwnDeviceHostSetupCard(
+                            hostName = roomHostName,
+                            onHostNameChange = onRoomHostNameChange,
+                            recentPlayers = recentPlayers,
+                            relayUrl = roomRelayUrl,
+                            roomError = roomError,
+                            onOpenRelaySettings = { showRelayDialog = true },
+                            testTagPrefix = "just_one"
+                        )
+                    }
+                } else {
+                    item {
+                        PastelCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -423,9 +475,11 @@ fun JustOneSetupScreen(
                         }
                     }
                 }
+                }
 
-                // Clue Input Style Selector
-                item {
+                // Clue Input Style Selector (Pass & Play only)
+                if (!ownDeviceMode) {
+                    item {
                     PastelCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -462,6 +516,7 @@ fun JustOneSetupScreen(
                             }
                         }
                     }
+                }
                 }
 
                 // Deck Length Selector
@@ -657,40 +712,86 @@ fun JustOneSetupScreen(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (!canStart) {
-                        val reason = when {
-                            setupState.circlePlayers.size < 3 ->
-                                "Add ${3 - setupState.circlePlayers.size} more player(s) to start"
-                            else -> "Select word packs with at least 5 unique words"
+                    if (ownDeviceMode) {
+                        if (!canOpenRoom) {
+                            val reason = when {
+                                roomRelayUrl.isBlank() -> "Configure your Cloudflare Worker URL in Relay Settings to open QR rooms"
+                                isOpeningRoom -> "Connecting to Cloudflare relay…"
+                                else -> "Select word packs with at least 5 unique words"
+                            }
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            text = reason,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Button(
-                        onClick = onStartGame,
-                        enabled = canStart,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("just_one_start_button"),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Start $resolvedDeckSize-Card Game",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Button(
+                            onClick = onOpenQrRoom,
+                            enabled = canOpenRoom,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("just_one_open_qr_room_button"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            )
+                        ) {
+                            if (isOpeningRoom) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onSecondary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCode2,
+                                    contentDescription = null
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isOpeningRoom) "Opening QR Room…" else "Open QR Room",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    } else {
+                        if (!canStartLocal) {
+                            val reason = when {
+                                setupState.circlePlayers.size < 3 ->
+                                    "Add ${3 - setupState.circlePlayers.size} more player(s) to start"
+                                else -> "Select word packs with at least 5 unique words"
+                            }
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = onStartGame,
+                            enabled = canStartLocal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("just_one_start_button"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Start $resolvedDeckSize-Card Game",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
             }

@@ -51,6 +51,12 @@ import {
   mergeRemoteCatalogIntoOverlays,
   resolveGitHubCatalogUrl
 } from "../src/sync.js";
+import { encodeQrMatrix, renderQrSvg } from "../src/qr.js";
+import {
+  buildGuestJoinUrl,
+  normalizeRelayHttpUrl,
+  relayHttpToWsUrl
+} from "../src/room-client.js";
 
 test("built-in catalog has 19 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
   assert.equal(BUILT_IN_PACKS.length, 19);
@@ -377,3 +383,31 @@ test("werewolf resolveCanonicalNightSwaps runs Robber -> Troublemaker -> Drunk r
   assert.deepEqual(skipped.centerCards.map((c) => c.id), center.map((c) => c.id));
 });
 
+test("qr encoder produces scannable finder-anchored square matrix and svg for invite urls", () => {
+  const inviteUrl = buildGuestJoinUrl({
+    guestBaseUrl: "https://natevanwho.github.io/Party-Games/",
+    roomCode: "mint",
+    relayUrl: "party-games-relay.user.workers.dev/"
+  });
+  assert.equal(
+    inviteUrl,
+    "https://natevanwho.github.io/Party-Games/?room=MINT&r=party-games-relay.user.workers.dev"
+  );
+  assert.equal(normalizeRelayHttpUrl("wss://my-relay.workers.dev/"), "https://my-relay.workers.dev");
+  assert.equal(relayHttpToWsUrl("https://my-relay.workers.dev"), "wss://my-relay.workers.dev");
+  assert.equal(relayHttpToWsUrl("http://127.0.0.1:8787"), "ws://127.0.0.1:8787");
+
+  const grid = encodeQrMatrix(inviteUrl);
+  assert.ok(grid.length >= 29);
+  assert.equal(grid[0].length, grid.length);
+  // Top-left 7x7 finder corners must be dark
+  assert.equal(grid[0][0], 1);
+  assert.equal(grid[0][6], 1);
+  assert.equal(grid[6][0], 1);
+  assert.equal(grid[1][1], 0);
+  assert.equal(grid[3][3], 1);
+
+  const svgStr = renderQrSvg(inviteUrl, 200);
+  assert.ok(svgStr.includes("<svg"));
+  assert.ok(svgStr.includes("<rect"));
+});

@@ -29,7 +29,11 @@ export function renderJustOneScreen(state) {
     const selectedPacks = wordPacks.filter((p) => jo.selectedWordPackIds.has(p.id));
     const uniqueWords = new Set(selectedPacks.flatMap((p) => p.wordItems.map((w) => w.word.trim().toLowerCase()))).size;
     const deckSize = resolveJustOneDeckSize(jo.circlePlayers.length || 3, jo.deckLengthMode);
-    const canStart = jo.circlePlayers.length >= 3 && uniqueWords >= 5;
+    const isOwnDevice = jo.playStyle === "OWN_DEVICE";
+    const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+    const canStart = isOwnDevice
+      ? (jo.hostNameInput || "").trim().length > 0 && uniqueWords >= 5 && Boolean(relayUrl) && !state.room?.isConnecting
+      : jo.circlePlayers.length >= 3 && uniqueWords >= 5;
     const quickNames = recent.filter((r) => !jo.circlePlayers.some((p) => p.toLowerCase() === r.toLowerCase()));
 
     return `
@@ -45,6 +49,37 @@ export function renderJustOneScreen(state) {
         </div>
 
         <div class="screen-scroll with-sticky-footer">
+          <div class="card secondary-tint">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Play Style</div>
+              <button type="button" class="btn-text" id="jo-room-settings-btn" style="min-height:36px; padding:4px 8px; color:var(--secondary);">${svg.settings} <span>Relay</span></button>
+            </div>
+            <div class="flow-row">
+              <button type="button" class="chip ${!isOwnDevice ? "selected-secondary" : ""}" data-jo-play-style="PASS_AND_PLAY">Pass &amp; Play (1 Phone)</button>
+              <button type="button" class="chip ${isOwnDevice ? "selected-secondary" : ""}" data-jo-play-style="OWN_DEVICE">${svg.qrCode} <span>Own-Device Room (QR)</span></button>
+            </div>
+            <div class="muted-text">
+              ${
+                isOwnDevice
+                  ? "Host opens a QR room &amp; plays in the circle too—guests scan the QR code to join in their browser."
+                  : "Pass one device around the circle (works 100% offline)."
+              }
+            </div>
+          </div>
+
+          ${
+            isOwnDevice
+              ? `
+            <div class="card">
+              <div style="font-weight:750; font-size:17px;">Your Host Name (Plays in Circle)</div>
+              <input id="jo-host-name" class="field secondary" type="text" maxlength="24" placeholder="Enter your name" value="${escapeHtml(jo.hostNameInput)}" autocomplete="off" />
+              <div class="row-between">
+                <span class="muted-text">${relayUrl ? "Cloudflare relay ready" : "Configure Cloudflare Worker URL first"}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="jo-open-relay-modal">${relayUrl ? "Edit Relay" : "Set Relay URL"}</button>
+              </div>
+            </div>
+          `
+              : `
           <div class="card">
             <div class="row-between">
               <div style="font-weight:750; font-size:17px;">Players (Circle Order)</div>
@@ -100,21 +135,29 @@ export function renderJustOneScreen(state) {
                 : ""
             }
           </div>
+          `
+          }
 
           <div class="card">
-            <div style="font-weight:750; font-size:17px;">Clue Style</div>
-            <div class="flow-row">
-              <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PASS_AND_PLAY ? "selected-secondary" : ""}" data-jo-input-mode="PASS_AND_PLAY">Pass &amp; Play on Device</button>
-              <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PAPER ? "selected-secondary" : ""}" data-jo-input-mode="PAPER">Paper Mode (Reveal for Writers)</button>
-            </div>
-            <div class="divider"></div>
+            ${
+              !isOwnDevice
+                ? `
+              <div style="font-weight:750; font-size:17px;">Clue Style</div>
+              <div class="flow-row">
+                <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PASS_AND_PLAY ? "selected-secondary" : ""}" data-jo-input-mode="PASS_AND_PLAY">Pass &amp; Play on Device</button>
+                <button type="button" class="chip ${jo.inputMode === JustOneInputMode.PAPER ? "selected-secondary" : ""}" data-jo-input-mode="PAPER">Paper Mode (Reveal for Writers)</button>
+              </div>
+              <div class="divider"></div>
+            `
+                : ""
+            }
             <div style="font-weight:750; font-size:17px;">Deck Length</div>
             <div class="flow-row">
               <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS ? "selected-secondary" : ""}" data-jo-deck-mode="AUTO_13_OR_TWO_TURNS">Auto (13 · 2× if 8+)</button>
               <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.CLASSIC_13 ? "selected-secondary" : ""}" data-jo-deck-mode="CLASSIC_13">Classic 13</button>
               <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.TWO_TURNS_EACH ? "selected-secondary" : ""}" data-jo-deck-mode="TWO_TURNS_EACH">2 Turns Each</button>
             </div>
-            <div class="muted-text">Active deck for ${jo.circlePlayers.length || 3} players: <strong>${deckSize} cards</strong></div>
+            <div class="muted-text">${isOwnDevice ? "Deck adjusts automatically when all guests join." : `Active deck for ${jo.circlePlayers.length || 3} players: <strong>${deckSize} cards</strong>`}</div>
           </div>
 
           <div class="card">
@@ -139,10 +182,30 @@ export function renderJustOneScreen(state) {
         </div>
 
         <div class="sticky-footer">
-          ${!canStart ? `<div class="muted-text">${jo.circlePlayers.length < 3 ? "Add at least 3 players to start." : "Select packs with at least 5 words."}</div>` : ""}
-          <button type="button" class="btn btn-secondary full" id="jo-start-game" ${canStart ? "" : "disabled"}>
-            ${svg.play} <span>Start ${deckSize}-Card Game</span>
-          </button>
+          ${
+            !canStart
+              ? `<div class="muted-text">${
+                  isOwnDevice
+                    ? !relayUrl
+                      ? "Set your Cloudflare Worker URL in Relay Settings to open a QR room."
+                      : !(jo.hostNameInput || "").trim()
+                      ? "Enter your Host name to open the room."
+                      : "Select packs with at least 5 words."
+                    : jo.circlePlayers.length < 3
+                    ? "Add at least 3 players to start."
+                    : "Select packs with at least 5 words."
+                }</div>`
+              : ""
+          }
+          ${
+            isOwnDevice
+              ? `<button type="button" class="btn btn-secondary full" id="jo-open-qr-room" ${canStart ? "" : "disabled"}>
+                  ${svg.qrCode} <span>${state.room?.isConnecting ? "Creating Room..." : "Open QR Room"}</span>
+                </button>`
+              : `<button type="button" class="btn btn-secondary full" id="jo-start-game" ${canStart ? "" : "disabled"}>
+                  ${svg.play} <span>Start ${deckSize}-Card Game</span>
+                </button>`
+          }
         </div>
       </div>
     `;
@@ -511,6 +574,22 @@ export function bindJustOneEvents(container, state, actions) {
   });
 
   if (jo.phase === "SETUP") {
+    container.querySelectorAll("[data-jo-play-style]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.joSetPlayStyle(btn.getAttribute("data-jo-play-style")));
+    });
+    document.getElementById("jo-room-settings-btn")?.addEventListener("click", () => actions.roomOpenRelaySettings());
+    document.getElementById("jo-open-relay-modal")?.addEventListener("click", () => actions.roomOpenRelaySettings());
+    const hostInput = document.getElementById("jo-host-name");
+    hostInput?.addEventListener("input", (e) => {
+      jo.hostNameInput = e.target.value;
+      const openBtn = document.getElementById("jo-open-qr-room");
+      if (openBtn) {
+        const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+        openBtn.disabled = !jo.hostNameInput.trim() || !relayUrl || Boolean(state.room?.isConnecting);
+      }
+    });
+    document.getElementById("jo-open-qr-room")?.addEventListener("click", () => actions.joOpenQrRoom());
+
     const input = document.getElementById("jo-player-input");
     input?.addEventListener("input", (e) => actions.joSetPlayerInput(e.target.value, false));
     input?.addEventListener("keydown", (e) => {

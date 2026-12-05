@@ -11,6 +11,8 @@ const PRECACHE_URLS = [
   "./src/app.js",
   "./src/catalog.js",
   "./src/logic.js",
+  "./src/qr.js",
+  "./src/room-client.js",
   "./src/storage.js",
   "./src/sync.js",
   "./src/icons.js",
@@ -22,7 +24,8 @@ const PRECACHE_URLS = [
   "./src/views/mafia.js",
   "./src/views/act-your-age.js",
   "./src/views/werewolf.js",
-  "./src/views/packs.js"
+  "./src/views/packs.js",
+  "./src/views/room.js"
 ];
 
 self.addEventListener("install", (event) => {

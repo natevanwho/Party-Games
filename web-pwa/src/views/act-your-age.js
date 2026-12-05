@@ -37,9 +37,13 @@ export function renderActYourAgeScreen(state) {
 
   if (aya.phase === "SETUP") {
     const count = aya.circlePlayers.length;
-    const minCardsNeeded = Math.max(MIN_ACT_YOUR_AGE_PLAYERS, count) * ACT_YOUR_AGE_HAND_SIZE;
+    const isOwnDevice = aya.playStyle === "OWN_DEVICE";
+    const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+    const minCardsNeeded = Math.max(MIN_ACT_YOUR_AGE_PLAYERS, isOwnDevice ? MIN_ACT_YOUR_AGE_PLAYERS : count) * ACT_YOUR_AGE_HAND_SIZE;
     const hasEnoughCards = allCards.length >= minCardsNeeded;
-    const canStart = count >= MIN_ACT_YOUR_AGE_PLAYERS && hasEnoughCards;
+    const canStart = isOwnDevice
+      ? (aya.hostNameInput || "").trim().length > 0 && hasEnoughCards && Boolean(relayUrl) && !state.room?.isConnecting
+      : count >= MIN_ACT_YOUR_AGE_PLAYERS && hasEnoughCards;
     const quickNames = recent.filter(
       (r) => !aya.circlePlayers.some((p) => p.toLowerCase() === r.toLowerCase())
     );
@@ -58,6 +62,37 @@ export function renderActYourAgeScreen(state) {
         </div>
 
         <div class="screen-scroll with-sticky-footer">
+          <div class="card secondary-tint">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Play Style</div>
+              <button type="button" class="btn-text" id="aya-room-settings-btn" style="min-height:36px; padding:4px 8px; color:var(--secondary);">${svg.settings} <span>Relay</span></button>
+            </div>
+            <div class="flow-row">
+              <button type="button" class="chip ${!isOwnDevice ? "selected-secondary" : ""}" data-aya-play-style="PASS_AND_PLAY">Pass &amp; Play (1 Phone)</button>
+              <button type="button" class="chip ${isOwnDevice ? "selected-secondary" : ""}" data-aya-play-style="OWN_DEVICE">${svg.qrCode} <span>Own-Device Room (QR)</span></button>
+            </div>
+            <div class="muted-text">
+              ${
+                isOwnDevice
+                  ? "Everyone holds their own 5-card hand, picks secretly at once, reads aloud around the circle, and submits secret guesses simultaneously."
+                  : "Pass one device around the circle (works 100% offline)."
+              }
+            </div>
+          </div>
+
+          ${
+            isOwnDevice
+              ? `
+            <div class="card">
+              <div style="font-weight:750; font-size:17px;">Your Host Name (Plays in Circle)</div>
+              <input id="aya-host-name" class="field secondary" type="text" maxlength="24" placeholder="Enter your name" value="${escapeHtml(aya.hostNameInput)}" autocomplete="off" />
+              <div class="row-between">
+                <span class="muted-text">${relayUrl ? "Cloudflare relay ready" : "Configure Cloudflare Worker URL first"}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="aya-open-relay-modal">${relayUrl ? "Edit Relay" : "Set Relay URL"}</button>
+              </div>
+            </div>
+          `
+              : `
           <div class="card">
             <div class="row-between">
               <div style="font-weight:750; font-size:17px;">Players (Circle Order)</div>
@@ -107,6 +142,8 @@ export function renderActYourAgeScreen(state) {
                 : ""
             }
           </div>
+          `
+          }
 
           <div class="card">
             <div class="row-between">
@@ -114,7 +151,7 @@ export function renderActYourAgeScreen(state) {
                 <span style="color:var(--secondary); display:inline-flex;">${svg.repeat}</span>
                 <div style="font-weight:750; font-size:17px;">Circle Rotations</div>
               </div>
-              ${count >= MIN_ACT_YOUR_AGE_PLAYERS ? `<span class="pill secondary">${totalTurns} total turns</span>` : ""}
+              ${!isOwnDevice && count >= MIN_ACT_YOUR_AGE_PLAYERS ? `<span class="pill secondary">${totalTurns} total turns</span>` : ""}
             </div>
             <div class="muted-text">Each player becomes the Actor once per rotation.</div>
             <div class="flow-row">
@@ -139,12 +176,28 @@ export function renderActYourAgeScreen(state) {
         <div class="sticky-footer">
           ${
             !canStart
-              ? `<div class="muted-text">${count < MIN_ACT_YOUR_AGE_PLAYERS ? `Add at least ${MIN_ACT_YOUR_AGE_PLAYERS} players to start.` : `Need at least ${minCardsNeeded} Act Your Age questions in Packs.`}</div>`
+              ? `<div class="muted-text">${
+                  isOwnDevice
+                    ? !relayUrl
+                      ? "Set your Cloudflare Worker URL in Relay Settings to open a QR room."
+                      : !(aya.hostNameInput || "").trim()
+                      ? "Enter your Host name to open the room."
+                      : `Need at least ${minCardsNeeded} Act Your Age questions in Packs.`
+                    : count < MIN_ACT_YOUR_AGE_PLAYERS
+                    ? `Add at least ${MIN_ACT_YOUR_AGE_PLAYERS} players to start.`
+                    : `Need at least ${minCardsNeeded} Act Your Age questions in Packs.`
+                }</div>`
               : ""
           }
-          <button type="button" class="btn btn-secondary full" id="aya-start-game" ${canStart ? "" : "disabled"}>
-            ${svg.play} <span>Start Game</span>
-          </button>
+          ${
+            isOwnDevice
+              ? `<button type="button" class="btn btn-secondary full" id="aya-open-qr-room" ${canStart ? "" : "disabled"}>
+                  ${svg.qrCode} <span>${state.room?.isConnecting ? "Creating Room..." : "Open QR Room"}</span>
+                </button>`
+              : `<button type="button" class="btn btn-secondary full" id="aya-start-game" ${canStart ? "" : "disabled"}>
+                  ${svg.play} <span>Start Game</span>
+                </button>`
+          }
         </div>
       </div>
     `;
@@ -569,6 +622,22 @@ export function bindActYourAgeEvents(container, state, actions) {
   });
 
   if (aya.phase === "SETUP") {
+    container.querySelectorAll("[data-aya-play-style]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.ayaSetPlayStyle(btn.getAttribute("data-aya-play-style")));
+    });
+    document.getElementById("aya-room-settings-btn")?.addEventListener("click", () => actions.roomOpenRelaySettings());
+    document.getElementById("aya-open-relay-modal")?.addEventListener("click", () => actions.roomOpenRelaySettings());
+    const hostInput = document.getElementById("aya-host-name");
+    hostInput?.addEventListener("input", (e) => {
+      aya.hostNameInput = e.target.value;
+      const openBtn = document.getElementById("aya-open-qr-room");
+      if (openBtn) {
+        const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+        openBtn.disabled = !aya.hostNameInput.trim() || !relayUrl || Boolean(state.room?.isConnecting);
+      }
+    });
+    document.getElementById("aya-open-qr-room")?.addEventListener("click", () => actions.ayaOpenQrRoom());
+
     const input = document.getElementById("aya-player-input");
     input?.addEventListener("input", (e) => actions.ayaSetPlayerInput(e.target.value));
     input?.addEventListener("keydown", (e) => {

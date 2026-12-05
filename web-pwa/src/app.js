@@ -41,6 +41,15 @@ import {
   validateMafiaRoleConfig,
   validateWerewolfSetup
 } from "./logic.js";
+import {
+  PartyRoomSocketClient,
+  clearRoomSession,
+  createCloudflareRoom,
+  loadRoomSession,
+  lookupCloudflareRoom,
+  normalizeRelayHttpUrl,
+  saveRoomSession
+} from "./room-client.js";
 import { buildAllPacks, loadPersistedData, savePersistedData } from "./storage.js";
 import { fetchAndSyncGitHubCatalog, resolveGitHubCatalogUrl } from "./sync.js";
 import {
@@ -55,6 +64,7 @@ import { bindImposterEvents, renderImposterScreen } from "./views/imposter.js";
 import { bindJustOneEvents, renderJustOneScreen } from "./views/just-one.js";
 import { bindMafiaEvents, renderMafiaScreen } from "./views/mafia.js";
 import { bindPacksEvents, renderPacksScreen } from "./views/packs.js";
+import { bindRoomEvents, renderRoomScreen, showRoomRelaySettingsModal } from "./views/room.js";
 import { bindWerewolfEvents, renderWerewolfScreen } from "./views/werewolf.js";
 
 const appRoot = document.getElementById("app");
@@ -64,6 +74,8 @@ let werewolfDayTimerId = null;
 let werewolfCueToken = 0;
 let werewolfSpeechToken = 0;
 let werewolfPendingCueContinuation = null;
+let roomSocketClient = null;
+let lastRoomTurnKey = "";
 
 const state = {
   route: "home", // "home" | "packs" | "imposter" | "just-one" | "empire" | "mafia" | "act-your-age"
@@ -89,7 +101,28 @@ const state = {
       lastUpdatedPacksCount: 0,
       lastSourceUsed: null
     },
+    roomConfig: {
+      relayUrl: "",
+      guestBaseUrl: ""
+    },
     installDismissed: false
+  },
+  room: {
+    overrideRelayUrl: "",
+    joinCodeInput: "",
+    joinNameInput: "",
+    reclaimSeat: false,
+    joinError: null,
+    isConnecting: false,
+    connectionStatus: "idle", // "idle" | "connecting" | "reconnecting" | "connected" | "error"
+    connectionMessage: "",
+    hostNameEdit: "",
+    roomState: null,
+    unlockedSecretKey: "",
+    joClueDrafts: ["", ""],
+    ayaSelectedCardId: null,
+    ayaGuessDraft: "30",
+    ayaRecapExpanded: false
   },
   allPacks: [],
   recentlyUsedImposterKeys: [],
@@ -119,6 +152,8 @@ const state = {
   },
   justOne: {
     phase: "SETUP",
+    playStyle: "PASS_AND_PLAY",
+    hostNameInput: "",
     circlePlayers: [],
     playerNameInput: "",
     inputMode: JustOneInputMode.PASS_AND_PLAY,
@@ -193,6 +228,8 @@ const state = {
   },
   actYourAge: {
     phase: "SETUP",
+    playStyle: "PASS_AND_PLAY",
+    hostNameInput: "",
     circlePlayers: [],
     playerNameInput: "",
     rotationsCount: 3,
@@ -911,6 +948,20 @@ const actions = {
     state.justOne.inputMode = mode;
     render();
   },
+  joSetPlayStyle(style) {
+    state.justOne.playStyle = style;
+    if (style === "OWN_DEVICE" && !state.justOne.hostNameInput.trim()) {
+      state.justOne.hostNameInput = state.persisted.recentPlayers?.[0] ?? "";
+    }
+    render();
+  },
+  async joOpenQrRoom() {
+    const relayUrl = getEffectiveRoomRelayUrl();
+    const hostName = (state.justOne.hostNameInput || "").trim();
+    const pool = actions.joGetWordPool();
+    if (!relayUrl || !hostName || pool.length < 5 || state.room.isConnecting) return;
+    await hostCreateAndConnectRoom({ gameType: "just_one", hostName, relayUrl });
+  },
   joSetDeckLengthMode(mode) {
     state.justOne.deckLengthMode = mode;
     render();
@@ -1626,6 +1677,22 @@ const actions = {
   ayaSetRotations(rot) {
     state.actYourAge.rotationsCount = Math.max(1, Math.min(3, rot));
     render();
+  },
+  ayaSetPlayStyle(style) {
+    state.actYourAge.playStyle = style;
+    if (style === "OWN_DEVICE" && !state.actYourAge.hostNameInput.trim()) {
+      state.actYourAge.hostNameInput = state.persisted.recentPlayers?.[0] ?? "";
+    }
+    render();
+  },
+  async ayaOpenQrRoom() {
+    const relayUrl = getEffectiveRoomRelayUrl();
+    const hostName = (state.actYourAge.hostNameInput || "").trim();
+    const cards = extractActYourAgeCards(state.allPacks);
+    if (!relayUrl || !hostName || cards.length < MIN_ACT_YOUR_AGE_PLAYERS * ACT_YOUR_AGE_HAND_SIZE || state.room.isConnecting) {
+      return;
+    }
+    await hostCreateAndConnectRoom({ gameType: "act_your_age", hostName, relayUrl });
   },
   ayaStartGame() {
     const aya = state.actYourAge;
@@ -2445,11 +2512,227 @@ const actions = {
     persist();
     render();
     showToast("Custom pack deleted.");
+  },
+
+  // ==================== OWN-DEVICE QR ROOMS ====================
+  roomOpenRelaySettings() {
+    showRoomRelaySettingsModal(state, actions);
+  },
+  roomSaveConfig(relayUrl, guestBaseUrl) {
+    const cleanRelay = normalizeRelayHttpUrl(relayUrl);
+    const cleanBase = String(guestBaseUrl || "").trim();
+    state.persisted.roomConfig = { relayUrl: cleanRelay, guestBaseUrl: cleanBase };
+    state.room.overrideRelayUrl = "";
+    persist();
+    render();
+    showToast("Room relay settings saved.");
+  },
+  roomRerender() {
+    render();
+  },
+  roomSend(payload) {
+    const ok = roomSocketClient?.send(payload);
+    if (!ok) {
+      showToast("Reconnecting to room...");
+      roomSocketClient?.reconnectNowIfNeeded();
+    }
+  },
+  async roomJoinGuest() {
+    const relayUrl = getEffectiveRoomRelayUrl();
+    const roomCode = state.room.joinCodeInput.trim().toUpperCase();
+    const joinName = state.room.joinNameInput.trim();
+    if (!relayUrl || roomCode.length !== 4 || !joinName || state.room.isConnecting) return;
+
+    state.room.isConnecting = true;
+    state.room.joinError = null;
+    render();
+    try {
+      await lookupCloudflareRoom({ relayUrl, roomCode });
+      ensureRoomClient().connect({
+        relayUrl,
+        roomCode,
+        joinName,
+        reclaim: state.room.reclaimSeat
+      });
+    } catch (err) {
+      state.room.isConnecting = false;
+      state.room.joinError = err?.message || "Could not join room.";
+      render();
+    }
+  },
+  roomRetryConnection() {
+    roomSocketClient?.reconnectNowIfNeeded();
+  },
+  roomHostStartGame() {
+    const rs = state.room.roomState;
+    if (!rs || !rs.isHost) return;
+    if (rs.gameType === "just_one") {
+      const words = actions.joGetWordPool().map((w) => ({
+        id: w.id,
+        category: w.category,
+        word: w.word
+      }));
+      actions.roomSend({
+        type: "START_JUST_ONE",
+        deckLengthMode: state.justOne.deckLengthMode,
+        words
+      });
+    } else if (rs.gameType === "act_your_age") {
+      const cards = extractActYourAgeCards(state.allPacks).map((c) => ({
+        id: c.id,
+        category: c.category,
+        question: c.question
+      }));
+      actions.roomSend({
+        type: "START_ACT_YOUR_AGE",
+        rotations: state.actYourAge.rotationsCount,
+        cards
+      });
+    }
+  },
+  roomLeave(asHostEnd = false) {
+    if (asHostEnd) {
+      roomSocketClient?.send({ type: "END_ROOM" });
+    }
+    resetRoomClientState(true);
+    state.route = "home";
+    render();
+  },
+  roomEndForAll() {
+    roomSocketClient?.send({ type: "END_ROOM" });
+    resetRoomClientState(true);
+    state.route = "home";
+    render();
   }
 };
 
+function getEffectiveRoomRelayUrl() {
+  return normalizeRelayHttpUrl(state.room.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "");
+}
+
+function resetRoomClientState(clearSavedSession = false) {
+  roomSocketClient?.disconnect({ keepIntentional: true });
+  if (clearSavedSession) clearRoomSession();
+  state.room.isConnecting = false;
+  state.room.connectionStatus = "idle";
+  state.room.connectionMessage = "";
+  state.room.roomState = null;
+  state.room.unlockedSecretKey = "";
+  state.room.joClueDrafts = ["", ""];
+  state.room.ayaSelectedCardId = null;
+  state.room.ayaGuessDraft = "30";
+  state.room.ayaRecapExpanded = false;
+  lastRoomTurnKey = "";
+}
+
+function ensureRoomClient() {
+  if (roomSocketClient) return roomSocketClient;
+  roomSocketClient = new PartyRoomSocketClient({
+    onStatusChange(status, message) {
+      state.room.connectionStatus = status;
+      state.room.connectionMessage = message || "";
+      if (state.route === "room") render();
+    },
+    onWelcome(msg) {
+      state.room.isConnecting = false;
+      state.room.joinError = null;
+      const relayUrl = getEffectiveRoomRelayUrl();
+      if (msg.roomCode && msg.token && relayUrl) {
+        saveRoomSession({
+          relayUrl,
+          roomCode: msg.roomCode,
+          token: msg.token,
+          playerId: msg.playerId,
+          isHost: Boolean(msg.isHost)
+        });
+      }
+      if (!msg.isHost && state.room.joinNameInput.trim()) {
+        const clean = state.room.joinNameInput.trim();
+        const existing = state.persisted.recentPlayers ?? [];
+        if (!existing.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+          state.persisted.recentPlayers = [clean, ...existing].slice(0, 16);
+          persist();
+        }
+      }
+      if (state.route !== "room") {
+        state.route = "room";
+      }
+      render();
+    },
+    onState(rs) {
+      state.room.isConnecting = false;
+      state.room.roomState = rs;
+      if (!state.room.hostNameEdit && rs?.isHost) {
+        state.room.hostNameEdit = rs.myName || "";
+      }
+      const turnKey = rs?.justOne
+        ? `jo_${rs.justOne.cardNumberInGame}_${rs.justOne.phase}`
+        : rs?.actYourAge
+        ? `aya_${rs.actYourAge.turnNumber}_${rs.actYourAge.phase}`
+        : rs?.status || "";
+      if (turnKey && turnKey !== lastRoomTurnKey) {
+        lastRoomTurnKey = turnKey;
+        state.room.joClueDrafts = ["", ""];
+        state.room.ayaSelectedCardId = null;
+        state.room.ayaGuessDraft = "30";
+        state.room.ayaRecapExpanded = false;
+      }
+      if (state.route === "room") {
+        render();
+      }
+    },
+    onError(message) {
+      state.room.isConnecting = false;
+      if (!state.room.roomState) {
+        state.room.joinError = message;
+      }
+      showToast(message);
+      if (state.route === "room") render();
+    },
+    onRoomEnded(reason) {
+      resetRoomClientState(true);
+      showToast(reason || "The Host ended the room.");
+      if (state.route === "room") {
+        state.route = "home";
+        render();
+      }
+    }
+  });
+  return roomSocketClient;
+}
+
+async function hostCreateAndConnectRoom({ gameType, hostName, relayUrl }) {
+  state.room.isConnecting = true;
+  state.room.hostNameEdit = hostName;
+  render();
+  try {
+    const created = await createCloudflareRoom({ relayUrl, gameType, hostName });
+    state.room.overrideRelayUrl = relayUrl;
+    state.route = "room";
+    ensureRoomClient().connect({
+      relayUrl,
+      roomCode: created.roomCode,
+      token: created.hostToken
+    });
+    render();
+  } catch (err) {
+    state.room.isConnecting = false;
+    showToast(err?.message || "Could not create Cloudflare room.");
+    render();
+  }
+}
+
 function render() {
   if (!appRoot) return;
+  const activeEl = document.activeElement;
+  const focusedId = activeEl && appRoot.contains(activeEl) ? activeEl.id : null;
+  const focusedClueAttr =
+    !focusedId && activeEl && appRoot.contains(activeEl)
+      ? activeEl.getAttribute?.("data-room-jo-clue") ?? activeEl.getAttribute?.("data-jo-clue-draft")
+      : null;
+  const selStart = typeof activeEl?.selectionStart === "number" ? activeEl.selectionStart : null;
+  const selEnd = typeof activeEl?.selectionEnd === "number" ? activeEl.selectionEnd : null;
+
   let html = "";
   if (state.route === "home") html = renderHomeScreen(state);
   else if (state.route === "packs") html = renderPacksScreen(state);
@@ -2459,6 +2742,7 @@ function render() {
   else if (state.route === "mafia") html = renderMafiaScreen(state);
   else if (state.route === "act-your-age") html = renderActYourAgeScreen(state);
   else if (state.route === "werewolf") html = renderWerewolfScreen(state);
+  else if (state.route === "room") html = renderRoomScreen(state);
 
   appRoot.innerHTML = html;
 
@@ -2475,18 +2759,90 @@ function render() {
   else if (state.route === "mafia") bindMafiaEvents(appRoot, state, actions);
   else if (state.route === "act-your-age") bindActYourAgeEvents(appRoot, state, actions);
   else if (state.route === "werewolf") bindWerewolfEvents(appRoot, state, actions);
+  else if (state.route === "room") bindRoomEvents(appRoot, state, actions);
+
+  if (focusedId) {
+    const nextEl = document.getElementById(focusedId);
+    if (nextEl) {
+      nextEl.focus({ preventScroll: true });
+      if (selStart !== null && typeof nextEl.setSelectionRange === "function") {
+        try {
+          nextEl.setSelectionRange(selStart, selEnd ?? selStart);
+        } catch {
+          // Ignore non-selectable inputs
+        }
+      }
+    }
+  } else if (focusedClueAttr !== null) {
+    const nextEl =
+      appRoot.querySelector(`[data-room-jo-clue="${focusedClueAttr}"]`) ||
+      appRoot.querySelector(`[data-jo-clue-draft="${focusedClueAttr}"]`);
+    if (nextEl) {
+      nextEl.focus({ preventScroll: true });
+      if (selStart !== null && typeof nextEl.setSelectionRange === "function") {
+        try {
+          nextEl.setSelectionRange(selStart, selEnd ?? selStart);
+        } catch {
+          // Ignore
+        }
+      }
+    }
+  }
 }
 
 async function init() {
   state.persisted = await loadPersistedData();
   syncPackSelections();
+
+  const urlParams =
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const queryRoom = urlParams?.get("room")?.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || "";
+  const queryRelay = urlParams?.get("r")?.trim() || "";
+  if (queryRelay) {
+    const normalized = normalizeRelayHttpUrl(queryRelay);
+    state.room.overrideRelayUrl = normalized;
+    if (!state.persisted.roomConfig?.relayUrl) {
+      state.persisted.roomConfig = {
+        ...state.persisted.roomConfig,
+        relayUrl: normalized
+      };
+      persist();
+    }
+  }
+
+  const savedSession = loadRoomSession();
+  if (queryRoom && queryRoom.length === 4) {
+    state.room.joinCodeInput = queryRoom;
+    state.route = "room";
+    if (savedSession && savedSession.roomCode === queryRoom && (savedSession.relayUrl || getEffectiveRoomRelayUrl())) {
+      ensureRoomClient().connect({
+        relayUrl: savedSession.relayUrl || getEffectiveRoomRelayUrl(),
+        roomCode: savedSession.roomCode,
+        token: savedSession.token
+      });
+    }
+  } else if (savedSession && savedSession.token && savedSession.relayUrl) {
+    state.route = "room";
+    ensureRoomClient().connect({
+      relayUrl: savedSession.relayUrl,
+      roomCode: savedSession.roomCode,
+      token: savedSession.token
+    });
+  }
+
   render();
 
   window.addEventListener("online", () => {
-    if (state.route === "packs") render();
+    roomSocketClient?.reconnectNowIfNeeded();
+    if (state.route === "packs" || state.route === "room") render();
   });
   window.addEventListener("offline", () => {
-    if (state.route === "packs") render();
+    if (state.route === "packs" || state.route === "room") render();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      roomSocketClient?.reconnectNowIfNeeded();
+    }
   });
 
   if ("serviceWorker" in navigator) {

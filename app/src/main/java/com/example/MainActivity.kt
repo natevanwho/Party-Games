@@ -22,6 +22,7 @@ import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.OneNightWerewolfViewModel
 import com.example.ui.viewmodel.PacksViewModel
+import com.example.ui.viewmodel.RoomHostViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +59,9 @@ class MainActivity : ComponentActivity() {
                 val packsViewModel: PacksViewModel = viewModel(
                     factory = PacksViewModel.Factory(repository, catalogClient)
                 )
+                val roomHostViewModel: RoomHostViewModel = viewModel(
+                    factory = RoomHostViewModel.Factory(repository)
+                )
 
                 val syncPrefs by packsViewModel.syncPreferences.collectAsStateWithLifecycle()
 
@@ -77,7 +81,8 @@ class MainActivity : ComponentActivity() {
                     mafiaViewModel = mafiaViewModel,
                     actYourAgeViewModel = actYourAgeViewModel,
                     oneNightWerewolfViewModel = oneNightWerewolfViewModel,
-                    packsViewModel = packsViewModel
+                    packsViewModel = packsViewModel,
+                    roomHostViewModel = roomHostViewModel
                 )
             }
         }
