@@ -86,6 +86,7 @@ data class PackFreshnessEntity(
 )
 
 const val DEFAULT_GITHUB_REPO = "natevanwho/Party-Games"
+const val DEFAULT_ROOM_RELAY_URL = "https://party-games-relay.natevanwho.workers.dev"
 const val DEFAULT_GUEST_PWA_BASE_URL = "https://natevanwho.github.io/Party-Games/"
 
 @Entity(tableName = "sync_preferences")
@@ -99,7 +100,7 @@ data class SyncPreferencesEntity(
     val lastCatalogEtag: String = "",
     val lastCatalogVersion: String = "",
     val lastSyncedItemCount: Int = 0,
-    val roomRelayUrl: String = "",
+    val roomRelayUrl: String = DEFAULT_ROOM_RELAY_URL,
     val guestPwaBaseUrl: String = DEFAULT_GUEST_PWA_BASE_URL
 )
 

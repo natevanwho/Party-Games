@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
+import com.example.data.local.DEFAULT_ROOM_RELAY_URL
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.WordItem
@@ -25,7 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class RoomHostUiState(
-    val relayUrl: String = "",
+    val relayUrl: String = DEFAULT_ROOM_RELAY_URL,
     val guestBaseUrl: String = DEFAULT_GUEST_PWA_BASE_URL,
     val hostNameDraft: String = "",
     val isCreatingRoom: Boolean = false,
@@ -52,7 +53,7 @@ class RoomHostViewModel(
             repository.syncPreferences.collect { prefs ->
                 _uiState.update { state ->
                     state.copy(
-                        relayUrl = prefs.roomRelayUrl,
+                        relayUrl = prefs.roomRelayUrl.ifBlank { DEFAULT_ROOM_RELAY_URL },
                         guestBaseUrl = prefs.guestPwaBaseUrl.ifBlank { DEFAULT_GUEST_PWA_BASE_URL }
                     )
                 }
@@ -83,7 +84,7 @@ class RoomHostViewModel(
     }
 
     fun saveRelayConfig(relayUrl: String, guestBaseUrl: String) {
-        val cleanRelay = normalizeRelayHttpUrl(relayUrl)
+        val cleanRelay = normalizeRelayHttpUrl(relayUrl).ifEmpty { DEFAULT_ROOM_RELAY_URL }
         val cleanGuest = normalizeGuestBaseUrl(guestBaseUrl)
         viewModelScope.launch {
             repository.setRoomRelayConfig(cleanRelay, cleanGuest)
@@ -155,13 +156,7 @@ class RoomHostViewModel(
         hostName: String,
         deck: PendingRoomDeckConfig
     ): Boolean {
-        val relay = normalizeRelayHttpUrl(_uiState.value.relayUrl)
-        if (relay.isEmpty()) {
-            _uiState.update {
-                it.copy(errorMessage = "Configure your Cloudflare Worker URL in Room Relay Settings first.")
-            }
-            return false
-        }
+        val relay = normalizeRelayHttpUrl(_uiState.value.relayUrl).ifEmpty { DEFAULT_ROOM_RELAY_URL }
 
         _uiState.update {
             it.copy(

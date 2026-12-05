@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
+import com.example.data.local.DEFAULT_ROOM_RELAY_URL
 
 @Composable
 fun PlayStyleSelectorCard(
@@ -268,7 +269,9 @@ fun RoomRelaySettingsDialog(
     onSave: (relayUrl: String, guestBaseUrl: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var relayDraft by remember(initialRelayUrl) { mutableStateOf(initialRelayUrl) }
+    var relayDraft by remember(initialRelayUrl) {
+        mutableStateOf(initialRelayUrl.ifBlank { DEFAULT_ROOM_RELAY_URL })
+    }
     var guestDraft by remember(initialGuestBaseUrl) {
         mutableStateOf(initialGuestBaseUrl.ifBlank { DEFAULT_GUEST_PWA_BASE_URL })
     }
@@ -284,7 +287,7 @@ fun RoomRelaySettingsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Deploy the free cloudflare-relay Worker once (npx wrangler deploy), then paste your Worker URL here. Guests scan your QR code with zero setup.",
+                    text = "Built-in Cloudflare relay is pre-configured out of the box—no extra setup required. Edit below only if using a custom server.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -292,7 +295,7 @@ fun RoomRelaySettingsDialog(
                     value = relayDraft,
                     onValueChange = { relayDraft = it },
                     label = { Text("Cloudflare Worker URL") },
-                    placeholder = { Text("https://party-games-relay.yourname.workers.dev") },
+                    placeholder = { Text(DEFAULT_ROOM_RELAY_URL) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -317,10 +320,13 @@ fun RoomRelaySettingsDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(
-                        onClick = { guestDraft = DEFAULT_GUEST_PWA_BASE_URL },
+                        onClick = {
+                            relayDraft = DEFAULT_ROOM_RELAY_URL
+                            guestDraft = DEFAULT_GUEST_PWA_BASE_URL
+                        },
                         modifier = Modifier.testTag("room_reset_guest_url_button")
                     ) {
-                        Text("Reset Default Guest URL")
+                        Text("Reset Defaults")
                     }
                 }
             }

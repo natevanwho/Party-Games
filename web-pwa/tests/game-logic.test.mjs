@@ -53,10 +53,12 @@ import {
 } from "../src/sync.js";
 import { encodeQrMatrix, renderQrSvg } from "../src/qr.js";
 import {
+  DEFAULT_ROOM_RELAY_URL,
   buildGuestJoinUrl,
   normalizeRelayHttpUrl,
   relayHttpToWsUrl
 } from "../src/room-client.js";
+import { loadPersistedData } from "../src/storage.js";
 
 test("built-in catalog has 19 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
   assert.equal(BUILT_IN_PACKS.length, 19);
@@ -410,4 +412,10 @@ test("qr encoder produces scannable finder-anchored square matrix and svg for in
   const svgStr = renderQrSvg(inviteUrl, 200);
   assert.ok(svgStr.includes("<svg"));
   assert.ok(svgStr.includes("<rect"));
+});
+
+test("default room relay URL is preconfigured in storage and client", async () => {
+  assert.equal(DEFAULT_ROOM_RELAY_URL, "https://party-games-relay.natevanwho.workers.dev");
+  const persisted = await loadPersistedData();
+  assert.equal(persisted.roomConfig.relayUrl, DEFAULT_ROOM_RELAY_URL);
 });

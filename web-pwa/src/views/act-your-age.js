@@ -7,6 +7,7 @@ import {
   ageBracketLabelAndTip,
   isPackForActYourAge
 } from "../logic.js";
+import { DEFAULT_ROOM_RELAY_URL } from "../room-client.js";
 import {
   attachHoldToReveal,
   bindQuickAddRecentEvents,
@@ -38,7 +39,11 @@ export function renderActYourAgeScreen(state) {
   if (aya.phase === "SETUP") {
     const count = aya.circlePlayers.length;
     const isOwnDevice = aya.playStyle === "OWN_DEVICE";
-    const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+    const relayUrl = (
+      state.room?.overrideRelayUrl ||
+      state.persisted.roomConfig?.relayUrl ||
+      DEFAULT_ROOM_RELAY_URL
+    ).trim();
     const minCardsNeeded = Math.max(MIN_ACT_YOUR_AGE_PLAYERS, isOwnDevice ? MIN_ACT_YOUR_AGE_PLAYERS : count) * ACT_YOUR_AGE_HAND_SIZE;
     const hasEnoughCards = allCards.length >= minCardsNeeded;
     const canStart = isOwnDevice
@@ -632,7 +637,11 @@ export function bindActYourAgeEvents(container, state, actions) {
       aya.hostNameInput = e.target.value;
       const openBtn = document.getElementById("aya-open-qr-room");
       if (openBtn) {
-        const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+        const relayUrl = (
+          state.room?.overrideRelayUrl ||
+          state.persisted.roomConfig?.relayUrl ||
+          DEFAULT_ROOM_RELAY_URL
+        ).trim();
         openBtn.disabled = !aya.hostNameInput.trim() || !relayUrl || Boolean(state.room?.isConnecting);
       }
     });

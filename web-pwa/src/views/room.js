@@ -9,7 +9,11 @@ import {
   resolveJustOneDeckSize
 } from "../logic.js";
 import { renderQrSvg } from "../qr.js";
-import { DEFAULT_GUEST_PWA_BASE_URL, buildGuestJoinUrl } from "../room-client.js";
+import {
+  DEFAULT_GUEST_PWA_BASE_URL,
+  DEFAULT_ROOM_RELAY_URL,
+  buildGuestJoinUrl
+} from "../room-client.js";
 import {
   attachHoldToReveal,
   bindQuickAddRecentEvents,
@@ -22,7 +26,11 @@ import {
 } from "./components.js";
 
 function effectiveRelayUrl(state) {
-  return (state.room.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+  return (
+    state.room.overrideRelayUrl ||
+    state.persisted.roomConfig?.relayUrl ||
+    DEFAULT_ROOM_RELAY_URL
+  ).trim();
 }
 
 function effectiveGuestBaseUrl(state) {
@@ -35,18 +43,19 @@ function effectiveGuestBaseUrl(state) {
 }
 
 export function showRoomRelaySettingsModal(state, actions) {
-  const currentRelay = state.persisted.roomConfig?.relayUrl || state.room.overrideRelayUrl || "";
+  const currentRelay =
+    state.persisted.roomConfig?.relayUrl || state.room.overrideRelayUrl || DEFAULT_ROOM_RELAY_URL;
   const currentBase = state.persisted.roomConfig?.guestBaseUrl || "";
   showModal({
     title: "Room Relay Settings",
-    badgeHtml: `<span class="pill primary">Cloudflare Free</span>`,
+    badgeHtml: `<span class="pill primary">Built-In Ready</span>`,
     bodyHtml: `
       <div class="muted-text" style="font-size:13px; line-height:1.45;">
-        Connect Own-Device QR Rooms to your deployed Cloudflare Worker relay (<code>cloudflare-relay/</code>). Guests who scan the Host QR code get this address automatically.
+        The built-in Cloudflare relay is pre-configured out of the box—no setup needed. Edit only if switching to a custom Worker.
       </div>
       <div>
         <label class="field-label" for="relay-url-input">Cloudflare Worker URL</label>
-        <input id="relay-url-input" class="field" type="url" placeholder="https://party-games-relay.your-name.workers.dev" value="${escapeHtml(currentRelay)}" autocomplete="off" />
+        <input id="relay-url-input" class="field" type="url" placeholder="${escapeHtml(DEFAULT_ROOM_RELAY_URL)}" value="${escapeHtml(currentRelay)}" autocomplete="off" />
       </div>
       <div>
         <label class="field-label" for="guest-base-input">Guest Web PWA Link (for QR Code)</label>
@@ -55,10 +64,17 @@ export function showRoomRelaySettingsModal(state, actions) {
       </div>
     `,
     actionsHtml: `
+      <button type="button" class="btn btn-outline" id="relay-reset-btn">Reset</button>
       <button type="button" class="btn btn-outline flex-1" id="relay-cancel-btn">Cancel</button>
-      <button type="button" class="btn btn-primary flex-1" id="relay-save-btn">Save Settings</button>
+      <button type="button" class="btn btn-primary flex-1" id="relay-save-btn">Save</button>
     `,
     onMount: () => {
+      document.getElementById("relay-reset-btn")?.addEventListener("click", () => {
+        const relayEl = document.getElementById("relay-url-input");
+        const baseEl = document.getElementById("guest-base-input");
+        if (relayEl) relayEl.value = DEFAULT_ROOM_RELAY_URL;
+        if (baseEl) baseEl.value = "";
+      });
       document.getElementById("relay-cancel-btn")?.addEventListener("click", closeModal);
       document.getElementById("relay-save-btn")?.addEventListener("click", () => {
         const relayVal = document.getElementById("relay-url-input")?.value ?? "";

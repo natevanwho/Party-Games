@@ -42,6 +42,7 @@ import {
   validateWerewolfSetup
 } from "./logic.js";
 import {
+  DEFAULT_ROOM_RELAY_URL,
   PartyRoomSocketClient,
   clearRoomSession,
   createCloudflareRoom,
@@ -102,7 +103,7 @@ const state = {
       lastSourceUsed: null
     },
     roomConfig: {
-      relayUrl: "",
+      relayUrl: DEFAULT_ROOM_RELAY_URL,
       guestBaseUrl: ""
     },
     installDismissed: false
@@ -2519,7 +2520,7 @@ const actions = {
     showRoomRelaySettingsModal(state, actions);
   },
   roomSaveConfig(relayUrl, guestBaseUrl) {
-    const cleanRelay = normalizeRelayHttpUrl(relayUrl);
+    const cleanRelay = normalizeRelayHttpUrl(relayUrl) || DEFAULT_ROOM_RELAY_URL;
     const cleanBase = String(guestBaseUrl || "").trim();
     state.persisted.roomConfig = { relayUrl: cleanRelay, guestBaseUrl: cleanBase };
     state.room.overrideRelayUrl = "";
@@ -2607,7 +2608,9 @@ const actions = {
 };
 
 function getEffectiveRoomRelayUrl() {
-  return normalizeRelayHttpUrl(state.room.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "");
+  return normalizeRelayHttpUrl(
+    state.room.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || DEFAULT_ROOM_RELAY_URL
+  );
 }
 
 function resetRoomClientState(clearSavedSession = false) {
@@ -2846,9 +2849,16 @@ async function init() {
   });
 
   if ("serviceWorker" in navigator) {
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (swReloaded) return;
+      swReloaded = true;
+      window.location.reload();
+    });
     navigator.serviceWorker
-      .register("./sw.js")
+      .register("./sw.js", { updateViaCache: "none" })
       .then((reg) => {
+        reg.update().catch(() => {});
         document.addEventListener("visibilitychange", () => {
           if (document.visibilityState === "visible") {
             reg.update().catch(() => {});

@@ -1,4 +1,5 @@
 import { BUILT_IN_PACKS } from "./catalog.js";
+import { DEFAULT_ROOM_RELAY_URL } from "./room-client.js";
 
 const DB_NAME = "party_games_pwa_db";
 const STORE_NAME = "kv";
@@ -20,7 +21,7 @@ const DEFAULT_PERSISTED = {
     lastSourceUsed: null
   },
   roomConfig: {
-    relayUrl: "",
+    relayUrl: DEFAULT_ROOM_RELAY_URL,
     guestBaseUrl: ""
   },
   installDismissed: false
@@ -110,7 +111,10 @@ function mergeDefaults(raw) {
       lastSourceUsed: typeof raw?.syncConfig?.lastSourceUsed === "string" ? raw.syncConfig.lastSourceUsed : null
     },
     roomConfig: {
-      relayUrl: typeof raw?.roomConfig?.relayUrl === "string" ? raw.roomConfig.relayUrl : "",
+      relayUrl:
+        typeof raw?.roomConfig?.relayUrl === "string" && raw.roomConfig.relayUrl.trim()
+          ? raw.roomConfig.relayUrl.trim()
+          : DEFAULT_ROOM_RELAY_URL,
       guestBaseUrl: typeof raw?.roomConfig?.guestBaseUrl === "string" ? raw.roomConfig.guestBaseUrl : ""
     },
     installDismissed: Boolean(raw?.installDismissed)

@@ -46,12 +46,12 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-async function networkFirstWithTimeout(request, cacheKeyOverride = null, timeoutMs = 2500) {
+async function networkFirstWithTimeout(request, cacheKeyOverride = null, timeoutMs = 4500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(request.url, {
-      cache: "no-cache",
+      cache: "no-store",
       signal: controller.signal
     });
     clearTimeout(timer);

@@ -12,6 +12,7 @@ import com.example.data.local.PlayedPromptEntity
 import com.example.data.local.RecentPlayerEntity
 import com.example.data.local.DEFAULT_GITHUB_REPO
 import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
+import com.example.data.local.DEFAULT_ROOM_RELAY_URL
 import com.example.data.local.SyncPreferencesEntity
 import com.example.data.model.ContentPack
 import com.example.data.model.GameMode
@@ -51,7 +52,14 @@ class GameRepository(private val dao: ImposterDao) {
         .map { list -> list.associate { it.packId to it.lastRefreshedAt } }
 
     val syncPreferences: Flow<SyncPreferencesEntity> = dao.observeSyncPreferences()
-        .map { it ?: SyncPreferencesEntity() }
+        .map { prefs ->
+            val current = prefs ?: SyncPreferencesEntity()
+            if (current.roomRelayUrl.isBlank()) {
+                current.copy(roomRelayUrl = DEFAULT_ROOM_RELAY_URL)
+            } else {
+                current
+            }
+        }
 
     val allPacks: Flow<List<ContentPack>> = combine(
         dao.observeCustomPacksWithItems(),
@@ -86,8 +94,14 @@ class GameRepository(private val dao: ImposterDao) {
     suspend fun getPackFreshnessSnapshot(): Map<String, Long> =
         dao.getPackFreshnessSnapshot().associate { it.packId to it.lastRefreshedAt }
 
-    suspend fun getSyncPreferencesSnapshot(): SyncPreferencesEntity =
-        dao.getSyncPreferencesSnapshot() ?: SyncPreferencesEntity()
+    suspend fun getSyncPreferencesSnapshot(): SyncPreferencesEntity {
+        val current = dao.getSyncPreferencesSnapshot() ?: SyncPreferencesEntity()
+        return if (current.roomRelayUrl.isBlank()) {
+            current.copy(roomRelayUrl = DEFAULT_ROOM_RELAY_URL)
+        } else {
+            current
+        }
+    }
 
     suspend fun setAutoTopUpEnabled(enabled: Boolean) {
         val current = getSyncPreferencesSnapshot()
@@ -122,7 +136,7 @@ class GameRepository(private val dao: ImposterDao) {
         val current = getSyncPreferencesSnapshot()
         dao.upsertSyncPreferences(
             current.copy(
-                roomRelayUrl = relayUrl.trim(),
+                roomRelayUrl = relayUrl.trim().ifEmpty { DEFAULT_ROOM_RELAY_URL },
                 guestPwaBaseUrl = guestBaseUrl.trim().ifEmpty { DEFAULT_GUEST_PWA_BASE_URL }
             )
         )

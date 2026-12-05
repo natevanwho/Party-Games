@@ -1,5 +1,6 @@
 // Cloudflare Workers + Durable Objects WebSocket Room Client for Web PWA
 
+export const DEFAULT_ROOM_RELAY_URL = "https://party-games-relay.natevanwho.workers.dev";
 export const DEFAULT_GUEST_PWA_BASE_URL = "https://natevanwho.github.io/Party-Games/";
 export const ROOM_SESSION_STORAGE_KEY = "party_games_room_session_v1";
 

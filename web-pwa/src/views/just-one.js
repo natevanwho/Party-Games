@@ -11,6 +11,7 @@ import {
   isSingleWordClueValid,
   resolveJustOneDeckSize
 } from "../logic.js";
+import { DEFAULT_ROOM_RELAY_URL } from "../room-client.js";
 import {
   attachHoldToReveal,
   bindQuickAddRecentEvents,
@@ -30,7 +31,11 @@ export function renderJustOneScreen(state) {
     const uniqueWords = new Set(selectedPacks.flatMap((p) => p.wordItems.map((w) => w.word.trim().toLowerCase()))).size;
     const deckSize = resolveJustOneDeckSize(jo.circlePlayers.length || 3, jo.deckLengthMode);
     const isOwnDevice = jo.playStyle === "OWN_DEVICE";
-    const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+    const relayUrl = (
+      state.room?.overrideRelayUrl ||
+      state.persisted.roomConfig?.relayUrl ||
+      DEFAULT_ROOM_RELAY_URL
+    ).trim();
     const canStart = isOwnDevice
       ? (jo.hostNameInput || "").trim().length > 0 && uniqueWords >= 5 && Boolean(relayUrl) && !state.room?.isConnecting
       : jo.circlePlayers.length >= 3 && uniqueWords >= 5;
@@ -584,7 +589,11 @@ export function bindJustOneEvents(container, state, actions) {
       jo.hostNameInput = e.target.value;
       const openBtn = document.getElementById("jo-open-qr-room");
       if (openBtn) {
-        const relayUrl = (state.room?.overrideRelayUrl || state.persisted.roomConfig?.relayUrl || "").trim();
+        const relayUrl = (
+          state.room?.overrideRelayUrl ||
+          state.persisted.roomConfig?.relayUrl ||
+          DEFAULT_ROOM_RELAY_URL
+        ).trim();
         openBtn.disabled = !jo.hostNameInput.trim() || !relayUrl || Boolean(state.room?.isConnecting);
       }
     });
