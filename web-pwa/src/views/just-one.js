@@ -454,7 +454,16 @@ export function renderJustOneScreen(state) {
             <div class="card secondary-tint">
               <div style="font-weight:750;">Surviving Clues (${validClues.length})</div>
               <div class="flow-row">
-                ${validClues.map((c) => `<span class="pill secondary" style="font-size:16px; padding:8px 16px;">${escapeHtml(c.rawText)}</span>`).join("")}
+                ${validClues
+                  .map(
+                    (c) => `
+                  <div class="clue-chip">
+                    <span class="clue-chip-word">${escapeHtml(c.rawText)}</span>
+                    ${c.writerName ? `<span class="clue-chip-author">${escapeHtml(c.writerName)}</span>` : ""}
+                  </div>
+                `
+                  )
+                  .join("")}
               </div>
             </div>
           `

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.room.JustOneRoomProjection
+import com.example.data.room.JustOneRoomSurvivingClue
 import com.example.data.room.RoomStateProjection
 import com.example.ui.components.HoldToUnlockCard
 import com.example.ui.components.PastelCard
@@ -578,7 +579,10 @@ fun RoomJustOneContent(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                        if (jo.survivingClues.isEmpty()) {
+                        val survivingEntries = jo.survivingClueDetails.ifEmpty {
+                            jo.survivingClues.map { JustOneRoomSurvivingClue(rawText = it) }
+                        }
+                        if (survivingEntries.isEmpty()) {
                             Text(
                                 text = "All clues canceled out! ${jo.guesserName} can guess blind or Skip safely.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -589,19 +593,31 @@ fun RoomJustOneContent(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                jo.survivingClues.forEach { clue ->
+                                survivingEntries.forEach { clue ->
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
                                     ) {
-                                        Text(
-                                            text = clue,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                        )
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = clue.rawText,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                            if (clue.writerName.isNotBlank()) {
+                                                Text(
+                                                    text = clue.writerName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -613,50 +629,70 @@ fun RoomJustOneContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Button(
                                     onClick = { onRecordOutcome("CORRECT") },
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp)
+                                        .fillMaxWidth()
+                                        .height(52.dp)
                                         .testTag("room_jo_outcome_correct"),
+                                    shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.secondary,
                                         contentColor = MaterialTheme.colorScheme.onSecondary
                                     )
                                 ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Correct")
-                                }
-                                OutlinedButton(
-                                    onClick = { onRecordOutcome("SKIPPED") },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp)
-                                        .testTag("room_jo_outcome_skip")
-                                ) {
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Skip")
-                                }
-                                Button(
-                                    onClick = { onRecordOutcome("WRONG") },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp)
-                                        .testTag("room_jo_outcome_wrong"),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.error,
-                                        contentColor = MaterialTheme.colorScheme.onError
+                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Correct (+1 Card)",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Wrong")
+                                    OutlinedButton(
+                                        onClick = { onRecordOutcome("SKIPPED") },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(50.dp)
+                                            .testTag("room_jo_outcome_skip"),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Skip (0)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { onRecordOutcome("WRONG") },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(50.dp)
+                                            .testTag("room_jo_outcome_wrong"),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError
+                                        )
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Wrong (0)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }

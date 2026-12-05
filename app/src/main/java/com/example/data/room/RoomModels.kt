@@ -51,6 +51,12 @@ data class JustOneRoomClue(
     val isCanceled: Boolean
 )
 
+data class JustOneRoomSurvivingClue(
+    val id: String = "",
+    val writerName: String = "",
+    val rawText: String
+)
+
 data class JustOneRoomHistoryRecord(
     val cardNumber: Int,
     val guesserName: String,
@@ -79,6 +85,7 @@ data class JustOneRoomProjection(
     val myClues: List<String>,
     val reviewClues: List<JustOneRoomClue>,
     val survivingClues: List<String>,
+    val survivingClueDetails: List<JustOneRoomSurvivingClue> = emptyList(),
     val lastOutcome: String?,
     val tierTitle: String?,
     val history: List<JustOneRoomHistoryRecord>

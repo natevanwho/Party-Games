@@ -313,6 +313,13 @@ class PartyRoomSocketClient(
                 )
             },
             survivingClues = obj.optJSONArray("survivingClues").toStringList(),
+            survivingClueDetails = obj.optJSONArray("survivingClueDetails").toObjectList().map { c ->
+                com.example.data.room.JustOneRoomSurvivingClue(
+                    id = c.optString("id"),
+                    writerName = c.optString("writerName"),
+                    rawText = c.optString("rawText")
+                )
+            },
             lastOutcome = obj.optNullableString("lastOutcome"),
             tierTitle = obj.optNullableString("tierTitle"),
             history = obj.optJSONArray("history").toObjectList().map { h ->

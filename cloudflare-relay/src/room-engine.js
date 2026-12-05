@@ -811,6 +811,16 @@ export function projectRoomForSeat(room, viewerPlayerId) {
         jo.phase === "GUESS_WORD" || jo.phase === "ROUND_OUTCOME"
           ? jo.submittedClues.filter((c) => !isJustOneClueCanceled(c)).map((c) => c.rawText)
           : [],
+      survivingClueDetails:
+        jo.phase === "GUESS_WORD" || jo.phase === "ROUND_OUTCOME"
+          ? jo.submittedClues
+              .filter((c) => !isJustOneClueCanceled(c))
+              .map((c) => ({
+                id: c.id,
+                writerName: c.writerName,
+                rawText: c.rawText
+              }))
+          : [],
       lastOutcome: jo.lastOutcome,
       tierTitle: jo.phase === "GAME_OVER" ? computeJustOneTierTitle(jo.wonCount, jo.deckTotalCards) : null,
       history: jo.history

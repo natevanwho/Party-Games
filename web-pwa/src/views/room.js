@@ -704,13 +704,26 @@ function renderJustOneRoomPlaying(state) {
       `
           : ""
       }
-      ${
-        jo.survivingClues.length
+      ${(() => {
+        const survivingItems =
+          jo.survivingClueDetails && jo.survivingClueDetails.length
+            ? jo.survivingClueDetails
+            : jo.survivingClues.map((txt) => ({ rawText: txt, writerName: "" }));
+        return survivingItems.length
           ? `
         <div class="card secondary-tint">
-          <div style="font-weight:750;">Surviving Clues for ${escapeHtml(jo.guesserName)} (${jo.survivingClues.length})</div>
+          <div style="font-weight:750;">Surviving Clues for ${escapeHtml(jo.guesserName)} (${survivingItems.length})</div>
           <div class="flow-row">
-            ${jo.survivingClues.map((txt) => `<span class="pill secondary" style="font-size:16px; padding:8px 16px;">${escapeHtml(txt)}</span>`).join("")}
+            ${survivingItems
+              .map(
+                (c) => `
+              <div class="clue-chip">
+                <span class="clue-chip-word">${escapeHtml(c.rawText)}</span>
+                ${c.writerName ? `<span class="clue-chip-author">${escapeHtml(c.writerName)}</span>` : ""}
+              </div>
+            `
+              )
+              .join("")}
           </div>
         </div>
       `
@@ -719,8 +732,8 @@ function renderJustOneRoomPlaying(state) {
           <div style="font-weight:750;">All Clues Canceled!</div>
           <div class="muted-text">${escapeHtml(jo.guesserName)} has 0 clues—take a wild guess or skip safely!</div>
         </div>
-      `
-      }
+      `;
+      })()}
     `;
     if (canScore) {
       footerHtml = `

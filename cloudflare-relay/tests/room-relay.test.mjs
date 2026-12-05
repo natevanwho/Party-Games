@@ -80,6 +80,13 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" });
   const guesserSeeingClues = projectRoomForSeat(room, room.hostPlayerId);
   assert.deepEqual(guesserSeeingClues.justOne.survivingClues, ["Acoustic", "Wood"]);
+  assert.deepEqual(
+    guesserSeeingClues.justOne.survivingClueDetails.map((c) => ({ writerName: c.writerName, rawText: c.rawText })),
+    [
+      { writerName: "Bob", rawText: "Acoustic" },
+      { writerName: "Carol", rawText: "Wood" }
+    ]
+  );
   assert.equal(guesserSeeingClues.justOne.mysteryWord, null);
 
   applyRoomCommand(room, hostToken, { type: "JO_RECORD_OUTCOME", outcome: "CORRECT" });

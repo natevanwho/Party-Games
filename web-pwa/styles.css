@@ -306,6 +306,30 @@ button, input, textarea, select {
 .pill.tertiary-solid { background: var(--tertiary); color: var(--on-tertiary); }
 .pill.buttercream { background: var(--buttercream); color: var(--on-buttercream); }
 
+.clue-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  border: 1.5px solid var(--secondary);
+}
+
+.clue-chip-word {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.clue-chip-author {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.78;
+}
+
 .flow-row {
   display: flex;
   flex-wrap: wrap;
