@@ -267,6 +267,20 @@ fun RoomHostScreen(
                         }
                     }
                     HorizontalDivider()
+                    val joState = roomState.justOne
+                    if (roomState.gameType == RoomGameType.JUST_ONE && joState?.phase == "REVIEW_CLUES") {
+                        Button(
+                            onClick = {
+                                showControlsModal = false
+                                viewModel.joConfirmClues()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("room_host_force_confirm_clues_button")
+                        ) {
+                            Text("Force Reveal Clues to ${joState.guesserName}")
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
                             showControlsModal = false

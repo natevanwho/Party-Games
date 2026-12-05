@@ -173,6 +173,13 @@ export function showRoomHostControlsModal(state, actions) {
           <button type="button" class="btn btn-secondary full" id="host-force-review">Force Advance to Review</button>
         </div>
       `;
+    } else if (jo.phase === "REVIEW_CLUES") {
+      overrideHtml = `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="muted-text" style="font-size:13px;">Writers normally tap Reveal Clues on their phones. Use this if someone's phone went to sleep.</div>
+          <button type="button" class="btn btn-secondary full" id="host-force-confirm-clues">Force Reveal Clues to ${escapeHtml(jo.guesserName)}</button>
+        </div>
+      `;
     }
   } else if (rs.gameType === "act_your_age" && aya) {
     if (aya.phase === "PICK_QUESTIONS") {
@@ -220,6 +227,10 @@ export function showRoomHostControlsModal(state, actions) {
       document.getElementById("host-ctrl-close")?.addEventListener("click", closeModal);
       document.getElementById("host-force-review")?.addEventListener("click", () => {
         actions.roomSend({ type: "JO_FORCE_TO_REVIEW" });
+        closeModal();
+      });
+      document.getElementById("host-force-confirm-clues")?.addEventListener("click", () => {
+        actions.roomSend({ type: "JO_CONFIRM_CLUES" });
         closeModal();
       });
       document.getElementById("host-force-readout")?.addEventListener("click", () => {
@@ -632,8 +643,8 @@ function renderJustOneRoomPlaying(state) {
         <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px 18px;">
           <div class="hero-circle secondary">${svg.lock}</div>
           <span class="pill secondary">Clues Under Review</span>
-          <div style="font-size:21px; font-weight:800;">Duplicate clues are being canceled!</div>
-          <div class="muted-text">Get ready, ${escapeHtml(jo.guesserName)}—surviving clues appear here next.</div>
+          <div style="font-size:21px; font-weight:800;">Writers are reviewing clues!</div>
+          <div class="muted-text">Get ready, ${escapeHtml(jo.guesserName)}—any writer can tap Show Valid Clues once duplicates are checked.</div>
         </div>
       `
           : !isHostPrivacyUnlocked
@@ -651,31 +662,26 @@ function renderJustOneRoomPlaying(state) {
             <span class="pill">${survivingCount} surviving</span>
           </div>
           <div class="muted-text">
-            ${
-              rs.isHost
-                ? "Identical, plural, root, and close misspelling matches are auto-canceled. Tap any clue to toggle cancel/restore."
-                : "Host is reviewing duplicate clues before sending them to the Guesser."
-            }
+            Identical, plural, root, and close misspelling matches are auto-canceled. Any writer can tap a clue to toggle cancel/restore, then send surviving clues to ${escapeHtml(jo.guesserName)}.
           </div>
         </div>
         <div style="display:flex; flex-direction:column; gap:10px;">
           ${jo.reviewClues
-            .map((c) => {
-              const tag = rs.isHost ? "button" : "div";
-              return `
-                <${tag} ${rs.isHost ? `type="button" data-room-jo-toggle="${escapeHtml(c.id)}"` : ""} class="empire-entry ${c.isCanceled ? "fake marked" : ""}" style="${rs.isHost ? "" : "cursor:default;"}">
-                  <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
-                  <span class="muted-text">${escapeHtml(c.writerName)}</span>
-                  <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${c.isCanceled ? "Canceled" : "Valid"}</span>
-                </${tag}>
-              `;
-            })
+            .map(
+              (c) => `
+              <button type="button" data-room-jo-toggle="${escapeHtml(c.id)}" class="empire-entry ${c.isCanceled ? "fake marked" : ""}">
+                <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
+                <span class="muted-text">${escapeHtml(c.writerName)}</span>
+                <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${c.isCanceled ? "Canceled" : "Valid"}</span>
+              </button>
+            `
+            )
             .join("")}
         </div>
       `
       }
     `;
-    if (rs.isHost && isHostPrivacyUnlocked) {
+    if (!jo.isGuesser && isHostPrivacyUnlocked) {
       footerHtml = `
         <button type="button" class="btn btn-secondary full" id="room-jo-confirm-clues">
           <span>Show ${survivingCount} Valid Clues to ${escapeHtml(jo.guesserName)}</span> ${svg.forward}

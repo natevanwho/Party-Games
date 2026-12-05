@@ -438,7 +438,7 @@ fun RoomJustOneContent(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Duplicate or matching clues are being canceled automatically. Your screen will update as soon as surviving clues are ready!",
+                                text = "Writers are reviewing duplicate clues on their phones and can tap Reveal Clues when ready. Your screen will update automatically!",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -541,7 +541,7 @@ fun RoomJustOneContent(
                                     }
                                 }
                             }
-                            if (room.isHost) {
+                            if (!jo.isGuesser) {
                                 Button(
                                     onClick = onConfirmClues,
                                     modifier = Modifier

@@ -59,7 +59,25 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.equal(guesserInReview.justOne.reviewClues.length, 0);
   assert.equal(guesserInReview.justOne.mysteryWord, null);
 
-  applyRoomCommand(room, hostToken, { type: "JO_CONFIRM_CLUES" });
+  // Active Guesser (even if Host) MUST NOT be able to toggle clues
+  const bobViewInReview = projectRoomForSeat(room, bob.playerId);
+  assert.equal(bobViewInReview.justOne.reviewClues.length, 4);
+  const firstClue = bobViewInReview.justOne.reviewClues[0];
+  assert.throws(
+    () => applyRoomCommand(room, hostToken, { type: "JO_TOGGLE_CLUE", clueId: firstClue.id }),
+    /Guesser cannot review or toggle clues/
+  );
+
+  // Non-host writer (Bob) CAN toggle a clue and reveal surviving clues to Guesser (Alice)
+  const stringClue = bobViewInReview.justOne.reviewClues.find((c) => c.rawText === "Strings");
+  assert.ok(stringClue && stringClue.isCanceled);
+  applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
+  const afterToggle = projectRoomForSeat(room, bob.playerId);
+  assert.equal(afterToggle.justOne.reviewClues.find((c) => c.id === stringClue.id).isCanceled, false);
+
+  // Restore it back to canceled before confirming
+  applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
+  applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" });
   const guesserSeeingClues = projectRoomForSeat(room, room.hostPlayerId);
   assert.deepEqual(guesserSeeingClues.justOne.survivingClues, ["Acoustic", "Wood"]);
   assert.equal(guesserSeeingClues.justOne.mysteryWord, null);

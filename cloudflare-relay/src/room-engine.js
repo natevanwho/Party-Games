@@ -534,9 +534,11 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_TOGGLE_CLUE": {
-      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "REVIEW_CLUES") return;
+      if (seat.seatIndex === jo.guesserSeatIndex) {
+        throw new Error("The active Guesser cannot review or toggle clues.");
+      }
       const clueId = String(message.clueId ?? "");
       jo.submittedClues = jo.submittedClues.map((c) =>
         c.id === clueId ? { ...c, isManuallyOverridden: !c.isManuallyOverridden } : c
@@ -545,9 +547,11 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_CONFIRM_CLUES": {
-      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "REVIEW_CLUES") return;
+      if (seat.seatIndex === jo.guesserSeatIndex && !seat.isHost) {
+        throw new Error("Only clue writers or the Host can reveal clues.");
+      }
       jo.phase = "GUESS_WORD";
       return;
     }

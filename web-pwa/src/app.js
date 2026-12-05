@@ -122,7 +122,7 @@ const state = {
     unlockedSecretKey: "",
     joClueDrafts: ["", ""],
     ayaSelectedCardId: null,
-    ayaGuessDraft: "30",
+    ayaGuessDraft: "",
     ayaRecapExpanded: false
   },
   allPacks: [],
@@ -252,7 +252,7 @@ const state = {
     askedQuestionsThisTurn: [],
     readCheckedIndices: new Set(),
     guessesThisTurn: {},
-    guessDraft: "30",
+    guessDraft: "",
     recapExpanded: false,
     lastTurnResult: null
   },
@@ -1740,7 +1740,7 @@ const actions = {
     aya.askedQuestionsThisTurn = [];
     aya.readCheckedIndices = new Set();
     aya.guessesThisTurn = {};
-    aya.guessDraft = "30";
+    aya.guessDraft = "";
     aya.recapExpanded = false;
     aya.lastTurnResult = null;
     aya.phase = "ACTOR_REVEAL";
@@ -1827,7 +1827,7 @@ const actions = {
     const aya = state.actYourAge;
     aya.guesserProgressIndex = 0;
     aya.guessesThisTurn = {};
-    aya.guessDraft = "30";
+    aya.guessDraft = "";
     aya.recapExpanded = false;
     aya.phase = "GUESS_HANDOFF";
     render();
@@ -1837,7 +1837,7 @@ const actions = {
     render();
   },
   ayaOpenGuessInput() {
-    state.actYourAge.guessDraft = "30";
+    state.actYourAge.guessDraft = "";
     state.actYourAge.phase = "GUESS_INPUT";
     render();
   },
@@ -1876,7 +1876,7 @@ const actions = {
     aya.guessesThisTurn = { ...aya.guessesThisTurn, [guesser.id]: parsed };
     if (aya.guesserProgressIndex + 1 < guessers.length) {
       aya.guesserProgressIndex += 1;
-      aya.guessDraft = "30";
+      aya.guessDraft = "";
       aya.recapExpanded = false;
       aya.phase = "GUESS_HANDOFF";
       render();
@@ -1936,7 +1936,7 @@ const actions = {
     aya.askedQuestionsThisTurn = [];
     aya.readCheckedIndices = new Set();
     aya.guessesThisTurn = {};
-    aya.guessDraft = "30";
+    aya.guessDraft = "";
     aya.recapExpanded = false;
     aya.lastTurnResult = null;
     aya.phase = "ACTOR_REVEAL";
@@ -2623,7 +2623,7 @@ function resetRoomClientState(clearSavedSession = false) {
   state.room.unlockedSecretKey = "";
   state.room.joClueDrafts = ["", ""];
   state.room.ayaSelectedCardId = null;
-  state.room.ayaGuessDraft = "30";
+  state.room.ayaGuessDraft = "";
   state.room.ayaRecapExpanded = false;
   lastRoomTurnKey = "";
 }
@@ -2677,7 +2677,8 @@ function ensureRoomClient() {
         lastRoomTurnKey = turnKey;
         state.room.joClueDrafts = ["", ""];
         state.room.ayaSelectedCardId = null;
-        state.room.ayaGuessDraft = "30";
+        state.room.ayaGuessDraft =
+          rs?.actYourAge?.mySubmittedGuess != null ? String(rs.actYourAge.mySubmittedGuess) : "";
         state.room.ayaRecapExpanded = false;
       }
       if (state.route === "room") {
