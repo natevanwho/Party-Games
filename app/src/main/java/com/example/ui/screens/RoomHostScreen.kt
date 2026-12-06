@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
@@ -46,10 +48,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +82,10 @@ import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.audio.RoomChimePlayer
+import com.example.audio.RoomChimePreferences
+import com.example.audio.RoomChimeType
+import com.example.audio.determineRoomChimeType
 import com.example.ui.components.RoomRelaySettingsDialog
 import com.example.ui.viewmodel.RoomHostUiState
 import com.example.ui.viewmodel.RoomHostViewModel
@@ -99,6 +108,24 @@ fun RoomHostScreen(
     var showControlsModal by remember { mutableStateOf(false) }
     var showRelayDialog by remember { mutableStateOf(false) }
     var copiedBanner by remember { mutableStateOf(false) }
+    var chimesEnabled by remember { mutableStateOf(RoomChimePreferences.isEnabled(context)) }
+    var hapticsEnabled by remember { mutableStateOf(RoomChimePreferences.isHapticsEnabled(context)) }
+    val chimePlayer = remember { RoomChimePlayer() }
+    var previousRoomSnapshot by remember { mutableStateOf<RoomStateProjection?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { chimePlayer.release() }
+    }
+
+    LaunchedEffect(roomState) {
+        val prev = previousRoomSnapshot
+        previousRoomSnapshot = roomState
+        val chime = determineRoomChimeType(prev, roomState)
+        if (chime != null) {
+            if (chimesEnabled) chimePlayer.play(chime)
+            if (hapticsEnabled) chimePlayer.triggerHaptic(context, chime)
+        }
+    }
 
     BackHandler(enabled = roomState != null) {
         showExitConfirm = true
@@ -281,6 +308,67 @@ fun RoomHostScreen(
                             Text("Force Reveal Clues to ${joState.guesserName}")
                         }
                     }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Room Ready Chimes",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Chime when everyone submits or your turn starts",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = chimesEnabled,
+                            onCheckedChange = { enabled ->
+                                chimesEnabled = enabled
+                                RoomChimePreferences.setEnabled(context, enabled)
+                                if (enabled) {
+                                    chimePlayer.play(RoomChimeType.ACTION_READY)
+                                }
+                            },
+                            modifier = Modifier.testTag("room_host_sound_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Vibration & Haptics",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Buzz gently on ready cues (works even when muted)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = hapticsEnabled,
+                            onCheckedChange = { enabled ->
+                                hapticsEnabled = enabled
+                                RoomChimePreferences.setHapticsEnabled(context, enabled)
+                                if (enabled) {
+                                    chimePlayer.triggerHaptic(context, RoomChimeType.ACTION_READY)
+                                }
+                            },
+                            modifier = Modifier.testTag("room_host_haptics_switch")
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             showControlsModal = false
@@ -395,6 +483,33 @@ fun RoomHostScreen(
                         }
                     }
                     if (roomState != null) {
+                        IconButton(
+                            onClick = {
+                                val next = !chimesEnabled
+                                chimesEnabled = next
+                                RoomChimePreferences.setEnabled(context, next)
+                                if (next) {
+                                    chimePlayer.play(RoomChimeType.ACTION_READY)
+                                }
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("room_host_sound_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (chimesEnabled) {
+                                    Icons.AutoMirrored.Rounded.VolumeUp
+                                } else {
+                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                },
+                                contentDescription = if (chimesEnabled) "Mute room chimes" else "Enable room chimes",
+                                tint = if (chimesEnabled) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 copiedBanner = false

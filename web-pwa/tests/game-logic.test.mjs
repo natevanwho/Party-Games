@@ -58,6 +58,11 @@ import {
   normalizeRelayHttpUrl,
   relayHttpToWsUrl
 } from "../src/room-client.js";
+import {
+  determineRoomChimeType,
+  isWebHapticsSupported,
+  triggerRoomHaptic
+} from "../src/room-chime.js";
 import { loadPersistedData } from "../src/storage.js";
 
 test("built-in catalog has 19 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
@@ -414,8 +419,88 @@ test("qr encoder produces scannable finder-anchored square matrix and svg for in
   assert.ok(svgStr.includes("<rect"));
 });
 
-test("default room relay URL is preconfigured in storage and client", async () => {
+test("default room relay URL, chime sound toggle, and haptics toggle are preconfigured", async () => {
   assert.equal(DEFAULT_ROOM_RELAY_URL, "https://party-games-relay.natevanwho.workers.dev");
   const persisted = await loadPersistedData();
   assert.equal(persisted.roomConfig.relayUrl, DEFAULT_ROOM_RELAY_URL);
+  assert.equal(persisted.roomConfig.soundEnabled, true);
+  assert.equal(persisted.roomConfig.hapticsEnabled, true);
+  assert.equal(typeof isWebHapticsSupported(), "boolean");
+  assert.equal(triggerRoomHaptic("action_ready"), false);
+});
+
+test("determineRoomChimeType detects role-aware ready cues without initial-load noise", () => {
+  const baseLobby = {
+    roomCode: "MINT",
+    status: "LOBBY",
+    gameType: "just_one",
+    isHost: true,
+    seats: [{ playerId: "p1" }]
+  };
+  assert.equal(determineRoomChimeType(null, baseLobby), null);
+  assert.equal(
+    determineRoomChimeType(baseLobby, { ...baseLobby, seats: [{ playerId: "p1" }, { playerId: "p2" }] }),
+    "player_joined"
+  );
+
+  // Just One: writers chime when clues open or review begins; guesser chimes when clues are revealed
+  const joWrite = {
+    roomCode: "MINT",
+    status: "PLAYING",
+    gameType: "just_one",
+    isHost: false,
+    justOne: { cardNumberInGame: 1, phase: "WRITE_CLUES", isGuesser: false }
+  };
+  const joPick = {
+    roomCode: "MINT",
+    status: "PLAYING",
+    gameType: "just_one",
+    isHost: false,
+    justOne: { cardNumberInGame: 1, phase: "PICK_NUMBER", isGuesser: false }
+  };
+  assert.equal(determineRoomChimeType(joPick, joWrite), "action_ready");
+  assert.equal(
+    determineRoomChimeType(joWrite, { ...joWrite, justOne: { cardNumberInGame: 1, phase: "REVIEW_CLUES", isGuesser: false } }),
+    "all_ready"
+  );
+  assert.equal(
+    determineRoomChimeType(
+      { ...joWrite, isHost: true, justOne: { cardNumberInGame: 1, phase: "REVIEW_CLUES", isGuesser: true } },
+      { ...joWrite, isHost: true, justOne: { cardNumberInGame: 1, phase: "GUESS_WORD", isGuesser: true } }
+    ),
+    "all_ready"
+  );
+
+  // Act Your Age: all_ready on readout and results, action_ready on guesser submit phase
+  const ayaPick = {
+    roomCode: "SAGE",
+    status: "PLAYING",
+    gameType: "act_your_age",
+    isHost: false,
+    actYourAge: { turnNumber: 1, phase: "PICK_QUESTIONS", isActor: false }
+  };
+  const ayaReadout = {
+    roomCode: "SAGE",
+    status: "PLAYING",
+    gameType: "act_your_age",
+    isHost: false,
+    actYourAge: { turnNumber: 1, phase: "QUESTION_READOUT", isActor: false }
+  };
+  const ayaGuess = {
+    roomCode: "SAGE",
+    status: "PLAYING",
+    gameType: "act_your_age",
+    isHost: false,
+    actYourAge: { turnNumber: 1, phase: "SUBMIT_GUESSES", isActor: false }
+  };
+  const ayaResults = {
+    roomCode: "SAGE",
+    status: "PLAYING",
+    gameType: "act_your_age",
+    isHost: false,
+    actYourAge: { turnNumber: 1, phase: "TURN_RESULTS", isActor: false }
+  };
+  assert.equal(determineRoomChimeType(ayaPick, ayaReadout), "all_ready");
+  assert.equal(determineRoomChimeType(ayaReadout, ayaGuess), "action_ready");
+  assert.equal(determineRoomChimeType(ayaGuess, ayaResults), "all_ready");
 });

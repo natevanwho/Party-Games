@@ -51,6 +51,12 @@ import {
   normalizeRelayHttpUrl,
   saveRoomSession
 } from "./room-client.js";
+import {
+  determineRoomChimeType,
+  playRoomChime,
+  triggerRoomHaptic,
+  unlockRoomAudio
+} from "./room-chime.js";
 import { buildAllPacks, loadPersistedData, savePersistedData } from "./storage.js";
 import { fetchAndSyncGitHubCatalog, resolveGitHubCatalogUrl } from "./sync.js";
 import {
@@ -104,7 +110,9 @@ const state = {
     },
     roomConfig: {
       relayUrl: DEFAULT_ROOM_RELAY_URL,
-      guestBaseUrl: ""
+      guestBaseUrl: "",
+      soundEnabled: true,
+      hapticsEnabled: true
     },
     installDismissed: false
   },
@@ -2522,16 +2530,48 @@ const actions = {
   roomSaveConfig(relayUrl, guestBaseUrl) {
     const cleanRelay = normalizeRelayHttpUrl(relayUrl) || DEFAULT_ROOM_RELAY_URL;
     const cleanBase = String(guestBaseUrl || "").trim();
-    state.persisted.roomConfig = { relayUrl: cleanRelay, guestBaseUrl: cleanBase };
+    state.persisted.roomConfig = {
+      ...state.persisted.roomConfig,
+      relayUrl: cleanRelay,
+      guestBaseUrl: cleanBase
+    };
     state.room.overrideRelayUrl = "";
     persist();
     render();
     showToast("Room relay settings saved.");
   },
+  roomToggleSound() {
+    const next = state.persisted.roomConfig?.soundEnabled === false;
+    state.persisted.roomConfig = {
+      ...state.persisted.roomConfig,
+      soundEnabled: next
+    };
+    persist();
+    unlockRoomAudio();
+    if (next) {
+      playRoomChime("action_ready");
+    }
+    showToast(next ? "Room chimes enabled" : "Room chimes muted");
+    render();
+  },
+  roomToggleHaptics() {
+    const next = state.persisted.roomConfig?.hapticsEnabled === false;
+    state.persisted.roomConfig = {
+      ...state.persisted.roomConfig,
+      hapticsEnabled: next
+    };
+    persist();
+    if (next) {
+      triggerRoomHaptic("action_ready");
+    }
+    showToast(next ? "Room vibration enabled" : "Room vibration off");
+    render();
+  },
   roomRerender() {
     render();
   },
   roomSend(payload) {
+    unlockRoomAudio();
     const ok = roomSocketClient?.send(payload);
     if (!ok) {
       showToast("Reconnecting to room...");
@@ -2663,10 +2703,20 @@ function ensureRoomClient() {
       render();
     },
     onState(rs) {
+      const prevRs = state.room.roomState;
       state.room.isConnecting = false;
       state.room.roomState = rs;
       if (!state.room.hostNameEdit && rs?.isHost) {
         state.room.hostNameEdit = rs.myName || "";
+      }
+      const chime = determineRoomChimeType(prevRs, rs);
+      if (chime) {
+        if (state.persisted.roomConfig?.soundEnabled !== false) {
+          playRoomChime(chime);
+        }
+        if (state.persisted.roomConfig?.hapticsEnabled !== false) {
+          triggerRoomHaptic(chime);
+        }
       }
       const turnKey = rs?.justOne
         ? `jo_${rs.justOne.cardNumberInGame}_${rs.justOne.phase}`
@@ -2843,6 +2893,13 @@ async function init() {
   window.addEventListener("offline", () => {
     if (state.route === "packs" || state.route === "room") render();
   });
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      if (state.route === "room") unlockRoomAudio();
+    },
+    { passive: true }
+  );
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       roomSocketClient?.reconnectNowIfNeeded();
