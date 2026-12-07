@@ -14,6 +14,7 @@ import {
   DEFAULT_ROOM_RELAY_URL,
   buildGuestJoinUrl
 } from "../room-client.js";
+import { isWebHapticsSupported } from "../room-chime.js";
 import {
   attachHoldToReveal,
   bindQuickAddRecentEvents,
@@ -266,12 +267,31 @@ export function showRoomHostControlsModal(state, actions) {
   });
 }
 
-function renderHostTopBar(rs) {
+function renderSoundToggleButton(state, compact = false) {
+  const soundEnabled = state.persisted.roomConfig?.soundEnabled !== false;
+  if (compact) {
+    return `<button type="button" class="btn btn-outline btn-sm" data-room-sound-toggle aria-label="${soundEnabled ? "Mute room chimes" : "Enable room chimes"}" title="${soundEnabled ? "Chimes On (tap to mute)" : "Chimes Muted (tap to enable)"}" style="padding:6px 10px; min-width:42px;">${soundEnabled ? svg.volumeUp : svg.volumeOff}</button>`;
+  }
+  return `<button type="button" class="icon-btn" data-room-sound-toggle aria-label="${soundEnabled ? "Mute room chimes" : "Enable room chimes"}" title="${soundEnabled ? "Chimes On" : "Chimes Muted"}">${soundEnabled ? svg.volumeUp : svg.volumeOff}</button>`;
+}
+
+function renderHapticsToggleButton(state, compact = false) {
+  if (!isWebHapticsSupported()) return "";
+  const hapticsEnabled = state.persisted.roomConfig?.hapticsEnabled !== false;
+  if (compact) {
+    return `<button type="button" class="btn btn-outline btn-sm" data-room-haptics-toggle aria-label="${hapticsEnabled ? "Turn off room vibration" : "Enable room vibration"}" title="${hapticsEnabled ? "Vibration On (tap to turn off)" : "Vibration Off (tap to enable)"}" style="padding:6px 10px; min-width:42px;">${hapticsEnabled ? svg.vibrateOn : svg.vibrateOff}</button>`;
+  }
+  return `<button type="button" class="icon-btn" data-room-haptics-toggle aria-label="${hapticsEnabled ? "Turn off room vibration" : "Enable room vibration"}" title="${hapticsEnabled ? "Vibration On" : "Vibration Off"}">${hapticsEnabled ? svg.vibrateOn : svg.vibrateOff}</button>`;
+}
+
+function renderHostTopBar(state, rs) {
   const onlineCount = rs.seats.filter((s) => s.connected).length;
   return `
     <div class="room-host-bar">
       <span class="pill primary" style="font-weight:800;">Room ${escapeHtml(rs.roomCode)}</span>
-      <span class="muted-text" style="flex:1; font-weight:650;">${onlineCount}/${rs.seats.length} online</span>
+      <span class="muted-text" style="flex:1; font-weight:650; font-size:13px; white-space:nowrap;">${onlineCount}/${rs.seats.length}</span>
+      ${renderSoundToggleButton(state, true)}
+      ${renderHapticsToggleButton(state, true)}
       <button type="button" class="btn btn-outline btn-sm" id="room-show-qr-btn">${svg.qrCode} <span>QR</span></button>
       ${
         rs.isHost
@@ -405,6 +425,8 @@ function renderLobbyScreen(state) {
           <h1>${isJustOne ? "Just One Room" : "Act Your Age Room"}</h1>
           <div class="subtitle">Own-Device Lobby · ${rs.isHost ? "You are Hosting &amp; Playing" : `Joined as ${escapeHtml(rs.myName)}`}</div>
         </div>
+        ${renderSoundToggleButton(state, false)}
+        ${renderHapticsToggleButton(state, false)}
         <button type="button" class="icon-btn" data-open-guide="${isJustOne ? "just_one" : "act_your_age"}" aria-label="Rules">${svg.help}</button>
       </div>
 
@@ -818,7 +840,7 @@ function renderJustOneRoomPlaying(state) {
         </div>
         <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="Rules">${svg.help}</button>
       </div>
-      ${renderHostTopBar(rs)}
+      ${renderHostTopBar(state, rs)}
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
         ${bodyHtml}
@@ -1153,7 +1175,7 @@ function renderActYourAgeRoomPlaying(state) {
         </div>
         <button type="button" class="icon-btn" data-open-guide="act_your_age" aria-label="Rules">${svg.help}</button>
       </div>
-      ${renderHostTopBar(rs)}
+      ${renderHostTopBar(state, rs)}
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
         ${bodyHtml}
@@ -1250,6 +1272,12 @@ export function bindRoomEvents(container, state, actions) {
   });
 
   document.getElementById("room-show-qr-btn")?.addEventListener("click", () => showRoomQrModal(state));
+  container.querySelectorAll("[data-room-sound-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => actions.roomToggleSound());
+  });
+  container.querySelectorAll("[data-room-haptics-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => actions.roomToggleHaptics());
+  });
   document.getElementById("room-host-controls-btn")?.addEventListener("click", () =>
     showRoomHostControlsModal(state, actions)
   );

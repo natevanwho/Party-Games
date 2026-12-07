@@ -22,7 +22,9 @@ const DEFAULT_PERSISTED = {
   },
   roomConfig: {
     relayUrl: DEFAULT_ROOM_RELAY_URL,
-    guestBaseUrl: ""
+    guestBaseUrl: "",
+    soundEnabled: true,
+    hapticsEnabled: true
   },
   installDismissed: false
 };
@@ -115,7 +117,11 @@ function mergeDefaults(raw) {
         typeof raw?.roomConfig?.relayUrl === "string" && raw.roomConfig.relayUrl.trim()
           ? raw.roomConfig.relayUrl.trim()
           : DEFAULT_ROOM_RELAY_URL,
-      guestBaseUrl: typeof raw?.roomConfig?.guestBaseUrl === "string" ? raw.roomConfig.guestBaseUrl : ""
+      guestBaseUrl: typeof raw?.roomConfig?.guestBaseUrl === "string" ? raw.roomConfig.guestBaseUrl : "",
+      soundEnabled:
+        raw?.roomConfig?.soundEnabled !== undefined ? Boolean(raw.roomConfig.soundEnabled) : true,
+      hapticsEnabled:
+        raw?.roomConfig?.hapticsEnabled !== undefined ? Boolean(raw.roomConfig.hapticsEnabled) : true
     },
     installDismissed: Boolean(raw?.installDismissed)
   };
