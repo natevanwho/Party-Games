@@ -186,7 +186,7 @@ fun JustOneClueEntryScreen(
                     )
                 }
                 PastelPill(
-                    text = "Card #$cardNumber · Slot #$chosenSlotNumber",
+                    text = "Card #$cardNumber",
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.align(Alignment.Center)

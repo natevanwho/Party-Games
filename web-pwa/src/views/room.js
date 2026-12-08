@@ -595,9 +595,9 @@ function renderJustOneRoomPlaying(state) {
           ? `
         <div class="card secondary-tint" style="text-align:center; align-items:center; padding:26px 18px;">
           <div class="hero-circle secondary">${svg.lock}</div>
-          <span class="pill secondary">You Are the Guesser (Word #${jo.chosenSlotNumber})</span>
-          <div style="font-size:21px; font-weight:800;">Writers are crafting your clues!</div>
-          <div class="muted-text">${submittedCount} of ${jo.writerStatuses.length} writers ready.</div>
+          <span class="pill secondary">Your Turn to Guess</span>
+          <div style="font-size:21px; font-weight:800;">You Are Guessing This Turn!</div>
+          <div class="muted-text">A mystery word was assigned automatically—don't peek! ${submittedCount} of ${jo.writerStatuses.length} writers ready.</div>
         </div>
       `
           : !isHostPrivacyUnlocked
@@ -610,7 +610,7 @@ function renderJustOneRoomPlaying(state) {
       `
           : `
         <div class="card secondary-tint" style="text-align:center; align-items:center; padding:20px;">
-          <span class="pill secondary">Mystery Word #${jo.chosenSlotNumber} · ${escapeHtml(jo.mysteryCategory ?? "")}</span>
+          <span class="pill secondary">Mystery Word · ${escapeHtml(jo.mysteryCategory ?? "")}</span>
           <div style="font-size:32px; font-weight:850; color:var(--secondary);">${escapeHtml(jo.mysteryWord ?? "")}</div>
         </div>
         ${

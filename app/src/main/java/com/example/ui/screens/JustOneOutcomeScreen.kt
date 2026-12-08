@@ -147,7 +147,7 @@ private fun GuessWordContent(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Card #${activeState.cardNumberInGame} · Slot #$chosenSlot · Say your one guess aloud!",
+                        text = "Card #${activeState.cardNumberInGame} · Say your one guess aloud!",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

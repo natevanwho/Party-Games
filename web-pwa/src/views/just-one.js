@@ -289,7 +289,7 @@ export function renderJustOneScreen(state) {
               ? `
             <div class="hold-card secondary" id="jo-hold-card">
               <div style="font-size:22px; font-weight:800;">Press &amp; Hold to See Word</div>
-              <div class="muted-text">${escapeHtml(guesserName)} is guessing Word #${(jo.currentCard?.chosenIndex ?? 0) + 1}</div>
+              <div class="muted-text">${escapeHtml(guesserName)} is guessing this turn</div>
               <div class="hold-progress-bar" id="jo-hold-bar" style="width:0%;"></div>
             </div>
           `
@@ -332,8 +332,10 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
-          <div class="card low">
-            <div class="muted-text">Each writer taps their name, holds to see Word #${(jo.currentCard?.chosenIndex ?? 0) + 1}, and enters ${jo.players.length === 3 ? "2 single-word clues (official 3-player rule)" : "1 single-word clue"}.</div>
+          <div class="card secondary-tint">
+            <span class="pill secondary">Guesser This Turn</span>
+            <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)} is guessing this turn!</div>
+            <div class="muted-text">A mystery word was assigned automatically—keep the screen hidden from ${escapeHtml(guesserName)} while each writer taps their name to enter ${jo.players.length === 3 ? "2 single-word clues (official 3-player rule)" : "1 single-word clue"}.</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${jo.writerStatuses
@@ -372,9 +374,9 @@ export function renderJustOneScreen(state) {
         <div class="screen-scroll with-sticky-footer">
           ${hud}
           <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px;">
-            <span class="pill secondary">Mystery Word · #${(jo.currentCard?.chosenIndex ?? 0) + 1}</span>
+            <span class="pill secondary">Mystery Word</span>
             <div style="font-size:34px; font-weight:850; color:var(--secondary);">${escapeHtml(chosenWord?.word ?? "")}</div>
-            <div class="muted-text">Writers write clues on paper${jo.players.length === 3 ? " (2 clues each for 3 players)" : ""}, cancel any matching ones, then tap Ready for Guesser.</div>
+            <div class="muted-text">${escapeHtml(guesserName)} is guessing this turn! Keep hidden while writers write clues on paper${jo.players.length === 3 ? " (2 clues each for 3 players)" : ""}, cancel any matching ones, then tap Ready.</div>
           </div>
         </div>
         <div class="sticky-footer">

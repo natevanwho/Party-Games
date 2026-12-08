@@ -135,6 +135,18 @@ export function joinOrReconnectSeat(room, { name, token, reclaim = false }, rand
   return { seat: newSeat, reconnected: false };
 }
 
+function buildJustOneWriterStatuses(seats, guesserSeatIndex) {
+  return seats
+    .filter((_, idx) => idx !== guesserSeatIndex)
+    .map((s) => ({
+      seatIndex: s.seatIndex,
+      playerId: s.playerId,
+      name: s.playerName,
+      cluesSubmitted: false,
+      skipped: false
+    }));
+}
+
 function startJustOneSession(room, { deckLengthMode, words }, randomFn = Math.random) {
   if (room.seats.length < 3) {
     throw new Error("Need at least 3 players in the room to start Just One.");
@@ -160,19 +172,20 @@ function startJustOneSession(room, { deckLengthMode, words }, randomFn = Math.ra
     throw new Error("Could not deal first Just One card.");
   }
 
+  const guesserSeatIndex = 0;
   room.status = "PLAYING";
   room.justOne = {
-    phase: "PICK_NUMBER",
+    phase: "WRITE_CLUES",
     deckLengthMode: mode,
     wordPool: cleanPool,
     usedWordIds: dealt.nextUsedWordIds,
-    guesserSeatIndex: 0,
+    guesserSeatIndex,
     deckTotalCards: deckSize,
     deckRemaining: deckSize,
     wonCount: 0,
     cardNumberInGame: 1,
     currentCard: dealt.card,
-    writerStatuses: [],
+    writerStatuses: buildJustOneWriterStatuses(room.seats, guesserSeatIndex),
     submittedClues: [],
     lastOutcome: null,
     history: []
@@ -437,7 +450,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
 
     case "JO_PICK_SLOT": {
       const jo = room.justOne;
-      if (!jo || jo.phase !== "PICK_NUMBER") throw new Error("Not waiting for slot selection.");
+      if (!jo) return;
+      if (jo.phase === "WRITE_CLUES") return;
+      if (jo.phase !== "PICK_NUMBER") throw new Error("Not waiting for slot selection.");
       const isGuesser = seat.seatIndex === jo.guesserSeatIndex;
       if (!isGuesser && !seat.isHost) {
         throw new Error("Only the active Guesser or Host can pick the number.");
@@ -447,15 +462,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error("Pick a slot from 1 to 5.");
       }
       jo.currentCard.chosenIndex = slotIndex;
-      jo.writerStatuses = room.seats
-        .filter((_, idx) => idx !== jo.guesserSeatIndex)
-        .map((s) => ({
-          seatIndex: s.seatIndex,
-          playerId: s.playerId,
-          name: s.playerName,
-          cluesSubmitted: false,
-          skipped: false
-        }));
+      jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
       jo.submittedClues = [];
       jo.phase = "WRITE_CLUES";
       return;
@@ -604,10 +611,10 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       jo.guesserSeatIndex = (jo.guesserSeatIndex + 1) % room.seats.length;
       jo.cardNumberInGame = nextNum;
       jo.currentCard = dealt.card;
-      jo.writerStatuses = [];
+      jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
       jo.submittedClues = [];
       jo.lastOutcome = null;
-      jo.phase = "PICK_NUMBER";
+      jo.phase = "WRITE_CLUES";
       return;
     }
 

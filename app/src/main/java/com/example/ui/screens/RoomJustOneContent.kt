@@ -198,13 +198,18 @@ fun RoomJustOneContent(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            PastelPill(
+                                text = "Your Turn to Guess",
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            )
                             Text(
-                                text = "Look Away — Clues In Progress",
+                                text = "You Are Guessing This Turn!",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "You picked Slot #${jo.chosenSlotNumber ?: "?"}. Writers are entering their secret 1-word clues on their own phones.",
+                                text = "A mystery word was assigned automatically. Look away while everyone else enters secret 1-word clues on their phones.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -216,7 +221,7 @@ fun RoomJustOneContent(
                         HoldToUnlockCard(
                             resetKey = cardSecretKey,
                             title = "Hold to Reveal Mystery Word",
-                            subtitle = "Keeps Slot #${jo.chosenSlotNumber ?: "?"} hidden if ${jo.guesserName} is nearby",
+                            subtitle = "Keeps the word hidden if ${jo.guesserName} is nearby",
                             onUnlocked = { onUnlockSecret(cardSecretKey) },
                             testTag = "room_jo_hold_word"
                         )

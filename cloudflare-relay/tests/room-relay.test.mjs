@@ -33,8 +33,8 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
     words: sampleWords
   });
 
-  // Alice is seat 0 (Guesser), Bob and Carol are writers
-  applyRoomCommand(room, hostToken, { type: "JO_PICK_SLOT", slotIndex: 2 });
+  // Game immediately assigns a random mystery word and enters WRITE_CLUES
+  assert.equal(room.justOne.phase, "WRITE_CLUES");
 
   const guesserView = projectRoomForSeat(room, room.hostPlayerId);
   const bobView = projectRoomForSeat(room, bob.playerId);
@@ -44,7 +44,7 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.equal(guesserView.justOne.mysteryWord, null);
   assert.equal(guesserView.justOne.cluesPerWriter, 2);
 
-  // Writers DO receive the chosen word
+  // Writers DO receive the auto-assigned mystery word
   assert.equal(bobView.justOne.isGuesser, false);
   assert.ok(typeof bobView.justOne.mysteryWord === "string" && bobView.justOne.mysteryWord.length > 0);
 
@@ -94,6 +94,16 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.equal(afterOutcome.justOne.wonCount, 1);
   assert.equal(afterOutcome.justOne.deckRemaining, 12);
   assert.ok(afterOutcome.justOne.mysteryWord !== null);
+
+  // Next card automatically rotates to Bob as Guesser and goes straight into WRITE_CLUES
+  applyRoomCommand(room, hostToken, { type: "JO_NEXT_CARD" });
+  assert.equal(room.justOne.phase, "WRITE_CLUES");
+  const bobCard2 = projectRoomForSeat(room, bob.playerId);
+  const aliceCard2 = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(bobCard2.justOne.isGuesser, true);
+  assert.equal(bobCard2.justOne.mysteryWord, null);
+  assert.equal(aliceCard2.justOne.isGuesser, false);
+  assert.ok(typeof aliceCard2.justOne.mysteryWord === "string" && aliceCard2.justOne.mysteryWord.length > 0);
 });
 
 test("Act Your Age room protects secret age/hands, enforces circle Q&A order, and scores turns", () => {

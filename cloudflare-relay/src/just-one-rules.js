@@ -206,11 +206,12 @@ export function dealJustOneCard(cardNumber, wordPool, usedWordIds, randomFn = Ma
     chosen = [...unused, ...remainder].slice(0, 5);
   }
   chosen.forEach((w) => used.add(w.id));
+  const chosenIndex = Math.floor(randomFn() * chosen.length);
   return {
     card: {
       cardNumber,
       words: chosen,
-      chosenIndex: null
+      chosenIndex
     },
     nextUsedWordIds: [...used]
   };

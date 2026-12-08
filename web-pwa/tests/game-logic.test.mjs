@@ -443,7 +443,7 @@ test("determineRoomChimeType detects role-aware ready cues without initial-load 
     "player_joined"
   );
 
-  // Just One: writers chime when clues open or review begins; guesser chimes when clues are revealed
+  // Just One: starting or advancing directly into WRITE_CLUES chimes writers only, while REVIEW/GUESS chime appropriately
   const joWrite = {
     roomCode: "MINT",
     status: "PLAYING",
@@ -451,14 +451,21 @@ test("determineRoomChimeType detects role-aware ready cues without initial-load 
     isHost: false,
     justOne: { cardNumberInGame: 1, phase: "WRITE_CLUES", isGuesser: false }
   };
-  const joPick = {
+  const joOutcome = {
     roomCode: "MINT",
     status: "PLAYING",
     gameType: "just_one",
     isHost: false,
-    justOne: { cardNumberInGame: 1, phase: "PICK_NUMBER", isGuesser: false }
+    justOne: { cardNumberInGame: 1, phase: "ROUND_OUTCOME", isGuesser: false }
   };
-  assert.equal(determineRoomChimeType(joPick, joWrite), "action_ready");
+  assert.equal(determineRoomChimeType(baseLobby, joWrite), "action_ready");
+  assert.equal(
+    determineRoomChimeType(joOutcome, {
+      ...joWrite,
+      justOne: { cardNumberInGame: 2, phase: "WRITE_CLUES", isGuesser: true }
+    }),
+    null
+  );
   assert.equal(
     determineRoomChimeType(joWrite, { ...joWrite, justOne: { cardNumberInGame: 1, phase: "REVIEW_CLUES", isGuesser: false } }),
     "all_ready"

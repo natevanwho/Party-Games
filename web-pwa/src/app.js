@@ -1019,7 +1019,8 @@ const actions = {
       chosen = [...combined, ...rest].slice(0, 5);
     }
     chosen.forEach((w) => usedSet.add(w.id));
-    return { cardNumber, words: chosen, chosenIndex: null };
+    const chosenIndex = Math.floor(Math.random() * chosen.length);
+    return { cardNumber, words: chosen, chosenIndex };
   },
   joStartGame() {
     const jo = state.justOne;
@@ -1032,8 +1033,10 @@ const actions = {
     const deckSize = resolveJustOneDeckSize(jo.circlePlayers.length, jo.deckLengthMode);
     const firstCard = actions.joDealCard(1, pool);
     if (!firstCard) return;
+    const chosenWord = firstCard.words?.[firstCard.chosenIndex];
+    if (chosenWord) recordPlayedKey(`W:${chosenWord.id}`);
 
-    jo.phase = "PICK_NUMBER";
+    jo.phase = jo.inputMode === JustOneInputMode.PAPER ? "PAPER_REVEAL" : "WRITE_CLUES";
     jo.players = [...jo.circlePlayers];
     jo.guesserIndex = 0;
     jo.deckTotalCards = deckSize;
@@ -1041,7 +1044,9 @@ const actions = {
     jo.wonCount = 0;
     jo.cardNumberInGame = 1;
     jo.currentCard = firstCard;
-    jo.writerStatuses = [];
+    jo.writerStatuses = jo.players
+      .map((name, idx) => ({ seatIndex: idx, name, cluesSubmitted: false }))
+      .filter((w) => w.seatIndex !== 0);
     jo.submittedClues = [];
     jo.history = [];
     jo.lastOutcome = null;
@@ -1172,13 +1177,18 @@ const actions = {
       render();
       return;
     }
-    jo.guesserIndex = (jo.guesserIndex + 1) % jo.players.length;
+    const nextGuesser = (jo.guesserIndex + 1) % jo.players.length;
+    const chosenWord = nextCard.words?.[nextCard.chosenIndex];
+    if (chosenWord) recordPlayedKey(`W:${chosenWord.id}`);
+    jo.guesserIndex = nextGuesser;
     jo.cardNumberInGame = nextNum;
     jo.currentCard = nextCard;
-    jo.writerStatuses = [];
+    jo.writerStatuses = jo.players
+      .map((name, idx) => ({ seatIndex: idx, name, cluesSubmitted: false }))
+      .filter((w) => w.seatIndex !== nextGuesser);
     jo.submittedClues = [];
     jo.lastOutcome = null;
-    jo.phase = "PICK_NUMBER";
+    jo.phase = jo.inputMode === JustOneInputMode.PAPER ? "PAPER_REVEAL" : "WRITE_CLUES";
     render();
   },
   joResetToSetup() {

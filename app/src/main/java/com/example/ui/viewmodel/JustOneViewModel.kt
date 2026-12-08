@@ -286,10 +286,17 @@ class JustOneViewModel(
         }
 
         val firstCard = dealFiveWordCard(cardNumber = 1, pool = pool) ?: return false
+        recordChosenWordPlayed(firstCard)
         val deckSize = resolveJustOneDeckSize(state.circlePlayers.size, state.deckLengthMode)
+        val writers = buildWritersForGuesser(state.circlePlayers, guesserIndex = 0)
+        val initialPhase = if (state.inputMode == JustOneInputMode.PAPER) {
+            JustOnePhase.PAPER_REVEAL
+        } else {
+            JustOnePhase.WRITE_CLUES
+        }
 
         _activeState.value = JustOneActiveState(
-            phase = JustOnePhase.PICK_NUMBER,
+            phase = initialPhase,
             inputMode = state.inputMode,
             players = state.circlePlayers,
             guesserIndex = 0,
@@ -298,7 +305,7 @@ class JustOneViewModel(
             wonCount = 0,
             cardNumberInGame = 1,
             currentCard = firstCard,
-            writerStatuses = emptyList(),
+            writerStatuses = writers,
             submittedClues = emptyList(),
             lastOutcome = null,
             lastExtraPenaltyFromWonPile = false,
@@ -306,6 +313,28 @@ class JustOneViewModel(
             history = emptyList()
         )
         return true
+    }
+
+    private fun buildWritersForGuesser(
+        players: List<String>,
+        guesserIndex: Int
+    ): List<JustOneClueWriterStatus> {
+        return players.mapIndexedNotNull { index, name ->
+            if (index == guesserIndex) null
+            else JustOneClueWriterStatus(seatIndex = index, name = name, cluesSubmitted = false)
+        }
+    }
+
+    private fun recordChosenWordPlayed(card: JustOneCard) {
+        val chosenWord = card.chosenWord ?: return
+        val owningPack = _wordPacks.value.firstOrNull { pack ->
+            pack.wordItems.any { it.id == chosenWord.id }
+        }
+        if (owningPack != null) {
+            viewModelScope.launch {
+                repository.recordPlayedPrompt("W:${chosenWord.id}", owningPack.id)
+            }
+        }
     }
 
     private fun dealFiveWordCard(cardNumber: Int, pool: List<WordItem>): JustOneCard? {
@@ -330,7 +359,8 @@ class JustOneViewModel(
         }
 
         chosenWords.forEach { usedWordIdsThisGame.add(it.id) }
-        return JustOneCard(cardNumber = cardNumber, words = chosenWords)
+        val randomSlot = chosenWords.indices.random()
+        return JustOneCard(cardNumber = cardNumber, words = chosenWords, chosenIndex = randomSlot)
     }
 
     fun selectCardSlot(slotIndex: Int) {
@@ -338,20 +368,10 @@ class JustOneViewModel(
         val card = current.currentCard ?: return
         if (slotIndex !in card.words.indices) return
 
-        val chosenWord = card.words[slotIndex]
-        val owningPack = _wordPacks.value.firstOrNull { pack ->
-            pack.wordItems.any { it.id == chosenWord.id }
-        }
-        if (owningPack != null) {
-            viewModelScope.launch {
-                repository.recordPlayedPrompt("W:${chosenWord.id}", owningPack.id)
-            }
-        }
+        val updatedCard = card.copy(chosenIndex = slotIndex)
+        recordChosenWordPlayed(updatedCard)
 
-        val writers = current.players.mapIndexedNotNull { index, name ->
-            if (index == current.guesserIndex) null
-            else JustOneClueWriterStatus(seatIndex = index, name = name, cluesSubmitted = false)
-        }
+        val writers = buildWritersForGuesser(current.players, current.guesserIndex)
 
         val nextPhase = if (current.inputMode == JustOneInputMode.PAPER) {
             JustOnePhase.PAPER_REVEAL
@@ -490,14 +510,21 @@ class JustOneViewModel(
         val nextGuesser = if (current.players.isEmpty()) 0 else {
             (current.guesserIndex + 1) % current.players.size
         }
+        recordChosenWordPlayed(nextCard)
+        val writers = buildWritersForGuesser(current.players, nextGuesser)
+        val nextPhase = if (current.inputMode == JustOneInputMode.PAPER) {
+            JustOnePhase.PAPER_REVEAL
+        } else {
+            JustOnePhase.WRITE_CLUES
+        }
 
         _activeState.update {
             it.copy(
-                phase = JustOnePhase.PICK_NUMBER,
+                phase = nextPhase,
                 guesserIndex = nextGuesser,
                 cardNumberInGame = nextCardNumber,
                 currentCard = nextCard,
-                writerStatuses = emptyList(),
+                writerStatuses = writers,
                 submittedClues = emptyList(),
                 lastOutcome = null,
                 lastExtraPenaltyFromWonPile = false,

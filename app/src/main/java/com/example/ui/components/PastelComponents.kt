@@ -591,13 +591,13 @@ fun JustOneHowToPlaySheet(onDismiss: () -> Unit) {
     GameRulesBottomSheet(
         title = "Just One · How to Play",
         playerBadge = "3+ Players",
-        introText = "Work together as one team to get a high score across a 13-card word deck! Each round, one Guesser picks a number 1–5 blind while everyone else secretly writes a single-word clue—but any duplicate or matching clues cancel out before the Guesser sees them.",
-        flowSummary = "Pick Slot 1–5 → Secret 1-Word Clues → Cancel Duplicates → 1 Guess → Score",
+        introText = "Work together as one team to get a high score across a 13-card word deck! Each round, the game assigns a random Mystery Word for the active Guesser while everyone else secretly writes a single-word clue—any duplicate or matching clues cancel out before the Guesser sees them.",
+        flowSummary = "Random Mystery Word → Secret 1-Word Clues → Cancel Duplicates → 1 Guess → Score",
         rules = listOf(
             RuleSection(
                 icon = Icons.Rounded.TouchApp,
-                title = "1. Rotate Guesser & Pick a Slot (1–5)",
-                body = "The Guesser changes clockwise each card. Without looking at the screen, the Guesser chooses a number from 1 to 5 to select that round's Mystery Word."
+                title = "1. Rotate Guesser & Deal Word",
+                body = "The Guesser changes clockwise each card. A random Mystery Word is automatically assigned for everyone else—only the Guesser looks away!"
             ),
             RuleSection(
                 icon = Icons.Rounded.AutoAwesome,

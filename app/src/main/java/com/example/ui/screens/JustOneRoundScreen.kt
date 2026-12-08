@@ -363,31 +363,55 @@ private fun WriteCluesContent(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PastelCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        PastelPill(
-                            text = "Slot #$chosenNum chosen",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        if (activeState.cluesPerWriter >= 2) {
-                            PastelPill(
-                                text = "3-Player Rule: 2 clues each",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PastelPill(
+                                    text = "GUESSER THIS TURN",
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                )
+                                if (activeState.cluesPerWriter >= 2) {
+                                    PastelPill(
+                                        text = "3-Player Rule: 2 clues each",
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "${activeState.activeGuesserName} is guessing this turn!",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "Mystery word assigned automatically — keep the screen hidden from ${activeState.activeGuesserName}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                             )
                         }
                     }
                     Text(
                         text = "Pass Phone to Clue Writers",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Keep the screen hidden from ${activeState.activeGuesserName}. Tap your name to view the mystery word and enter your clue.",
+                        text = "Each writer taps their name, holds to see the mystery word, and enters ${if (activeState.cluesPerWriter >= 2) "2 one-word clues" else "1 one-word clue"}.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -573,7 +597,7 @@ private fun PaperRevealContent(
                     tint = MaterialTheme.colorScheme.onTertiaryContainer
                 )
                 Text(
-                    text = "Tabletop Mode: ${activeState.activeGuesserName} must look away while clue writers view Slot #$chosenSlot!",
+                    text = "Tabletop Mode: ${activeState.activeGuesserName} is guessing this turn and must look away while writers view the word!",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -686,7 +710,7 @@ private fun PaperRevealContent(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "MYSTERY WORD (#$chosenSlot)",
+                            text = "MYSTERY WORD",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                         )
