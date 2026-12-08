@@ -67,6 +67,9 @@ interface ImposterDao {
     @Query("DELETE FROM pack_expansion_items WHERE packId = :packId")
     suspend fun clearPackExpansions(packId: String)
 
+    @Query("DELETE FROM pack_expansion_items WHERE id IN (:ids)")
+    suspend fun deletePackExpansionsByIds(ids: List<Long>)
+
     @Query("SELECT * FROM pack_override_states")
     fun observePackOverrideStates(): Flow<List<PackOverrideStateEntity>>
 
@@ -121,8 +124,17 @@ interface ImposterDao {
     @Query("SELECT promptKey FROM played_prompts")
     suspend fun getPlayedPromptKeysSnapshot(): List<String>
 
+    @Query("SELECT * FROM played_prompts ORDER BY playedAt ASC")
+    fun observePlayedPrompts(): Flow<List<PlayedPromptEntity>>
+
+    @Query("SELECT * FROM played_prompts ORDER BY playedAt ASC")
+    suspend fun getPlayedPromptsSnapshot(): List<PlayedPromptEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlayedPrompt(entity: PlayedPromptEntity)
+
+    @Query("DELETE FROM played_prompts WHERE promptKey IN (:promptKeys)")
+    suspend fun deletePlayedPromptsByKeys(promptKeys: List<String>)
 
     @Query("DELETE FROM played_prompts WHERE packId = :packId")
     suspend fun clearPlayedPromptsForPack(packId: String)

@@ -37,7 +37,10 @@ import {
   isPackForJustOne,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
+  orderByOldestDateBlocksShuffled,
   orderEmpireEntriesForBoard,
+  parseRemoteCatalogTimestampMs,
+  pickOldestDateBlockCandidate,
   playCardAndDrawReplacement,
   recommendedWerewolfCounts,
   resolveCanonicalNightSwaps,
@@ -79,18 +82,21 @@ import {
   getWerewolfVoiceStatusLabel
 } from "../src/werewolf-voice.js";
 
-test("built-in catalog has 19 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
-  assert.equal(BUILT_IN_PACKS.length, 19);
+test("built-in catalog has 20 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
+  assert.equal(BUILT_IN_PACKS.length, 20);
   const imposterWords = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.WORDS);
   const imposterQuestions = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.QUESTIONS);
   const justOneWords = BUILT_IN_PACKS.filter((p) => isPackForJustOne(p));
   const actYourAgeDecks = BUILT_IN_PACKS.filter((p) => isPackForActYourAge(p));
 
-  assert.equal(imposterWords.length, 6);
+  assert.equal(imposterWords.length, 7);
   assert.equal(imposterQuestions.length, 6);
   assert.equal(justOneWords.length, 6);
   assert.equal(actYourAgeDecks.length, 1);
   assert.equal(actYourAgeDecks[0].wordItems.length, 160);
+  const moviesPack = imposterWords.find((p) => p.id === "builtin_words_movies");
+  assert.ok(moviesPack);
+  assert.equal(moviesPack.wordItems.length, 18);
 
   const impSet = new Set(imposterWords.flatMap((p) => p.wordItems.map((w) => w.word.trim().toLowerCase())));
   for (const pack of justOneWords) {
@@ -357,6 +363,83 @@ test("github catalog sync resolves sources and merges non-duplicate words and ag
   assert.equal(merged.updatedPacksCount, 2);
   assert.equal(merged.nextOverlays.builtin_justone_inventions.wordItems.length, 1);
   assert.equal(merged.nextOverlays.builtin_act_your_age_mixed.wordItems.length, 1);
+});
+
+test("date-block selection draws oldest unplayed day first and repeats oldest-played first", () => {
+  const day1 = Date.UTC(2026, 10, 1);
+  const day2 = Date.UTC(2026, 10, 8);
+  assert.equal(parseRemoteCatalogTimestampMs(`gh_w_movies_${day2}_0`), day2);
+  assert.equal(parseRemoteCatalogTimestampMs("wp1", 0), 0);
+
+  const candidates = [
+    { value: "newest", promptKey: "W:new", addedAtMs: day2 },
+    { value: "builtin", promptKey: "W:built", addedAtMs: 0 },
+    { value: "older", promptKey: "W:old", addedAtMs: day1 }
+  ];
+
+  // Unplayed prefers built-in (dateBlock 0) before older (day1) and newest (day2)
+  const firstPick = pickOldestDateBlockCandidate({
+    candidates,
+    playedKeys: [],
+    randomFn: () => 0
+  });
+  assert.equal(firstPick.value, "builtin");
+
+  // Once builtin is played, older (day1) comes strictly before newest (day2)
+  const secondPick = pickOldestDateBlockCandidate({
+    candidates,
+    playedKeys: ["W:built"],
+    randomFn: () => 0
+  });
+  assert.equal(secondPick.value, "older");
+
+  // Full ordering places unplayed oldest->newest, then played oldest-played->newest-played
+  const ordered = orderByOldestDateBlocksShuffled({
+    candidates,
+    playedKeys: ["W:new", "W:built"],
+    randomFn: () => 0
+  });
+  assert.deepEqual(ordered, ["older", "newest", "builtin"]);
+});
+
+test("sync purges only played rotated overlay items absent from remote catalog and cleans played history", () => {
+  const day1 = Date.UTC(2026, 10, 1);
+  const existingOverlays = {
+    builtin_words_movies: {
+      wordItems: [
+        { id: `gh_w_mov_${day1}_0`, category: "Movies & Stars", word: "Titanic", addedAtMs: day1 },
+        { id: `gh_w_mov_${day1}_1`, category: "Movies & Stars", word: "Shrek", addedAtMs: day1 },
+        { id: `gh_w_mov_${day1}_2`, category: "Movies & Stars", word: "Inception", addedAtMs: day1 }
+      ],
+      questionItems: []
+    }
+  };
+  const remoteCatalog = {
+    catalogVersion: "2026-12-08",
+    packs: [
+      {
+        id: "builtin_words_movies",
+        category: "Movies & Stars",
+        words: [
+          { id: `gh_w_mov_${day1}_1`, word: "Shrek" }, // rotated out? No, still active
+          { id: "gh_w_mov_new_0", word: "Barbie" } // newly added
+        ]
+      }
+    ]
+  };
+  // Titanic is played + absent -> PURGE; Shrek is played + present -> KEEP; Inception is unplayed + absent -> KEEP
+  const merged = mergeRemoteCatalogIntoOverlays(
+    BUILT_IN_PACKS,
+    existingOverlays,
+    remoteCatalog,
+    [`W:gh_w_mov_${day1}_0`, `W:gh_w_mov_${day1}_1`]
+  );
+  assert.equal(merged.purgedCount, 1);
+  assert.deepEqual(merged.purgedPlayedKeys, [`W:gh_w_mov_${day1}_0`]);
+  assert.deepEqual(
+    merged.nextOverlays.builtin_words_movies.wordItems.map((w) => w.word),
+    ["Shrek", "Inception", "Barbie"]
+  );
 });
 
 test("werewolf N+3 presets, canonical night queue, swaps, hunter chain, and tanner wins work", () => {

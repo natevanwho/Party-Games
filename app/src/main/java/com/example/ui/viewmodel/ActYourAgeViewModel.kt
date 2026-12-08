@@ -10,9 +10,11 @@ import com.example.data.model.ActYourAgePlayer
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.ActYourAgeTurnResult
 import com.example.data.model.ContentPack
+import com.example.data.model.DatedCandidate
 import com.example.data.model.MAX_ACT_YOUR_AGE
 import com.example.data.model.MIN_ACT_YOUR_AGE
 import com.example.data.model.MIN_ACT_YOUR_AGE_PLAYERS
+import com.example.data.model.orderByOldestDateBlocksShuffled
 import com.example.data.model.playCardAndDrawReplacement
 import com.example.data.model.scoreActYourAgeTurn
 import com.example.data.repository.GameRepository
@@ -133,12 +135,30 @@ class ActYourAgeViewModel(
     val roundState: StateFlow<ActYourAgeRoundState> = _roundState.asStateFlow()
 
     private val _questionDeck = MutableStateFlow<List<ActYourAgeQuestionCard>>(emptyList())
+    private val _playedPromptTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val cardPackIdByCardId = mutableMapOf<String, String>()
 
-    fun getQuestionDeckSnapshot(): List<ActYourAgeQuestionCard> = _questionDeck.value
+    fun getQuestionDeckSnapshot(): List<ActYourAgeQuestionCard> {
+        val timestamps = _playedPromptTimestamps.value
+        return orderByOldestDateBlocksShuffled(
+            candidates = _questionDeck.value.map { card ->
+                DatedCandidate(card, "W:${card.id}", card.addedAtMs)
+            },
+            playedKeys = timestamps.keys,
+            playedTimestamps = timestamps
+        )
+    }
 
     init {
         viewModelScope.launch {
             repository.allPacks.collect { allPacks ->
+                val packIdLookup = mutableMapOf<String, String>()
+                allPacks.filter { it.isForActYourAge() }.forEach { pack ->
+                    pack.wordItems.forEach { item -> packIdLookup[item.id] = pack.id }
+                }
+                cardPackIdByCardId.clear()
+                cardPackIdByCardId.putAll(packIdLookup)
+
                 val cards = extractActYourAgeCards(allPacks)
                 _questionDeck.value = cards
                 _setupState.update { it.copy(availableQuestionCount = cards.size) }
@@ -147,6 +167,11 @@ class ActYourAgeViewModel(
         viewModelScope.launch {
             repository.recentPlayerNames.collect { names ->
                 _recentPlayers.value = names
+            }
+        }
+        viewModelScope.launch {
+            repository.playedPromptTimestamps.collect { timestamps ->
+                _playedPromptTimestamps.value = timestamps
             }
         }
     }
@@ -276,7 +301,14 @@ class ActYourAgeViewModel(
         }
 
         val shuffledAges = (MIN_ACT_YOUR_AGE..MAX_ACT_YOUR_AGE).shuffled()
-        val shuffledCards = sourceCards.shuffled()
+        val timestamps = _playedPromptTimestamps.value
+        val shuffledCards = orderByOldestDateBlocksShuffled(
+            candidates = sourceCards.map { card ->
+                DatedCandidate(card, "W:${card.id}", card.addedAtMs)
+            },
+            playedKeys = timestamps.keys,
+            playedTimestamps = timestamps
+        )
         val hands = mutableMapOf<String, List<ActYourAgeQuestionCard>>()
         var cursor = 0
         for (player in players) {
@@ -333,12 +365,14 @@ class ActYourAgeViewModel(
     }
 
     fun confirmQuestionAskedAndDrawReplacement() {
+        var playedCardToRecord: ActYourAgeQuestionCard? = null
         _roundState.update { state ->
             if (state.phase != ActYourAgePhase.QUESTION_PICK) return@update state
             val guesser = state.activeQuestionPlayer ?: return@update state
             val chosenId = state.selectedQuestionCardId ?: return@update state
             val currentHand = state.playerHands[guesser.id].orEmpty()
             val chosenCard = currentHand.firstOrNull { it.id == chosenId } ?: return@update state
+            playedCardToRecord = chosenCard
 
             val drawResult = playCardAndDrawReplacement(
                 currentHand = currentHand,
@@ -376,6 +410,12 @@ class ActYourAgeViewModel(
                 guessQueueIndex = 0,
                 currentGuessInput = ""
             )
+        }
+        playedCardToRecord?.let { card ->
+            val packId = cardPackIdByCardId[card.id] ?: "builtin_act_your_age_mixed"
+            viewModelScope.launch {
+                repository.recordPlayedPrompt("W:${card.id}", packId)
+            }
         }
     }
 
@@ -570,7 +610,8 @@ class ActYourAgeViewModel(
                     ActYourAgeQuestionCard(
                         id = item.id,
                         category = item.category,
-                        question = item.word
+                        question = item.word,
+                        addedAtMs = item.addedAtMs
                     )
                 }
             }

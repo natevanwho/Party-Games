@@ -32,7 +32,8 @@ data class ActYourAgePlayer(
 data class ActYourAgeQuestionCard(
     val id: String,
     val category: String,
-    val question: String
+    val question: String,
+    val addedAtMs: Long = 0L
 )
 
 data class ActYourAgeAskedLog(

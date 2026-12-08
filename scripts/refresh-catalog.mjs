@@ -199,8 +199,10 @@ function buildWordsPrompt(packs, countPerPack, historyMap, crossGameWords) {
       const avoidList = Array.from(new Set([...currentAvoid, ...historyAvoid])).slice(-60).join(", ");
       const style =
         pack.targetGame === "JUST_ONE"
-          ? "STRICTLY ONE WORD ONLY (zero spaces, concrete & visual noun/animal/food/place/character easily clued in 1 word; NO abstract qualities)"
-          : "1-3 words (concrete object, place, food, character, or activity players can describe easily; NO abstract qualities)";
+          ? "STRICTLY ONE WORD ONLY (zero spaces, NO acronyms or abbreviations like NASA/USA/LOL, NO hyphenated words; concrete & visual noun/animal/food/place/character easily clued in 1 word; NO abstract qualities)"
+          : pack.id === "builtin_words_movies"
+            ? "1-3 words; ONLY mainstream, widely recognized PG/PG-13 blockbuster/classic movies, animated hits, and household-name actors & actresses (NO obscure indie films, lesser-known character actors, or hard trivia)"
+            : "1-3 words (concrete object, place, food, character, or activity players can describe easily; NO abstract qualities)";
       return `- packId="${pack.id}", theme="${pack.title}" (${pack.description}), style="${style}", avoid=[${avoidList}]`;
     })
     .join("\n");

@@ -184,6 +184,35 @@ export const BUILT_IN_PACKS = [
     ],
     questionItems: []
   },
+  {
+    id: "builtin_words_movies",
+    title: "Movies & Stars",
+    description: "Iconic blockbuster movies, family classics, and household-name actors and actresses.",
+    mode: GameMode.WORDS,
+    targetGame: PackTargetGame.IMPOSTER,
+    isCustom: false,
+    wordItems: [
+      w("wmov1", "Movies & Stars", "Toy Story"),
+      w("wmov2", "Movies & Stars", "Jurassic Park"),
+      w("wmov3", "Movies & Stars", "The Lion King"),
+      w("wmov4", "Movies & Stars", "Finding Nemo"),
+      w("wmov5", "Movies & Stars", "Home Alone"),
+      w("wmov6", "Movies & Stars", "Star Wars"),
+      w("wmov7", "Movies & Stars", "Harry Potter"),
+      w("wmov8", "Movies & Stars", "Ghostbusters"),
+      w("wmov9", "Movies & Stars", "Forrest Gump"),
+      w("wmov10", "Movies & Stars", "Tom Hanks"),
+      w("wmov11", "Movies & Stars", "Meryl Streep"),
+      w("wmov12", "Movies & Stars", "Robin Williams"),
+      w("wmov13", "Movies & Stars", "Will Smith"),
+      w("wmov14", "Movies & Stars", "Morgan Freeman"),
+      w("wmov15", "Movies & Stars", "Emma Stone"),
+      w("wmov16", "Movies & Stars", "Tom Cruise"),
+      w("wmov17", "Movies & Stars", "Harrison Ford"),
+      w("wmov18", "Movies & Stars", "Julie Andrews")
+    ],
+    questionItems: []
+  },
 
   // ==================== IMPOSTER: QUESTIONS MODE PACKS ====================
   {

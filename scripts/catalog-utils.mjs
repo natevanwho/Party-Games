@@ -40,7 +40,12 @@ export const DIRECT_AGE_GIVEAWAY_REGEX =
 export function isSingleWordClueValid(word) {
   const trimmed = String(word ?? "").trim();
   if (!trimmed || WHITESPACE_REGEX.test(trimmed)) return false;
-  return /^[a-z0-9][a-z0-9'\-]{1,28}$/i.test(trimmed);
+  if (!/[a-z0-9]/i.test(trimmed)) return false;
+  if (trimmed.includes("-")) return false;
+  if (/^(?:[A-Za-z]\.){2,}[A-Za-z]?$/i.test(trimmed)) return false;
+  const lettersOnly = trimmed.replace(/[^A-Za-z]/g, "");
+  if (lettersOnly.length >= 2 && /^[A-Z]{2,}$/.test(lettersOnly)) return false;
+  return /^[a-z0-9][a-z0-9']{1,28}$/i.test(trimmed);
 }
 
 export function isSimpleNumberQuestion(question) {

@@ -30,11 +30,13 @@ import {
   isPackForJustOne,
   isSingleWordClueValid,
   maxAllowedMafiaCount,
+  orderByOldestDateBlocksShuffled,
   pickImposterPrompt,
   playCardAndDrawReplacement,
   recommendedMafiaCount,
   recommendedWerewolfCounts,
   resolveCanonicalNightSwaps,
+  resolveItemAddedAtMs,
   resolveJustOneDeckSize,
   resolveMafiaNight,
   scoreActYourAgeTurn,
@@ -356,10 +358,10 @@ function persist() {
 }
 
 function recordPlayedKey(key) {
-  if (!state.persisted.playedKeys.includes(key)) {
-    state.persisted.playedKeys = [...state.persisted.playedKeys, key];
-    persist();
-  }
+  if (!key) return;
+  const filtered = (state.persisted.playedKeys ?? []).filter((k) => k !== key);
+  state.persisted.playedKeys = [...filtered, key];
+  persist();
 }
 
 function recordRecentPlayers(players) {
@@ -738,7 +740,7 @@ const actions = {
       state.allPacks,
       selectedIds,
       imp.selectedMode,
-      new Set(state.persisted.playedKeys),
+      state.persisted.playedKeys,
       state.recentlyUsedImposterKeys
     );
     if (!picked) {
@@ -975,30 +977,45 @@ const actions = {
   },
   joGetWordPool() {
     const seen = new Set();
-    const pool = [];
+    const deduped = [];
     state.allPacks
       .filter((p) => isPackForJustOne(p) && state.justOne.selectedWordPackIds.has(p.id))
       .flatMap((p) => p.wordItems)
       .forEach((item) => {
         const key = item.word.trim().toLowerCase();
-        if (seen.add(key)) pool.push(item);
+        if (seen.add(key)) deduped.push(item);
       });
-    return pool;
+    return orderByOldestDateBlocksShuffled({
+      candidates: deduped.map((item) => ({
+        value: item,
+        promptKey: `W:${item.id}`,
+        addedAtMs: resolveItemAddedAtMs(item)
+      })),
+      playedKeys: state.persisted.playedKeys
+    });
   },
   joDealCard(cardNumber, pool) {
     if (pool.length < 5) return null;
-    const playedSet = new Set(state.persisted.playedKeys);
     const usedSet = state.justOne.usedWordIds;
-    const freshUnused = shuffleArray(pool.filter((w) => !usedSet.has(w.id) && !playedSet.has(`W:${w.id}`)));
-    const gameUnused = shuffleArray(pool.filter((w) => !usedSet.has(w.id) && playedSet.has(`W:${w.id}`)));
-    const combined = [...freshUnused, ...gameUnused];
+    const toCandidate = (item) => ({
+      value: item,
+      promptKey: `W:${item.id}`,
+      addedAtMs: resolveItemAddedAtMs(item)
+    });
+    const combined = orderByOldestDateBlocksShuffled({
+      candidates: pool.filter((w) => !usedSet.has(w.id)).map(toCandidate),
+      playedKeys: state.persisted.playedKeys
+    });
     let chosen;
     if (combined.length >= 5) {
       chosen = combined.slice(0, 5);
     } else {
       usedSet.clear();
       const chosenIds = new Set(combined.map((w) => w.id));
-      const rest = shuffleArray(pool.filter((w) => !chosenIds.has(w.id)));
+      const rest = orderByOldestDateBlocksShuffled({
+        candidates: pool.filter((w) => !chosenIds.has(w.id)).map(toCandidate),
+        playedKeys: state.persisted.playedKeys
+      });
       chosen = [...combined, ...rest].slice(0, 5);
     }
     chosen.forEach((w) => usedSet.add(w.id));
@@ -1705,12 +1722,20 @@ const actions = {
   ayaStartGame() {
     const aya = state.actYourAge;
     if (aya.circlePlayers.length < MIN_ACT_YOUR_AGE_PLAYERS) return;
-    const allCards = shuffleArray(extractActYourAgeCards(state.allPacks));
+    const rawCards = extractActYourAgeCards(state.allPacks);
     const needed = aya.circlePlayers.length * ACT_YOUR_AGE_HAND_SIZE;
-    if (allCards.length < needed) {
+    if (rawCards.length < needed) {
       showToast(`Need at least ${needed} Act Your Age questions.`);
       return;
     }
+    const allCards = orderByOldestDateBlocksShuffled({
+      candidates: rawCards.map((c) => ({
+        value: c,
+        promptKey: `W:${c.id}`,
+        addedAtMs: resolveItemAddedAtMs(c)
+      })),
+      playedKeys: state.persisted.playedKeys
+    });
     recordRecentPlayers(aya.circlePlayers);
 
     const players = aya.circlePlayers.map((name, idx) => ({
@@ -1785,6 +1810,7 @@ const actions = {
     const chosenCard = hand.find((c) => c.id === aya.selectedCardIdForTurn);
     if (!guesser || !chosenCard) return;
 
+    recordPlayedKey(`W:${chosenCard.id}`);
     const dealRes = playCardAndDrawReplacement(
       hand,
       chosenCard.id,
@@ -2531,9 +2557,16 @@ const actions = {
       const result = await fetchAndSyncGitHubCatalog({
         customUrl: state.persisted.syncConfig?.customUrl ?? "",
         builtInPacks: BUILT_IN_PACKS,
-        existingOverlays: state.persisted.packOverlays
+        existingOverlays: state.persisted.packOverlays,
+        playedKeys: state.persisted.playedKeys
       });
       state.persisted.packOverlays = result.nextOverlays;
+      if (result.purgedPlayedKeys?.length) {
+        const purgedSet = new Set(result.purgedPlayedKeys);
+        state.persisted.playedKeys = (state.persisted.playedKeys ?? []).filter(
+          (k) => !purgedSet.has(k)
+        );
+      }
       state.persisted.syncConfig = {
         ...state.persisted.syncConfig,
         lastSyncedAt: result.syncedAt,
@@ -2544,8 +2577,14 @@ const actions = {
       };
       syncPackSelections();
       persist();
-      if (result.addedCount > 0) {
-        const msg = `Added ${result.addedCount} new prompts across ${result.updatedPacksCount} ${result.updatedPacksCount === 1 ? "pack" : "packs"}!`;
+      if (result.addedCount > 0 || result.purgedCount > 0) {
+        const packWord = result.updatedPacksCount === 1 ? "pack" : "packs";
+        const msg =
+          result.addedCount > 0 && result.purgedCount > 0
+            ? `Added ${result.addedCount} new prompts & cleaned up ${result.purgedCount} retired prompts!`
+            : result.addedCount > 0
+              ? `Added ${result.addedCount} new prompts across ${result.updatedPacksCount} ${packWord}!`
+              : `Cleaned up ${result.purgedCount} retired ${result.purgedCount === 1 ? "prompt" : "prompts"}.`;
         state.syncStatus = {
           type: "synced",
           addedItems: result.addedCount,
@@ -2688,7 +2727,14 @@ const actions = {
         words
       });
     } else if (rs.gameType === "act_your_age") {
-      const cards = extractActYourAgeCards(state.allPacks).map((c) => ({
+      const cards = orderByOldestDateBlocksShuffled({
+        candidates: extractActYourAgeCards(state.allPacks).map((c) => ({
+          value: c,
+          promptKey: `W:${c.id}`,
+          addedAtMs: resolveItemAddedAtMs(c)
+        })),
+        playedKeys: state.persisted.playedKeys
+      }).map((c) => ({
         id: c.id,
         category: c.category,
         question: c.question

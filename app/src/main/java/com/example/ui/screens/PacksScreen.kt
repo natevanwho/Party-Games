@@ -346,9 +346,17 @@ fun PacksScreen(
 
                             when (catalogSyncStatus) {
                                 is CatalogSyncStatus.Synced -> {
+                                    val syncBannerText = when {
+                                        catalogSyncStatus.addedItems > 0 && catalogSyncStatus.purgedItems > 0 ->
+                                            "Added ${catalogSyncStatus.addedItems} new prompts & cleaned up ${catalogSyncStatus.purgedItems} retired prompts!"
+                                        catalogSyncStatus.addedItems > 0 ->
+                                            "Added ${catalogSyncStatus.addedItems} new prompts across ${catalogSyncStatus.updatedPacks} packs!"
+                                        else ->
+                                            "Cleaned up ${catalogSyncStatus.purgedItems} retired ${if (catalogSyncStatus.purgedItems == 1) "prompt" else "prompts"}."
+                                    }
                                     SyncStatusBanner(
                                         icon = Icons.Rounded.CheckCircle,
-                                        text = "Added ${catalogSyncStatus.addedItems} new prompts across ${catalogSyncStatus.updatedPacks} packs!",
+                                        text = syncBannerText,
                                         isError = false
                                     )
                                 }

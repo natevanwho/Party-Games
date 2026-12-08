@@ -2,11 +2,13 @@ package com.example
 
 import com.example.data.catalog.BuiltInContentCatalog
 import com.example.data.local.ImposterDao
+import com.example.data.local.PackExpansionItemEntity
 import com.example.data.model.ACT_YOUR_AGE_HAND_SIZE
 import com.example.data.model.ActYourAgePhase
 import com.example.data.model.ActYourAgePlayer
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.ContentPack
+import com.example.data.model.DatedCandidate
 import com.example.data.model.EmpireBoardFilter
 import com.example.data.model.EmpireEntry
 import com.example.data.model.EmpirePhase
@@ -45,9 +47,12 @@ import com.example.data.model.evaluateWerewolfGameResult
 import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isActYourAgeQuestionValid
 import com.example.data.model.isHyphenatedJustOneClue
+import com.example.data.model.orderByOldestDateBlocksShuffled
 import com.example.data.model.orderEmpireEntriesForBoard
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
+import com.example.data.model.parseRemoteCatalogTimestampMs
+import com.example.data.model.pickOldestDateBlockCandidate
 import com.example.data.model.playCardAndDrawReplacement
 import com.example.data.model.recommendedWerewolfCounts
 import com.example.data.model.resolveCanonicalNightSwaps
@@ -59,6 +64,8 @@ import com.example.data.repository.GameRepository
 import com.example.data.repository.filterUnseenRemoteAgeQuestions
 import com.example.data.repository.filterUnseenRemoteQuestions
 import com.example.data.repository.filterUnseenRemoteWords
+import com.example.data.repository.selectPlayedRotatedExpansionsToPurge
+import com.example.data.sync.RemoteCatalogPack
 import com.example.data.sync.formatCatalogSourceDisplay
 import com.example.data.sync.resolveGitHubCatalogUrl
 import com.example.ui.screens.computeJustOneTierTitle
@@ -204,7 +211,8 @@ class GameLogicTest {
         val justOneWordPacks = BuiltInContentCatalog.builtInPacks
             .filter { it.mode == GameMode.WORDS && it.targetGame == PackTargetGame.JUST_ONE }
 
-        assertTrue(imposterWordPacks.size >= 6)
+        assertTrue(imposterWordPacks.size >= 7)
+        assertTrue(imposterWordPacks.any { it.id == "builtin_words_movies" && it.wordItems.size >= 18 })
         assertTrue(justOneWordPacks.size >= 6)
 
         val imposterWordsLower = imposterWordPacks.flatMap { it.wordItems }
@@ -729,6 +737,7 @@ class GameLogicTest {
                     "observeAllPackExpansions",
                     "observePackOverrideStates",
                     "observePlayedPromptKeys",
+                    "observePlayedPrompts",
                     "observePackFreshness",
                     "observeRecentPlayers" -> flowOf(emptyList<Any>())
                     "observeSyncPreferences" -> flowOf(null)
@@ -951,5 +960,89 @@ class GameLogicTest {
         )
         assertTrue(skipped.players.all { it.currentRole == it.initialRole })
         assertEquals(center, skipped.centerCards)
+    }
+
+    @Test
+    fun `date-block selection draws oldest unplayed batch first and repeats oldest-played first`() {
+        val day1 = 1_761_955_200_000L // 2025-11-01
+        val day2 = 1_762_560_000_000L // 2025-11-08
+        assertEquals(day2, parseRemoteCatalogTimestampMs("gh_w_movies_${day2}_0"))
+        assertEquals(0L, parseRemoteCatalogTimestampMs("wp1", 0L))
+
+        val candidates = listOf(
+            DatedCandidate("newest", "W:new", day2),
+            DatedCandidate("builtin", "W:built", 0L),
+            DatedCandidate("older", "W:old", day1)
+        )
+
+        val pick1 = pickOldestDateBlockCandidate(
+            candidates = candidates,
+            playedKeys = emptySet(),
+            random = kotlin.random.Random(1)
+        )
+        assertEquals("builtin", pick1?.value)
+
+        val pick2 = pickOldestDateBlockCandidate(
+            candidates = candidates,
+            playedKeys = setOf("W:built"),
+            random = kotlin.random.Random(1)
+        )
+        assertEquals("older", pick2?.value)
+
+        val ordered = orderByOldestDateBlocksShuffled(
+            candidates = candidates,
+            playedKeys = setOf("W:new", "W:built"),
+            playedTimestamps = mapOf("W:new" to 100L, "W:built" to 200L),
+            random = kotlin.random.Random(1)
+        )
+        assertEquals(listOf("older", "newest", "builtin"), ordered)
+    }
+
+    @Test
+    fun `selectPlayedRotatedExpansionsToPurge removes only played items absent from remote catalog`() {
+        val expansions = listOf(
+            PackExpansionItemEntity(
+                id = 10L,
+                packId = "builtin_words_movies",
+                mode = GameMode.WORDS.name,
+                category = "Movies & Stars",
+                primaryText = "Titanic",
+                addedAt = 1_761_955_200_000L
+            ),
+            PackExpansionItemEntity(
+                id = 11L,
+                packId = "builtin_words_movies",
+                mode = GameMode.WORDS.name,
+                category = "Movies & Stars",
+                primaryText = "Shrek",
+                addedAt = 1_761_955_200_000L
+            ),
+            PackExpansionItemEntity(
+                id = 12L,
+                packId = "builtin_words_movies",
+                mode = GameMode.WORDS.name,
+                category = "Movies & Stars",
+                primaryText = "Inception",
+                addedAt = 1_761_955_200_000L
+            )
+        )
+        val remotePacks = listOf(
+            RemoteCatalogPack(
+                id = "builtin_words_movies",
+                title = "Movies & Stars",
+                description = "Desc",
+                mode = GameMode.WORDS,
+                targetGame = PackTargetGame.IMPOSTER,
+                category = "Movies & Stars",
+                words = listOf(WordItem("gh_w_mov_1", "Movies & Stars", "Shrek"))
+            )
+        )
+        val plan = selectPlayedRotatedExpansionsToPurge(
+            expansions = expansions,
+            remotePacks = remotePacks,
+            playedKeys = setOf("W:exp_w_10", "W:exp_w_11") // 10=played+absent, 11=played+present, 12=unplayed+absent
+        )
+        assertEquals(listOf(10L), plan.expansionIds)
+        assertEquals(listOf("W:exp_w_10"), plan.orphanedPlayedKeys)
     }
 }

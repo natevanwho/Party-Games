@@ -166,6 +166,32 @@ object BuiltInContentCatalog {
                 WordItem("whol18", "Holidays & Celebrations", "Greeting Card")
             )
         ),
+        ContentPack(
+            id = "builtin_words_movies",
+            title = "Movies & Stars",
+            description = "Iconic blockbuster movies, family classics, and household-name actors and actresses.",
+            mode = GameMode.WORDS,
+            wordItems = listOf(
+                WordItem("wmov1", "Movies & Stars", "Toy Story"),
+                WordItem("wmov2", "Movies & Stars", "Jurassic Park"),
+                WordItem("wmov3", "Movies & Stars", "The Lion King"),
+                WordItem("wmov4", "Movies & Stars", "Finding Nemo"),
+                WordItem("wmov5", "Movies & Stars", "Home Alone"),
+                WordItem("wmov6", "Movies & Stars", "Star Wars"),
+                WordItem("wmov7", "Movies & Stars", "Harry Potter"),
+                WordItem("wmov8", "Movies & Stars", "Ghostbusters"),
+                WordItem("wmov9", "Movies & Stars", "Forrest Gump"),
+                WordItem("wmov10", "Movies & Stars", "Tom Hanks"),
+                WordItem("wmov11", "Movies & Stars", "Meryl Streep"),
+                WordItem("wmov12", "Movies & Stars", "Robin Williams"),
+                WordItem("wmov13", "Movies & Stars", "Will Smith"),
+                WordItem("wmov14", "Movies & Stars", "Morgan Freeman"),
+                WordItem("wmov15", "Movies & Stars", "Emma Stone"),
+                WordItem("wmov16", "Movies & Stars", "Tom Cruise"),
+                WordItem("wmov17", "Movies & Stars", "Harrison Ford"),
+                WordItem("wmov18", "Movies & Stars", "Julie Andrews")
+            )
+        ),
 
         // ==================== QUESTIONS MODE PACKS ====================
         ContentPack(

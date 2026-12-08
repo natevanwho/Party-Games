@@ -6,7 +6,8 @@ import {
   isPackForImposter,
   isPackForJustOne,
   isSimpleNumberQuestion,
-  isSingleWordClueValid
+  isSingleWordClueValid,
+  parseRemoteCatalogTimestampMs
 } from "./logic.js";
 
 export const DEFAULT_GITHUB_REPO = "natevanwho/Party-Games";
@@ -64,17 +65,93 @@ function addWordKeysToSets(word, exactSet, stemSet) {
   if (stem) stemSet.add(stem);
 }
 
-export function mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays = {}, remoteCatalog) {
+export function mergeRemoteCatalogIntoOverlays(
+  builtInPacks,
+  existingOverlays = {},
+  remoteCatalog,
+  playedKeys = []
+) {
   if (!remoteCatalog || !Array.isArray(remoteCatalog.packs)) {
     throw new Error("Invalid catalog.json format (missing packs array).");
   }
 
+  const playedKeysSet = new Set(Array.isArray(playedKeys) ? playedKeys : Array.from(playedKeys ?? []));
+  const nowMs = Date.now();
   const nextOverlays = {};
   for (const [id, overlay] of Object.entries(existingOverlays ?? {})) {
     nextOverlays[id] = {
       wordItems: [...(overlay?.wordItems ?? [])],
       questionItems: [...(overlay?.questionItems ?? [])]
     };
+  }
+
+  const purgedPlayedKeys = [];
+  let purgedCount = 0;
+  let purgedPacksCount = 0;
+
+  // Step 1: Purge only synced overlay items that are BOTH already played AND no longer on GitHub
+  for (const remotePack of remoteCatalog.packs) {
+    const builtIn = builtInPacks.find((p) => p.id === remotePack.id);
+    if (!builtIn) continue;
+    const overlay = nextOverlays[builtIn.id];
+    if (!overlay) continue;
+
+    if (builtIn.mode === GameMode.QUESTIONS) {
+      const activeRemoteNorms = new Set(
+        (remotePack.questions ?? []).map((q) => normalizePromptKey(q?.mainQuestion)).filter(Boolean)
+      );
+      if (activeRemoteNorms.size > 0 && overlay.questionItems.length > 0) {
+        const kept = [];
+        let packPurged = 0;
+        for (const item of overlay.questionItems) {
+          const key = `Q:${item.id}`;
+          const norm = normalizePromptKey(item.mainQuestion);
+          if (playedKeysSet.has(key) && norm && !activeRemoteNorms.has(norm)) {
+            purgedPlayedKeys.push(key);
+            playedKeysSet.delete(key);
+            purgedCount += 1;
+            packPurged += 1;
+          } else {
+            kept.push(item);
+          }
+        }
+        if (packPurged > 0) {
+          nextOverlays[builtIn.id] = { ...overlay, questionItems: kept };
+          purgedPacksCount += 1;
+        }
+      }
+    } else {
+      const isAgeDeck =
+        builtIn.mode === GameMode.AGE_QUESTIONS || builtIn.targetGame === PackTargetGame.ACT_YOUR_AGE;
+      const rawRemote = isAgeDeck
+        ? (remotePack.prompts ?? remotePack.words ?? [])
+        : (remotePack.words ?? []);
+      const activeRemoteNorms = new Set(
+        rawRemote
+          .map((r) => normalizePromptKey(typeof r === "string" ? r : r?.question ?? r?.word))
+          .filter(Boolean)
+      );
+      if (activeRemoteNorms.size > 0 && overlay.wordItems.length > 0) {
+        const kept = [];
+        let packPurged = 0;
+        for (const item of overlay.wordItems) {
+          const key = `W:${item.id}`;
+          const norm = normalizePromptKey(item.word);
+          if (playedKeysSet.has(key) && norm && !activeRemoteNorms.has(norm)) {
+            purgedPlayedKeys.push(key);
+            playedKeysSet.delete(key);
+            purgedCount += 1;
+            packPurged += 1;
+          } else {
+            kept.push(item);
+          }
+        }
+        if (packPurged > 0) {
+          nextOverlays[builtIn.id] = { ...overlay, wordItems: kept };
+          purgedPacksCount += 1;
+        }
+      }
+    }
   }
 
   // Track cross-game words so Imposter and Just One stay strictly disjoint
@@ -94,7 +171,7 @@ export function mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays = 
   }
 
   let addedCount = 0;
-  let updatedPacksCount = 0;
+  let updatedPacksCount = purgedPacksCount;
 
   for (const remotePack of remoteCatalog.packs) {
     const builtIn = builtInPacks.find((p) => p.id === remotePack.id);
@@ -128,7 +205,13 @@ export function mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays = 
 
         existingIds.add(id);
         existingNorms.add(normMain);
-        newQuestions.push({ id, category, mainQuestion, imposterQuestion });
+        newQuestions.push({
+          id,
+          category,
+          mainQuestion,
+          imposterQuestion,
+          addedAtMs: parseRemoteCatalogTimestampMs(id, nowMs)
+        });
       }
 
       if (newQuestions.length > 0) {
@@ -185,7 +268,12 @@ export function mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays = 
         existingIds.add(id);
         existingNorms.add(norm);
         if (stem) existingStems.add(stem);
-        newWords.push({ id, category, word });
+        newWords.push({
+          id,
+          category,
+          word,
+          addedAtMs: parseRemoteCatalogTimestampMs(id, nowMs)
+        });
       }
 
       if (newWords.length > 0) {
@@ -203,6 +291,8 @@ export function mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays = 
     nextOverlays,
     addedCount,
     updatedPacksCount,
+    purgedCount,
+    purgedPlayedKeys,
     catalogVersion: remoteCatalog.catalogVersion || remoteCatalog.updatedAt || null
   };
 }
@@ -211,6 +301,7 @@ export async function fetchAndSyncGitHubCatalog({
   customUrl = "",
   builtInPacks,
   existingOverlays = {},
+  playedKeys = [],
   fetchImpl = fetch
 }) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -244,7 +335,7 @@ export async function fetchAndSyncGitHubCatalog({
         lastError = new Error(`Invalid catalog JSON returned by ${url}`);
         continue;
       }
-      const merged = mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays, json);
+      const merged = mergeRemoteCatalogIntoOverlays(builtInPacks, existingOverlays, json, playedKeys);
       return {
         ...merged,
         sourceUsed: url,

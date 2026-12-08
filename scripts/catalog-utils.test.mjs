@@ -10,9 +10,12 @@ import {
   pairPacksIntoBatches
 } from "./catalog-utils.mjs";
 
-test("isSingleWordClueValid enforces single-word clues for Just One", () => {
+test("isSingleWordClueValid enforces single-word non-acronym unhyphenated clues for Just One", () => {
   assert.equal(isSingleWordClueValid("Telescope"), true);
-  assert.equal(isSingleWordClueValid("Jack-o-Lantern"), true);
+  assert.equal(isSingleWordClueValid("Jack-o-Lantern"), false);
+  assert.equal(isSingleWordClueValid("X-Ray"), false);
+  assert.equal(isSingleWordClueValid("NASA"), false);
+  assert.equal(isSingleWordClueValid("U.S.A."), false);
   assert.equal(isSingleWordClueValid("Ice Cream"), false);
   assert.equal(isSingleWordClueValid("Roller Coaster"), false);
   assert.equal(isSingleWordClueValid(""), false);

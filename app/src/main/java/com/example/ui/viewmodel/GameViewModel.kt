@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.ContentPack
+import com.example.data.model.DatedCandidate
 import com.example.data.model.GameMode
 import com.example.data.model.GamePhase
 import com.example.data.model.PlayerRole
 import com.example.data.model.SelectedPrompt
+import com.example.data.model.pickOldestDateBlockCandidate
 import com.example.data.repository.GameRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -88,6 +90,7 @@ class GameViewModel(
     val roundState: StateFlow<ActiveRoundState> = _roundState.asStateFlow()
 
     private val _playedPromptKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _playedPromptTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val recentlyUsedPromptKeys = ArrayDeque<String>()
     private var timerJob: Job? = null
 
@@ -120,8 +123,9 @@ class GameViewModel(
             }
         }
         viewModelScope.launch {
-            repository.playedPromptKeys.collect { keys ->
-                _playedPromptKeys.value = keys
+            repository.playedPromptTimestamps.collect { timestamps ->
+                _playedPromptTimestamps.value = timestamps
+                _playedPromptKeys.value = timestamps.keys
             }
         }
     }
@@ -357,42 +361,55 @@ class GameViewModel(
         }
         val activePacks = _allPacks.value.filter { it.mode == state.selectedMode && it.id in selectedIds }
         val playedKeys = _playedPromptKeys.value
+        val playedTimestamps = _playedPromptTimestamps.value
 
         return when (state.selectedMode) {
             GameMode.WORDS -> {
                 val candidates = activePacks.flatMap { pack ->
-                    pack.wordItems.map { item -> pack to item }
+                    pack.wordItems.map { item ->
+                        DatedCandidate(
+                            value = pack to item,
+                            promptKey = "W:${item.id}",
+                            addedAtMs = item.addedAtMs
+                        )
+                    }
                 }
-                if (candidates.isEmpty()) return null
-                val unplayed = candidates.filter { (_, item) -> "W:${item.id}" !in playedKeys }
-                val pool = unplayed.ifEmpty {
-                    candidates.filter { (_, item) -> "W:${item.id}" !in recentlyUsedPromptKeys }
-                }.ifEmpty { candidates }
-                val (chosenPack, chosenItem) = pool.random()
-                val key = "W:${chosenItem.id}"
-                recordUsedKey(key)
+                val chosen = pickOldestDateBlockCandidate(
+                    candidates = candidates,
+                    playedKeys = playedKeys,
+                    playedTimestamps = playedTimestamps,
+                    recentlyUsedKeys = recentlyUsedPromptKeys
+                ) ?: return null
+                val (chosenPack, chosenItem) = chosen.value
+                recordUsedKey(chosen.promptKey)
                 PickedPrompt(
                     prompt = SelectedPrompt.Word(
                         packTitle = chosenPack.title,
                         category = chosenItem.category,
                         word = chosenItem.word
                     ),
-                    promptKey = key,
+                    promptKey = chosen.promptKey,
                     packId = chosenPack.id
                 )
             }
             GameMode.QUESTIONS -> {
                 val candidates = activePacks.flatMap { pack ->
-                    pack.questionItems.map { item -> pack to item }
+                    pack.questionItems.map { item ->
+                        DatedCandidate(
+                            value = pack to item,
+                            promptKey = "Q:${item.id}",
+                            addedAtMs = item.addedAtMs
+                        )
+                    }
                 }
-                if (candidates.isEmpty()) return null
-                val unplayed = candidates.filter { (_, item) -> "Q:${item.id}" !in playedKeys }
-                val pool = unplayed.ifEmpty {
-                    candidates.filter { (_, item) -> "Q:${item.id}" !in recentlyUsedPromptKeys }
-                }.ifEmpty { candidates }
-                val (chosenPack, chosenItem) = pool.random()
-                val key = "Q:${chosenItem.id}"
-                recordUsedKey(key)
+                val chosen = pickOldestDateBlockCandidate(
+                    candidates = candidates,
+                    playedKeys = playedKeys,
+                    playedTimestamps = playedTimestamps,
+                    recentlyUsedKeys = recentlyUsedPromptKeys
+                ) ?: return null
+                val (chosenPack, chosenItem) = chosen.value
+                recordUsedKey(chosen.promptKey)
                 PickedPrompt(
                     prompt = SelectedPrompt.Question(
                         packTitle = chosenPack.title,
@@ -400,7 +417,7 @@ class GameViewModel(
                         mainQuestion = chosenItem.mainQuestion,
                         imposterQuestion = chosenItem.imposterQuestion
                     ),
-                    promptKey = key,
+                    promptKey = chosen.promptKey,
                     packId = chosenPack.id
                 )
             }

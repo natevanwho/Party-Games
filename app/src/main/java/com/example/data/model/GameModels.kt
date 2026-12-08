@@ -16,14 +16,16 @@ enum class PackTargetGame {
 data class WordItem(
     val id: String,
     val category: String,
-    val word: String
+    val word: String,
+    val addedAtMs: Long = 0L
 )
 
 data class QuestionItem(
     val id: String,
     val category: String,
     val mainQuestion: String,
-    val imposterQuestion: String
+    val imposterQuestion: String,
+    val addedAtMs: Long = 0L
 )
 
 data class ContentPack(

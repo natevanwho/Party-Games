@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.ContentPack
+import com.example.data.model.DatedCandidate
 import com.example.data.model.GameMode
 import com.example.data.model.JustOneCard
 import com.example.data.model.JustOneClue
@@ -15,6 +16,7 @@ import com.example.data.model.JustOnePhase
 import com.example.data.model.JustOneRoundRecord
 import com.example.data.model.WordItem
 import com.example.data.model.autoFlagDuplicateClues
+import com.example.data.model.orderByOldestDateBlocksShuffled
 import com.example.data.model.resolveJustOneDeckSize
 import com.example.data.repository.GameRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +133,7 @@ class JustOneViewModel(
     val activeState: StateFlow<JustOneActiveState> = _activeState.asStateFlow()
 
     private val _playedPromptKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _playedPromptTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val usedWordIdsThisGame = mutableSetOf<String>()
 
     val needsBackgroundTopUp: StateFlow<Boolean> = _wordPacks
@@ -159,8 +162,9 @@ class JustOneViewModel(
             }
         }
         viewModelScope.launch {
-            repository.playedPromptKeys.collect { keys ->
-                _playedPromptKeys.value = keys
+            repository.playedPromptTimestamps.collect { timestamps ->
+                _playedPromptTimestamps.value = timestamps
+                _playedPromptKeys.value = timestamps.keys
             }
         }
     }
@@ -267,10 +271,15 @@ class JustOneViewModel(
     }
 
     fun getSelectedWordPool(state: JustOneSetupUiState = _setupState.value): List<WordItem> {
-        return _wordPacks.value
+        val rawPool = _wordPacks.value
             .filter { it.id in state.selectedWordPackIds }
             .flatMap { it.wordItems }
             .distinctBy { it.word.trim().lowercase() }
+        return orderByOldestDateBlocksShuffled(
+            candidates = rawPool.map { DatedCandidate(it, "W:${it.id}", it.addedAtMs) },
+            playedKeys = _playedPromptKeys.value,
+            playedTimestamps = _playedPromptTimestamps.value
+        )
     }
 
     fun startGame(): Boolean {
@@ -340,22 +349,29 @@ class JustOneViewModel(
     private fun dealFiveWordCard(cardNumber: Int, pool: List<WordItem>): JustOneCard? {
         if (pool.size < WORDS_PER_CARD) return null
         val playedKeys = _playedPromptKeys.value
+        val playedTimestamps = _playedPromptTimestamps.value
 
-        val freshUnused = pool
-            .filter { it.id !in usedWordIdsThisGame && "W:${it.id}" !in playedKeys }
-            .shuffled()
-        val gameUnused = pool
-            .filter { it.id !in usedWordIdsThisGame && "W:${it.id}" in playedKeys }
-            .shuffled()
+        val gameUnusedOrdered = orderByOldestDateBlocksShuffled(
+            candidates = pool
+                .filter { it.id !in usedWordIdsThisGame }
+                .map { DatedCandidate(it, "W:${it.id}", it.addedAtMs) },
+            playedKeys = playedKeys,
+            playedTimestamps = playedTimestamps
+        )
 
-        val combinedUnused = (freshUnused + gameUnused).distinctBy { it.id }
-        val chosenWords = if (combinedUnused.size >= WORDS_PER_CARD) {
-            combinedUnused.take(WORDS_PER_CARD)
+        val chosenWords = if (gameUnusedOrdered.size >= WORDS_PER_CARD) {
+            gameUnusedOrdered.take(WORDS_PER_CARD)
         } else {
-            // If user selected a tiny pack (<65 words) across 13 cards, allow recycling older game words
             usedWordIdsThisGame.clear()
-            val remainder = (pool - combinedUnused.toSet()).shuffled()
-            (combinedUnused + remainder).take(WORDS_PER_CARD)
+            val pickedIds = gameUnusedOrdered.map { it.id }.toSet()
+            val remainderOrdered = orderByOldestDateBlocksShuffled(
+                candidates = pool
+                    .filter { it.id !in pickedIds }
+                    .map { DatedCandidate(it, "W:${it.id}", it.addedAtMs) },
+                playedKeys = playedKeys,
+                playedTimestamps = playedTimestamps
+            )
+            (gameUnusedOrdered + remainderOrdered).take(WORDS_PER_CARD)
         }
 
         chosenWords.forEach { usedWordIdsThisGame.add(it.id) }

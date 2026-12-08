@@ -109,61 +109,193 @@ export function isSimpleNumberQuestion(question) {
   return SIMPLE_NUMBER_PATTERNS.some((re) => re.test(normalized));
 }
 
+const DAY_MILLIS = 86_400_000;
+const MIN_EPOCH_MILLIS = 1_000_000_000_000;
+
+export function parseRemoteCatalogTimestampMs(remoteId, fallbackMs = 0) {
+  const parts = String(remoteId ?? "").trim().split("_");
+  for (const part of parts) {
+    if (!/^\d{13,}$/.test(part)) continue;
+    const parsed = Number(part);
+    if (Number.isFinite(parsed) && parsed >= MIN_EPOCH_MILLIS) {
+      return parsed;
+    }
+  }
+  return fallbackMs;
+}
+
+export function promptDateBlock(addedAtMs) {
+  const num = Number(addedAtMs);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.floor(num / DAY_MILLIS);
+}
+
+export function resolveItemAddedAtMs(item) {
+  if (Number.isFinite(item?.addedAtMs) && item.addedAtMs > 0) return item.addedAtMs;
+  return parseRemoteCatalogTimestampMs(item?.id, 0);
+}
+
+function buildPlayedIndexMap(playedKeysInput) {
+  const map = new Map();
+  const list = Array.isArray(playedKeysInput) ? playedKeysInput : Array.from(playedKeysInput ?? []);
+  list.forEach((key, idx) => {
+    map.set(key, idx);
+  });
+  return map;
+}
+
+export function pickOldestDateBlockCandidate({
+  candidates,
+  playedKeys = [],
+  recentlyUsedKeys = [],
+  randomFn = Math.random
+}) {
+  if (!candidates.length) return null;
+  const playedIndexMap = buildPlayedIndexMap(playedKeys);
+
+  const unplayed = candidates.filter((c) => !playedIndexMap.has(c.promptKey));
+  if (unplayed.length) {
+    const byBlock = new Map();
+    for (const c of unplayed) {
+      const block = promptDateBlock(c.addedAtMs);
+      if (!byBlock.has(block)) byBlock.set(block, []);
+      byBlock.get(block).push(c);
+    }
+    const earliestBlock = Math.min(...byBlock.keys());
+    const pool = byBlock.get(earliestBlock);
+    return pool[Math.floor(randomFn() * pool.length)];
+  }
+
+  const recentSet = new Set(recentlyUsedKeys);
+  const filtered = candidates.filter((c) => !recentSet.has(c.promptKey));
+  const eligible = filtered.length ? filtered : candidates;
+  const ordered = [...eligible].sort((a, b) => {
+    const idxA = playedIndexMap.get(a.promptKey) ?? -1;
+    const idxB = playedIndexMap.get(b.promptKey) ?? -1;
+    if (idxA !== idxB) return idxA - idxB;
+    const blockDiff = promptDateBlock(a.addedAtMs) - promptDateBlock(b.addedAtMs);
+    if (blockDiff !== 0) return blockDiff;
+    return (a.addedAtMs ?? 0) - (b.addedAtMs ?? 0);
+  });
+
+  const cohortSize = Math.max(1, Math.min(8, Math.floor(ordered.length / 3) || 1));
+  const cohort = ordered.slice(0, cohortSize);
+  return cohort[Math.floor(randomFn() * cohort.length)];
+}
+
+export function orderByOldestDateBlocksShuffled({
+  candidates,
+  playedKeys = [],
+  randomFn = Math.random
+}) {
+  if (!candidates.length) return [];
+  const playedIndexMap = buildPlayedIndexMap(playedKeys);
+  const unplayed = [];
+  const played = [];
+  for (const c of candidates) {
+    if (playedIndexMap.has(c.promptKey)) played.push(c);
+    else unplayed.push(c);
+  }
+
+  const unplayedOrdered = [];
+  if (unplayed.length) {
+    const byBlock = new Map();
+    for (const c of unplayed) {
+      const block = promptDateBlock(c.addedAtMs);
+      if (!byBlock.has(block)) byBlock.set(block, []);
+      byBlock.get(block).push(c);
+    }
+    const blocksSorted = [...byBlock.keys()].sort((a, b) => a - b);
+    for (const blockKey of blocksSorted) {
+      const shuffled = shuffleArray(byBlock.get(blockKey), randomFn);
+      shuffled.forEach((c) => unplayedOrdered.push(c.value));
+    }
+  }
+
+  const playedOrdered = [];
+  if (played.length) {
+    const sortedPlayed = [...played].sort((a, b) => {
+      const idxA = playedIndexMap.get(a.promptKey) ?? -1;
+      const idxB = playedIndexMap.get(b.promptKey) ?? -1;
+      if (idxA !== idxB) return idxA - idxB;
+      const blockDiff = promptDateBlock(a.addedAtMs) - promptDateBlock(b.addedAtMs);
+      if (blockDiff !== 0) return blockDiff;
+      return (a.addedAtMs ?? 0) - (b.addedAtMs ?? 0);
+    });
+    const cohortSize = Math.max(1, Math.min(10, Math.floor(sortedPlayed.length / 4) || 1));
+    for (let i = 0; i < sortedPlayed.length; i += cohortSize) {
+      const chunk = shuffleArray(sortedPlayed.slice(i, i + cohortSize), randomFn);
+      chunk.forEach((c) => playedOrdered.push(c.value));
+    }
+  }
+
+  return [...unplayedOrdered, ...playedOrdered];
+}
+
 export function pickImposterPrompt(
   packs,
   selectedIds,
   mode,
-  playedKeysSet,
+  playedKeysInput,
   recentlyUsedKeys = [],
   randomFn = Math.random
 ) {
   const activePacks = packs.filter(
     (p) => isPackForImposter(p) && p.mode === mode && selectedIds.has(p.id)
   );
-  const recentSet = new Set(recentlyUsedKeys);
 
   if (mode === GameMode.WORDS) {
     const candidates = activePacks.flatMap((pack) =>
-      (pack.wordItems ?? []).map((item) => ({ pack, item }))
+      (pack.wordItems ?? []).map((item) => ({
+        value: { pack, item },
+        promptKey: `W:${item.id}`,
+        addedAtMs: resolveItemAddedAtMs(item)
+      }))
     );
-    if (!candidates.length) return null;
-    const unplayed = candidates.filter(({ item }) => !playedKeysSet.has(`W:${item.id}`));
-    const pool = unplayed.length
-      ? unplayed
-      : candidates.filter(({ item }) => !recentSet.has(`W:${item.id}`));
-    const finalPool = pool.length ? pool : candidates;
-    const chosen = finalPool[Math.floor(randomFn() * finalPool.length)];
+    const chosen = pickOldestDateBlockCandidate({
+      candidates,
+      playedKeys: playedKeysInput,
+      recentlyUsedKeys,
+      randomFn
+    });
+    if (!chosen) return null;
+    const { pack, item } = chosen.value;
     return {
-      promptKey: `W:${chosen.item.id}`,
-      packId: chosen.pack.id,
+      promptKey: chosen.promptKey,
+      packId: pack.id,
       prompt: {
         type: GameMode.WORDS,
-        packTitle: chosen.pack.title,
-        category: chosen.item.category,
-        word: chosen.item.word
+        packTitle: pack.title,
+        category: item.category,
+        word: item.word
       }
     };
   }
 
   const candidates = activePacks.flatMap((pack) =>
-    (pack.questionItems ?? []).map((item) => ({ pack, item }))
+    (pack.questionItems ?? []).map((item) => ({
+      value: { pack, item },
+      promptKey: `Q:${item.id}`,
+      addedAtMs: resolveItemAddedAtMs(item)
+    }))
   );
-  if (!candidates.length) return null;
-  const unplayed = candidates.filter(({ item }) => !playedKeysSet.has(`Q:${item.id}`));
-  const pool = unplayed.length
-    ? unplayed
-    : candidates.filter(({ item }) => !recentSet.has(`Q:${item.id}`));
-  const finalPool = pool.length ? pool : candidates;
-  const chosen = finalPool[Math.floor(randomFn() * finalPool.length)];
+  const chosen = pickOldestDateBlockCandidate({
+    candidates,
+    playedKeys: playedKeysInput,
+    recentlyUsedKeys,
+    randomFn
+  });
+  if (!chosen) return null;
+  const { pack, item } = chosen.value;
   return {
-    promptKey: `Q:${chosen.item.id}`,
-    packId: chosen.pack.id,
+    promptKey: chosen.promptKey,
+    packId: pack.id,
     prompt: {
       type: GameMode.QUESTIONS,
-      packTitle: chosen.pack.title,
-      category: chosen.item.category,
-      mainQuestion: chosen.item.mainQuestion,
-      imposterQuestion: chosen.item.imposterQuestion
+      packTitle: pack.title,
+      category: item.category,
+      mainQuestion: item.mainQuestion,
+      imposterQuestion: item.imposterQuestion
     }
   };
 }

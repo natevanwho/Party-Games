@@ -5,7 +5,8 @@ import {
   MIN_ACT_YOUR_AGE,
   MIN_ACT_YOUR_AGE_PLAYERS,
   ageBracketLabelAndTip,
-  isPackForActYourAge
+  isPackForActYourAge,
+  resolveItemAddedAtMs
 } from "../logic.js";
 import { DEFAULT_ROOM_RELAY_URL } from "../room-client.js";
 import {
@@ -24,7 +25,12 @@ export function extractActYourAgeCards(allPacks) {
       const q = (w.word ?? "").trim();
       const norm = q.toLowerCase();
       if (q && seen.add(norm)) {
-        cards.push({ id: w.id, category: w.category || pack.title, question: q });
+        cards.push({
+          id: w.id,
+          category: w.category || pack.title,
+          question: q,
+          addedAtMs: resolveItemAddedAtMs(w)
+        });
       }
     });
   });

@@ -61,7 +61,8 @@ sealed interface CatalogSyncStatus {
     data class Synced(
         val addedItems: Int,
         val updatedPacks: Int,
-        val catalogVersion: String
+        val catalogVersion: String,
+        val purgedItems: Int = 0
     ) : CatalogSyncStatus
 
     data class UpToDate(val catalogVersion: String) : CatalogSyncStatus
@@ -420,7 +421,8 @@ class PacksViewModel(
                         _catalogSyncStatus.value = CatalogSyncStatus.Synced(
                             addedItems = outcome.addedItems,
                             updatedPacks = outcome.updatedPacks,
-                            catalogVersion = outcome.catalogVersion
+                            catalogVersion = outcome.catalogVersion,
+                            purgedItems = outcome.purgedItems
                         )
                     }
                     is CatalogSyncOutcome.UpToDate -> {
@@ -450,7 +452,8 @@ class PacksViewModel(
                         _catalogSyncStatus.value = CatalogSyncStatus.Synced(
                             addedItems = outcome.addedItems,
                             updatedPacks = outcome.updatedPacks,
-                            catalogVersion = outcome.catalogVersion
+                            catalogVersion = outcome.catalogVersion,
+                            purgedItems = outcome.purgedItems
                         )
                     }
                     is CatalogSyncOutcome.UpToDate -> {
