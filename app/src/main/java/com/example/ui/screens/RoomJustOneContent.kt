@@ -50,6 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.example.data.model.areJustOneWordsSimilar
+import com.example.data.model.cluesMatchMysteryWord
+import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.room.JustOneRoomProjection
 import com.example.data.room.JustOneRoomSurvivingClue
@@ -209,7 +212,7 @@ fun RoomJustOneContent(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "A mystery word was assigned automatically. Look away while everyone else enters secret 1-word clues on their phones.",
+                                text = "A mystery word was assigned automatically. Look away while everyone else enters secret 1-word clues (no acronyms or unnatural hyphenated words) on their phones.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -282,11 +285,25 @@ fun RoomJustOneContent(
                         }
                     }
 
-                    val cluesValid = if (jo.cluesPerWriter == 2) {
-                        isSingleWordClueValid(clue1) && isSingleWordClueValid(clue2)
+                    val clue1Trim = clue1.trim()
+                    val clue2Trim = clue2.trim()
+                    val clue1Error = if (clue1Trim.isNotEmpty()) getJustOneClueValidationError(clue1Trim) else null
+                    val clue2Error = if (jo.cluesPerWriter == 2 && clue2Trim.isNotEmpty()) {
+                        getJustOneClueValidationError(clue2Trim)
                     } else {
-                        isSingleWordClueValid(clue1)
+                        null
                     }
+                    val clue1Valid = clue1Trim.isNotEmpty() && clue1Error == null
+                    val clue2Valid = jo.cluesPerWriter < 2 || (clue2Trim.isNotEmpty() && clue2Error == null)
+                    val twoCluesSameStem = jo.cluesPerWriter == 2 &&
+                        clue1Valid && clue2Valid &&
+                        areJustOneWordsSimilar(clue1Trim, clue2Trim)
+                    val mysteryStr = jo.mysteryWord.orEmpty()
+                    val clue1MatchesMystery = clue1Valid && mysteryStr.isNotBlank() &&
+                        cluesMatchMysteryWord(clue1Trim, mysteryStr)
+                    val clue2MatchesMystery = jo.cluesPerWriter == 2 && clue2Valid && mysteryStr.isNotBlank() &&
+                        cluesMatchMysteryWord(clue2Trim, mysteryStr)
+                    val cluesValid = clue1Valid && clue2Valid && !twoCluesSameStem
 
                     PastelCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -311,33 +328,75 @@ fun RoomJustOneContent(
                                     )
                                 }
                             }
+                            Text(
+                                text = "Rules: Only 1-word clues · No spaces, acronyms, or unnatural hyphenated words.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             OutlinedTextField(
                                 value = clue1,
                                 onValueChange = { clue1 = it },
-                                label = { Text(if (jo.cluesPerWriter == 2) "Clue 1 (one word)" else "One-word clue") },
+                                label = { Text(if (jo.cluesPerWriter == 2) "Clue 1 (1 legal word)" else "1-word clue") },
+                                placeholder = { Text("No spaces, acronyms, or hyphens") },
                                 singleLine = true,
+                                isError = clue1Error != null,
                                 shape = RoundedCornerShape(14.dp),
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("room_jo_clue_1_input")
                             )
+                            if (clue1Error != null) {
+                                Text(
+                                    text = clue1Error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else if (clue1MatchesMystery) {
+                                Text(
+                                    text = "Heads up: matches the mystery word and will auto-cancel in Review.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
                             if (jo.cluesPerWriter == 2) {
                                 OutlinedTextField(
                                     value = clue2,
                                     onValueChange = { clue2 = it },
-                                    label = { Text("Clue 2 (one word)") },
+                                    label = { Text("Clue 2 (1 legal word)") },
+                                    placeholder = { Text("No spaces, acronyms, or hyphens") },
                                     singleLine = true,
+                                    isError = clue2Error != null,
                                     shape = RoundedCornerShape(14.dp),
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("room_jo_clue_2_input")
                                 )
+                                if (clue2Error != null) {
+                                    Text(
+                                        text = clue2Error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else if (clue2MatchesMystery) {
+                                    Text(
+                                        text = "Heads up: matches the mystery word and will auto-cancel in Review.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
+                                if (twoCluesSameStem) {
+                                    Text(
+                                        text = "Not allowed: Your two clues match each other! Enter two different legal 1-word clues.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                             Button(
                                 onClick = {
-                                    val list = if (jo.cluesPerWriter == 2) listOf(clue1, clue2) else listOf(clue1)
+                                    val list = if (jo.cluesPerWriter == 2) listOf(clue1Trim, clue2Trim) else listOf(clue1Trim)
                                     onSubmitClues(list)
                                 },
                                 enabled = cluesValid,
@@ -476,7 +535,7 @@ fun RoomJustOneContent(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Tap any clue to cancel or restore it",
+                                        text = "Matching, invalid, and hyphenated clues auto-cancel. Tap any clue to cancel or restore it.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

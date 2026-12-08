@@ -25,10 +25,12 @@ import {
   evaluateMafiaWinner,
   evaluateWerewolfGameResult,
   getCanonicalWerewolfNightQueue,
+  getJustOneClueValidationError,
   getSpeakingOrder,
   getTurnPositionFor,
   getWerewolfDeckTotal,
   isActYourAgeQuestionValid,
+  isHyphenatedJustOneClue,
   isJustOneClueCanceled,
   isPackForActYourAge,
   isPackForImposter,
@@ -64,6 +66,17 @@ import {
   triggerRoomHaptic
 } from "../src/room-chime.js";
 import { loadPersistedData } from "../src/storage.js";
+import {
+  ONUW_CUE_DAWN_WAKE,
+  ONUW_CUE_MORNING_INTRO,
+  ONUW_CUE_NIGHT_INTRO,
+  ONUW_CUE_VOTE_START,
+  buildWerewolfPrewarmPhrases,
+  computeVoiceCacheKey,
+  decodeGeminiAudioPayload,
+  extractGeminiErrorMessage,
+  getWerewolfVoiceStatusLabel
+} from "../src/werewolf-voice.js";
 
 test("built-in catalog has 19 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
   assert.equal(BUILT_IN_PACKS.length, 19);
@@ -151,6 +164,39 @@ test("just one duplicate detection catches slight misspellings without false pos
   assert.ok(isJustOneClueCanceled(flagged[1]));
   assert.ok(isJustOneClueCanceled(flagged[2]));
   assert.ok(!isJustOneClueCanceled(flagged[3]));
+});
+
+test("just one rejects spaces, acronyms, and hyphenated clues with rule reminder prompts", () => {
+  assert.equal(isSingleWordClueValid("Telescope"), true);
+  assert.equal(getJustOneClueValidationError("Ocean"), null);
+
+  for (const multiWord of ["ice cream", "two words"]) {
+    assert.equal(isSingleWordClueValid(multiWord), false);
+    assert.match(getJustOneClueValidationError(multiWord), /Not allowed:.*1-word.*no spaces/i);
+  }
+
+  for (const acronym of ["NASA", "USA", "LOL", "TV", "U.S.A."]) {
+    assert.equal(isSingleWordClueValid(acronym), false);
+    assert.match(getJustOneClueValidationError(acronym), /Not allowed:.*Acronyms/i);
+  }
+
+  for (const hyphenated of ["fast-food", "X-Ray", "jack-in-the-box", "-word"]) {
+    assert.equal(isSingleWordClueValid(hyphenated), false);
+    assert.equal(isHyphenatedJustOneClue(hyphenated), true);
+    assert.match(getJustOneClueValidationError(hyphenated), /Not allowed:.*Hyphenated/i);
+  }
+
+  const flagged = autoFlagDuplicateClues(
+    [
+      { id: "h1", rawText: "fast-food" },
+      { id: "a1", rawText: "NASA" },
+      { id: "ok", rawText: "Kitchen" }
+    ],
+    "Burger"
+  );
+  assert.equal(isJustOneClueCanceled(flagged[0]), true);
+  assert.equal(isJustOneClueCanceled(flagged[1]), true);
+  assert.equal(isJustOneClueCanceled(flagged[2]), false);
 });
 
 test("empire validation and shuffle combine real names + 3 fake names cleanly", () => {
@@ -510,4 +556,71 @@ test("determineRoomChimeType detects role-aware ready cues without initial-load 
   assert.equal(determineRoomChimeType(ayaPick, ayaReadout), "all_ready");
   assert.equal(determineRoomChimeType(ayaReadout, ayaGuess), "action_ready");
   assert.equal(determineRoomChimeType(ayaGuess, ayaResults), "all_ready");
+});
+
+test("werewolf optional Gemini voice defaults, audio decoding, prewarm list, and errors work", async () => {
+  const persisted = await loadPersistedData();
+  assert.equal(persisted.werewolfVoiceConfig.geminiVoiceEnabled, false);
+  assert.equal(persisted.werewolfVoiceConfig.geminiApiKey, "");
+
+  assert.equal(getWerewolfVoiceStatusLabel("CHARON"), "Charon Voice");
+  assert.equal(getWerewolfVoiceStatusLabel("SYNTHESIZING"), "Warming Voice");
+  assert.equal(getWerewolfVoiceStatusLabel("BROWSER_FALLBACK"), "Browser Voice");
+
+  // Raw 16-bit PCM decoding with mimeType sample rate
+  const rawPcm = Buffer.from([0x01, 0x02, 0x03, 0x04]);
+  const decodedRaw = decodeGeminiAudioPayload(rawPcm.toString("base64"), "audio/L16;codec=pcm;rate=24000");
+  assert.equal(decodedRaw.sampleRate, 24000);
+  assert.deepEqual([...decodedRaw.pcmBytes], [1, 2, 3, 4]);
+
+  // Minimal 44-byte RIFF/WAV extraction preserves embedded sample rate and PCM data payload
+  const wav = Buffer.alloc(48);
+  wav.write("RIFF", 0, "ascii");
+  wav.writeUInt32LE(40, 4);
+  wav.write("WAVE", 8, "ascii");
+  wav.write("fmt ", 12, "ascii");
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(22050, 24);
+  wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36, "ascii");
+  wav.writeUInt32LE(4, 40);
+  wav.writeUInt8(0x10, 44);
+  wav.writeUInt8(0x20, 45);
+  wav.writeUInt8(0x30, 46);
+  wav.writeUInt8(0x40, 47);
+
+  const decodedWav = decodeGeminiAudioPayload(wav.toString("base64"), "audio/wav");
+  assert.equal(decodedWav.sampleRate, 22050);
+  assert.deepEqual([...decodedWav.pcmBytes], [0x10, 0x20, 0x30, 0x40]);
+
+  const k1 = await computeVoiceCacheKey("Night falls on the village.");
+  const k2 = await computeVoiceCacheKey("  Night falls on the village. ");
+  const k3 = await computeVoiceCacheKey("Pass the device to Alice.");
+  assert.equal(k1, k2);
+  assert.notEqual(k1, k3);
+
+  const phrases = buildWerewolfPrewarmPhrases([
+    { name: "Alice" },
+    { name: "Bob" },
+    { name: "Alice" },
+    { name: " " }
+  ]);
+  assert.deepEqual(phrases, [
+    ONUW_CUE_NIGHT_INTRO,
+    ONUW_CUE_MORNING_INTRO,
+    ONUW_CUE_DAWN_WAKE,
+    ONUW_CUE_VOTE_START,
+    "Pass the device to Alice.",
+    "Pass the device to Bob."
+  ]);
+
+  assert.match(extractGeminiErrorMessage(429, { error: { status: "RESOURCE_EXHAUSTED" } }), /rate limit/i);
+  assert.match(
+    extractGeminiErrorMessage(403, { error: { message: "API key not valid." } }),
+    /API key rejected/i
+  );
 });

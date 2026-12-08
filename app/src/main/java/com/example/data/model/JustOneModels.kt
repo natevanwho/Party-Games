@@ -80,10 +80,38 @@ data class JustOneRoundRecord(
 
 private val NON_ALNUM_REGEX = Regex("[^a-z0-9]")
 private val WHITESPACE_REGEX = Regex("\\s+")
+private val HAS_ALNUM_REGEX = Regex("[A-Za-z0-9]")
+private val DOTTED_ACRONYM_REGEX = Regex("^(?:[A-Za-z]\\.){2,}[A-Za-z]?$")
+private val ALL_CAPS_ACRONYM_REGEX = Regex("^[A-Z]{2,}$")
+
+fun isHyphenatedJustOneClue(clue: String): Boolean {
+    return clue.trim().contains('-')
+}
+
+fun getJustOneClueValidationError(clue: String): String? {
+    val trimmed = clue.trim()
+    if (trimmed.isEmpty()) return "Enter a 1-word clue."
+    if (WHITESPACE_REGEX.containsMatchIn(trimmed)) {
+        return "Not allowed: Only 1-word clues allowed (no spaces). Reminder: no spaces, no acronyms, and no unnatural hyphenated words — please enter a legal word."
+    }
+    if (!HAS_ALNUM_REGEX.containsMatchIn(trimmed)) {
+        return "Not allowed: Enter a real 1-word clue (no spaces, acronyms, or unnatural hyphenated words)."
+    }
+    if (DOTTED_ACRONYM_REGEX.matches(trimmed)) {
+        return "Not allowed: Acronyms (like U.S.A.) aren't allowed. Reminder: enter 1 legal full word with no spaces, acronyms, or unnatural hyphenated words."
+    }
+    if (trimmed.contains('-')) {
+        return "Not allowed: Hyphenated words aren't allowed (no unnatural hyphenated words). Reminder: enter 1 legal single word with no spaces or acronyms."
+    }
+    val lettersOnly = trimmed.filter(Char::isLetter)
+    if (lettersOnly.length >= 2 && ALL_CAPS_ACRONYM_REGEX.matches(lettersOnly)) {
+        return "Not allowed: Acronyms or all-caps abbreviations (like NASA or LOL) aren't allowed. Reminder: write 1 legal full word with no spaces or unnatural hyphenated words."
+    }
+    return null
+}
 
 fun isSingleWordClueValid(clue: String): Boolean {
-    val trimmed = clue.trim()
-    return trimmed.isNotEmpty() && !WHITESPACE_REGEX.containsMatchIn(trimmed)
+    return getJustOneClueValidationError(clue) == null
 }
 
 fun normalizeJustOneClue(raw: String): String {
@@ -231,8 +259,9 @@ fun autoFlagDuplicateClues(
             otherIndex != index && areJustOneWordsSimilar(clue.rawText, clues[otherIndex].rawText)
         }
         val matchesTarget = cluesMatchMysteryWord(clue.rawText, mysteryWord)
+        val isInvalidOrHyphen = clue.rawText.contains('-') || getJustOneClueValidationError(clue.rawText) != null
         clue.copy(
-            isAutoCanceled = isDuplicate || matchesTarget,
+            isAutoCanceled = isDuplicate || matchesTarget || isInvalidOrHyphen,
             isManuallyOverridden = false
         )
     }

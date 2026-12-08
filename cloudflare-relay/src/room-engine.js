@@ -1,9 +1,11 @@
 import {
   JustOneDeckLengthMode,
   JustOneOutcome,
+  areJustOneWordsSimilar,
   autoFlagDuplicateClues,
   computeJustOneTierTitle,
   dealJustOneCard,
+  getJustOneClueValidationError,
   isJustOneClueCanceled,
   isSingleWordClueValid,
   resolveJustOneDeckSize,
@@ -477,12 +479,17 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       const required = room.seats.length === 3 ? 2 : 1;
       const rawClues = Array.isArray(message.clues) ? message.clues.slice(0, required) : [];
       const cleaned = rawClues.map((c) => String(c ?? "").trim()).filter(Boolean);
+      const firstErr = cleaned.map((c) => getJustOneClueValidationError(c)).find(Boolean);
       if (cleaned.length !== required || !cleaned.every(isSingleWordClueValid)) {
         throw new Error(
-          required === 2
-            ? "Enter 2 valid single-word clues with no spaces."
-            : "Enter 1 valid single-word clue with no spaces."
+          firstErr ||
+            (required === 2
+              ? "Not allowed: Enter 2 legal 1-word clues (no spaces, acronyms, or unnatural hyphenated words)."
+              : "Not allowed: Enter 1 legal 1-word clue (no spaces, acronyms, or unnatural hyphenated words).")
         );
+      }
+      if (required >= 2 && areJustOneWordsSimilar(cleaned[0], cleaned[1])) {
+        throw new Error("Not allowed: Your two clues match each other! Enter two different legal 1-word clues.");
       }
 
       jo.submittedClues = [

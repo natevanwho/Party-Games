@@ -5,6 +5,10 @@ import {
   MAX_ACT_YOUR_AGE,
   MIN_ACT_YOUR_AGE,
   MIN_ACT_YOUR_AGE_PLAYERS,
+  areJustOneWordsSimilar,
+  cluesMatchMysteryWord,
+  getJustOneClueValidationError,
+  isHyphenatedJustOneClue,
   isSingleWordClueValid,
   resolveJustOneDeckSize
 } from "../logic.js";
@@ -530,6 +534,37 @@ function renderLobbyScreen(state) {
   `;
 }
 
+function computeRoomJoClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
+  const activeDrafts = (drafts ?? []).slice(0, cluesRequired).map((c) => String(c ?? "").trim());
+  const errors = activeDrafts
+    .map((c) => (c.length ? getJustOneClueValidationError(c) : null))
+    .filter(Boolean);
+
+  if (errors.length) {
+    return `<div class="error-text">${escapeHtml(errors[0])}</div>`;
+  }
+
+  if (
+    cluesRequired >= 2 &&
+    activeDrafts[0] &&
+    activeDrafts[1] &&
+    isSingleWordClueValid(activeDrafts[0]) &&
+    isSingleWordClueValid(activeDrafts[1]) &&
+    areJustOneWordsSimilar(activeDrafts[0], activeDrafts[1])
+  ) {
+    return `<div class="error-text">Not allowed: Your two clues match each other! Enter two different legal 1-word clues.</div>`;
+  }
+
+  if (
+    mysteryWord &&
+    activeDrafts.some((c) => isSingleWordClueValid(c) && cluesMatchMysteryWord(c, mysteryWord))
+  ) {
+    return `<div style="font-size:13px; font-weight:650; color:var(--tertiary);">Heads up: matches the mystery word and will auto-cancel in Review! Enter a different legal clue.</div>`;
+  }
+
+  return "";
+}
+
 function renderJustOneRoomPlaying(state) {
   const rs = state.room.roomState;
   const jo = rs.justOne;
@@ -582,11 +617,14 @@ function renderJustOneRoomPlaying(state) {
   } else if (jo.phase === "WRITE_CLUES") {
     const req = jo.cluesPerWriter;
     const submittedCount = jo.writerStatuses.filter((w) => w.cluesSubmitted).length;
-    const myCluesValid = room.joClueDrafts.slice(0, req).every((c) => isSingleWordClueValid(c));
-    const draftErr = room.joClueDrafts
-      .slice(0, req)
-      .map((c) => (c.trim() && !isSingleWordClueValid(c) ? "Clues must be a single word with no spaces." : null))
-      .find(Boolean);
+    const activeDrafts = room.joClueDrafts.slice(0, req).map((c) => String(c ?? "").trim());
+    const twoSame =
+      req >= 2 &&
+      isSingleWordClueValid(activeDrafts[0]) &&
+      isSingleWordClueValid(activeDrafts[1]) &&
+      areJustOneWordsSimilar(activeDrafts[0], activeDrafts[1]);
+    const myCluesValid = activeDrafts.every((c) => isSingleWordClueValid(c)) && !twoSame;
+    const feedbackHtml = computeRoomJoClueFeedbackHtml(room.joClueDrafts, req, jo.mysteryWord ?? "");
 
     bodyHtml = `
       ${hud}
@@ -627,13 +665,14 @@ function renderJustOneRoomPlaying(state) {
             : `
           <div class="card">
             <div style="font-weight:750;">Write ${req === 2 ? "2 single-word clues (3-player rule)" : "1 single-word clue"}</div>
+            <div class="muted-text" style="font-size:13px;">Rules: Only 1-word clues · No spaces, acronyms (NASA/USA), or unnatural hyphenated words.</div>
             ${Array.from(
               { length: req },
               (_, idx) => `
-              <input class="field secondary" data-room-jo-clue="${idx}" type="text" placeholder="Single-word clue ${req === 2 ? `#${idx + 1}` : ""}" value="${escapeHtml(room.joClueDrafts[idx] ?? "")}" autocomplete="off" />
+              <input class="field secondary" data-room-jo-clue="${idx}" type="text" placeholder="1 legal word ${req === 2 ? `#${idx + 1} ` : ""}(no acronyms/hyphens)" value="${escapeHtml(room.joClueDrafts[idx] ?? "")}" autocomplete="off" />
             `
             ).join("")}
-            ${draftErr ? `<div class="error-text">${escapeHtml(draftErr)}</div>` : ""}
+            <div id="room-jo-clue-feedback">${feedbackHtml}</div>
             <button type="button" class="btn btn-secondary full" id="room-jo-submit-clues" ${myCluesValid ? "" : "disabled"}>
               ${svg.check} <span>Submit Clue${req === 2 ? "s" : ""}</span>
             </button>
@@ -684,7 +723,7 @@ function renderJustOneRoomPlaying(state) {
             <span class="pill">${survivingCount} surviving</span>
           </div>
           <div class="muted-text">
-            Identical, plural, root, and close misspelling matches are auto-canceled. Any writer can tap a clue to toggle cancel/restore, then send surviving clues to ${escapeHtml(jo.guesserName)}.
+            Identical, plural, root, close misspelling, invalid, and hyphenated clues auto-cancel. Any writer can tap a clue to toggle cancel/restore, then send surviving clues to ${escapeHtml(jo.guesserName)}.
           </div>
         </div>
         <div style="display:flex; flex-direction:column; gap:10px;">
@@ -694,7 +733,15 @@ function renderJustOneRoomPlaying(state) {
               <button type="button" data-room-jo-toggle="${escapeHtml(c.id)}" class="empire-entry ${c.isCanceled ? "fake marked" : ""}">
                 <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
                 <span class="muted-text">${escapeHtml(c.writerName)}</span>
-                <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${c.isCanceled ? "Canceled" : "Valid"}</span>
+                <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${
+                  c.isCanceled && isHyphenatedJustOneClue(c.rawText)
+                    ? "Hyphenated"
+                    : c.isCanceled && getJustOneClueValidationError(c.rawText)
+                    ? "Invalid/Acronym"
+                    : c.isCanceled
+                    ? "Canceled"
+                    : "Valid"
+                }</span>
               </button>
             `
             )
@@ -1337,11 +1384,23 @@ export function bindRoomEvents(container, state, actions) {
       el.addEventListener("input", (e) => {
         const idx = Number(el.getAttribute("data-room-jo-clue"));
         state.room.joClueDrafts[idx] = e.target.value;
+        const active = state.room.joClueDrafts.slice(0, jo.cluesPerWriter).map((c) => String(c ?? "").trim());
+        const twoSame =
+          jo.cluesPerWriter >= 2 &&
+          isSingleWordClueValid(active[0]) &&
+          isSingleWordClueValid(active[1]) &&
+          areJustOneWordsSimilar(active[0], active[1]);
+        const feedbackEl = document.getElementById("room-jo-clue-feedback");
+        if (feedbackEl) {
+          feedbackEl.innerHTML = computeRoomJoClueFeedbackHtml(
+            state.room.joClueDrafts,
+            jo.cluesPerWriter,
+            jo.mysteryWord ?? ""
+          );
+        }
         const submitBtn = document.getElementById("room-jo-submit-clues");
         if (submitBtn) {
-          submitBtn.disabled = !state.room.joClueDrafts
-            .slice(0, jo.cluesPerWriter)
-            .every((c) => isSingleWordClueValid(c));
+          submitBtn.disabled = !(active.every((c) => isSingleWordClueValid(c)) && !twoSame);
         }
       });
     });

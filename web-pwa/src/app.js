@@ -16,6 +16,7 @@ import {
   WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS,
   WerewolfRole,
   applyJustOneScoreStep,
+  areJustOneWordsSimilar,
   autoFlagDuplicateClues,
   buildShuffledAgeDeck,
   buildShuffledEmpireList,
@@ -27,6 +28,7 @@ import {
   getPackItemCount,
   isPackForImposter,
   isPackForJustOne,
+  isSingleWordClueValid,
   maxAllowedMafiaCount,
   pickImposterPrompt,
   playCardAndDrawReplacement,
@@ -68,11 +70,24 @@ import { bindGuideButtons, showToast } from "./views/components.js";
 import { bindEmpireEvents, renderEmpireScreen } from "./views/empire.js";
 import { bindHomeEvents, renderHomeScreen } from "./views/home.js";
 import { bindImposterEvents, renderImposterScreen } from "./views/imposter.js";
-import { bindJustOneEvents, renderJustOneScreen } from "./views/just-one.js";
+import { bindJustOneEvents, computeJustOneClueFeedbackHtml, renderJustOneScreen } from "./views/just-one.js";
 import { bindMafiaEvents, renderMafiaScreen } from "./views/mafia.js";
 import { bindPacksEvents, renderPacksScreen } from "./views/packs.js";
 import { bindRoomEvents, renderRoomScreen, showRoomRelaySettingsModal } from "./views/room.js";
 import { bindWerewolfEvents, renderWerewolfScreen } from "./views/werewolf.js";
+import {
+  ONUW_CUE_DAWN_WAKE,
+  ONUW_CUE_MORNING_INTRO,
+  ONUW_CUE_NIGHT_INTRO,
+  ONUW_CUE_VOTE_START,
+  buildWerewolfPrewarmPhrases,
+  clearVoiceRuntimeState,
+  prewarmWerewolfCharonPhrases,
+  speakWerewolfText,
+  stopWerewolfVoiceAudio,
+  testWerewolfCharonVoice,
+  unlockWerewolfAudio
+} from "./werewolf-voice.js";
 
 const appRoot = document.getElementById("app");
 let imposterTimerId = null;
@@ -113,6 +128,10 @@ const state = {
       guestBaseUrl: "",
       soundEnabled: true,
       hapticsEnabled: true
+    },
+    werewolfVoiceConfig: {
+      geminiVoiceEnabled: false,
+      geminiApiKey: ""
     },
     installDismissed: false
   },
@@ -273,6 +292,12 @@ const state = {
     cuePauseSeconds: WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS,
     dayDiscussionSecondsOption: 300,
     isMuted: false,
+    geminiVoiceEnabled: false,
+    geminiApiKey: "",
+    showGeminiKey: false,
+    voiceEngineState: "CHARON",
+    voiceTestState: "idle", // "idle" | "testing" | "ok" | "error"
+    voiceTestMessage: "",
     inputError: null,
     players: [],
     centerCards: [],
@@ -374,101 +399,59 @@ function stopWerewolfDayTimer() {
 
 function stopWerewolfSpeech() {
   werewolfSpeechToken += 1;
-  try {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-  } catch {
-    // Ignore SpeechSynthesis environment errors
-  }
+  stopWerewolfVoiceAudio();
 }
 
-function selectMaleSpeechVoice() {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices?.() ?? [];
-  const english = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith("en"));
-  const pool = english.length ? english : voices;
-  if (!pool.length) return null;
-  const maleHint = /\b(daniel|alex|aaron|arthur|fred|rishi|oliver|george|david|mark|james|thomas|guy|male|reed|rocko)\b/i;
-  const femaleHint = /\b(samantha|victoria|karen|moira|tessa|fiona|allison|ava|susan|zira|female|hazel|serena|kate|veena)\b/i;
-  return (
-    pool.find((v) => maleHint.test(v.name) && !femaleHint.test(v.name)) ||
-    pool.find((v) => !femaleHint.test(v.name)) ||
-    pool[0]
-  );
+function handleWerewolfVoiceEngineChange(engineState) {
+  if (state.werewolf.voiceEngineState !== engineState) {
+    state.werewolf.voiceEngineState = engineState;
+    if (state.route === "werewolf" && state.werewolf.phase !== "SETUP") {
+      render();
+    }
+  }
 }
 
 function speakWerewolf(text) {
-  if (!text || state.werewolf.isMuted) return;
-  try {
-    if (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "en-US";
-      utterance.pitch = 0.85;
-      utterance.rate = 0.92;
-      const maleVoice = selectMaleSpeechVoice();
-      if (maleVoice) utterance.voice = maleVoice;
-      window.speechSynthesis.speak(utterance);
-    }
-  } catch {
-    // Ignore SpeechSynthesis environment errors
-  }
+  const onuw = state.werewolf;
+  if (!text || onuw.isMuted) return;
+  speakWerewolfText(text, {
+    apiKey: onuw.geminiApiKey,
+    enabled: onuw.geminiVoiceEnabled,
+    isMuted: onuw.isMuted,
+    wait: false,
+    onStateChange: handleWerewolfVoiceEngineChange
+  });
 }
 
 function speakWerewolfAndWait(text) {
-  if (!text || state.werewolf.isMuted) return Promise.resolve();
-  const mySpeechToken = ++werewolfSpeechToken;
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-    const fallbackMs = Math.max(2200, Math.min(8500, text.length * 75));
-    const fallbackTimer = setTimeout(finish, fallbackMs);
+  const onuw = state.werewolf;
+  if (!text || onuw.isMuted) return Promise.resolve();
+  return speakWerewolfText(text, {
+    apiKey: onuw.geminiApiKey,
+    enabled: onuw.geminiVoiceEnabled,
+    isMuted: onuw.isMuted,
+    wait: true,
+    onStateChange: handleWerewolfVoiceEngineChange
+  });
+}
 
-    try {
-      if (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "en-US";
-        utterance.pitch = 0.85;
-        utterance.rate = 0.92;
-        const maleVoice = selectMaleSpeechVoice();
-        if (maleVoice) utterance.voice = maleVoice;
-        utterance.onend = () => {
-          clearTimeout(fallbackTimer);
-          if (mySpeechToken === werewolfSpeechToken || settled) finish();
-          else finish();
-        };
-        utterance.onerror = () => {
-          clearTimeout(fallbackTimer);
-          finish();
-        };
-        window.speechSynthesis.speak(utterance);
-      } else {
-        clearTimeout(fallbackTimer);
-        finish();
-      }
-    } catch {
-      clearTimeout(fallbackTimer);
-      finish();
-    }
+function prewarmWerewolfVoiceForRound(players) {
+  const onuw = state.werewolf;
+  if (onuw.isMuted || !onuw.geminiVoiceEnabled || !String(onuw.geminiApiKey || "").trim()) {
+    return;
+  }
+  const phrases = buildWerewolfPrewarmPhrases(players);
+  prewarmWerewolfCharonPhrases(phrases, {
+    apiKey: onuw.geminiApiKey,
+    enabled: onuw.geminiVoiceEnabled,
+    isMuted: onuw.isMuted,
+    onStateChange: handleWerewolfVoiceEngineChange
   });
 }
 
 function sleepMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
-const ONUW_CUE_NIGHT_INTRO =
-  "Night falls on the village. Keep your eyes down and pass the device around the circle for your secret night turns.";
-const ONUW_CUE_MORNING_INTRO =
-  "Night swaps are complete. Pass the device around the circle once more for final morning checks.";
-const ONUW_CUE_DAWN_WAKE = "Dawn breaks over the village. Everyone, wake up!";
-const ONUW_CUE_VOTE_START = "Discussion is over. Cast your secret votes around the circle.";
 
 async function runWerewolfCueAndPause(phaseDuringCue, caption, spokenText, pauseSeconds, onComplete) {
   stopWerewolfNightTimer();
@@ -1083,12 +1066,29 @@ const actions = {
   },
   joUpdateClueDraft(idx, val) {
     state.justOne.clueDrafts[idx] = val;
-    const btn = document.getElementById("jo-submit-clue");
     const req = state.justOne.players.length === 3 ? 2 : 1;
+    const active = state.justOne.clueDrafts.slice(0, req).map((c) => String(c ?? "").trim());
+    const twoSame =
+      req >= 2 &&
+      isSingleWordClueValid(active[0]) &&
+      isSingleWordClueValid(active[1]) &&
+      areJustOneWordsSimilar(active[0], active[1]);
+    const feedbackEl = document.getElementById("jo-clue-feedback");
+    if (feedbackEl) {
+      const mysteryWord =
+        state.justOne.currentCard?.words?.[state.justOne.currentCard?.chosenIndex ?? -1]?.word ?? "";
+      feedbackEl.innerHTML = computeJustOneClueFeedbackHtml(
+        state.justOne.clueDrafts,
+        req,
+        mysteryWord
+      );
+    }
+    const btn = document.getElementById("jo-submit-clue");
     if (btn) {
       btn.disabled = !(
         state.justOne.clueUnlocked &&
-        state.justOne.clueDrafts.slice(0, req).every((c) => c.trim() && !/\s+/.test(c.trim()))
+        active.every((c) => isSingleWordClueValid(c)) &&
+        !twoSame
       );
     }
   },
@@ -2077,7 +2077,73 @@ const actions = {
     if (next) {
       stopWerewolfSpeech();
       state.werewolf.isSpeakingCue = false;
+    } else {
+      unlockWerewolfAudio();
     }
+    render();
+  },
+  onuwToggleGeminiVoice() {
+    const onuw = state.werewolf;
+    const next = !onuw.geminiVoiceEnabled;
+    onuw.geminiVoiceEnabled = next;
+    onuw.voiceTestState = "idle";
+    onuw.voiceTestMessage = "";
+    onuw.voiceEngineState = next && String(onuw.geminiApiKey || "").trim() ? "CHARON" : "BROWSER_FALLBACK";
+    state.persisted.werewolfVoiceConfig = {
+      ...state.persisted.werewolfVoiceConfig,
+      geminiVoiceEnabled: next
+    };
+    persist();
+    render();
+  },
+  onuwSetGeminiApiKey(value) {
+    const prevKey = String(state.werewolf.geminiApiKey || "").trim();
+    const hadMessage = Boolean(state.werewolf.voiceTestMessage);
+    const clean = String(value || "").trim();
+    state.werewolf.geminiApiKey = clean;
+    state.werewolf.voiceTestState = "idle";
+    state.werewolf.voiceTestMessage = "";
+    state.werewolf.voiceEngineState =
+      state.werewolf.geminiVoiceEnabled && clean ? "CHARON" : "BROWSER_FALLBACK";
+    clearVoiceRuntimeState();
+    state.persisted.werewolfVoiceConfig = {
+      ...state.persisted.werewolfVoiceConfig,
+      geminiApiKey: clean
+    };
+    persist();
+    if (Boolean(prevKey) !== Boolean(clean) || hadMessage) {
+      render();
+    }
+  },
+  onuwToggleShowGeminiKey() {
+    state.werewolf.showGeminiKey = !state.werewolf.showGeminiKey;
+    render();
+  },
+  onuwClearGeminiApiKey() {
+    stopWerewolfSpeech();
+    clearVoiceRuntimeState();
+    state.werewolf.geminiApiKey = "";
+    state.werewolf.showGeminiKey = false;
+    state.werewolf.voiceTestState = "idle";
+    state.werewolf.voiceTestMessage = "";
+    state.werewolf.voiceEngineState = "BROWSER_FALLBACK";
+    state.persisted.werewolfVoiceConfig = {
+      ...state.persisted.werewolfVoiceConfig,
+      geminiApiKey: ""
+    };
+    persist();
+    render();
+  },
+  async onuwTestGeminiVoice() {
+    const onuw = state.werewolf;
+    onuw.voiceTestState = "testing";
+    onuw.voiceTestMessage = "";
+    render();
+    const res = await testWerewolfCharonVoice(onuw.geminiApiKey, (engineState) => {
+      onuw.voiceEngineState = engineState;
+    });
+    onuw.voiceTestState = res.ok ? "ok" : "error";
+    onuw.voiceTestMessage = res.message;
     render();
   },
   onuwStartGame() {
@@ -2087,6 +2153,7 @@ const actions = {
       showToast(err);
       return;
     }
+    unlockWerewolfAudio();
     stopWerewolfNightTimer();
     stopWerewolfDayTimer();
     stopWerewolfSpeech();
@@ -2123,6 +2190,7 @@ const actions = {
     onuw.votesByVoterId = {};
     onuw.resultSummary = null;
     render();
+    prewarmWerewolfVoiceForRound(onuw.players);
   },
   onuwRevealActiveRole() {
     if (state.werewolf.phase !== "ROLE_REVEAL_HANDOFF") return;
@@ -2142,8 +2210,10 @@ const actions = {
   },
   onuwBeginNight() {
     const onuw = state.werewolf;
+    unlockWerewolfAudio();
     stopWerewolfNightTimer();
     stopWerewolfDayTimer();
+    prewarmWerewolfVoiceForRound(onuw.players);
     runWerewolfCueAndPause(
       "NIGHT_INTRO_PAUSE",
       ONUW_CUE_NIGHT_INTRO,
@@ -2856,6 +2926,11 @@ function render() {
 
 async function init() {
   state.persisted = await loadPersistedData();
+  const voiceCfg = state.persisted.werewolfVoiceConfig || {};
+  state.werewolf.geminiVoiceEnabled = Boolean(voiceCfg.geminiVoiceEnabled);
+  state.werewolf.geminiApiKey = typeof voiceCfg.geminiApiKey === "string" ? voiceCfg.geminiApiKey.trim() : "";
+  state.werewolf.voiceEngineState =
+    state.werewolf.geminiVoiceEnabled && state.werewolf.geminiApiKey ? "CHARON" : "BROWSER_FALLBACK";
   syncPackSelections();
 
   const urlParams =

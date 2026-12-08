@@ -3,9 +3,13 @@ import {
   JustOneDeckLengthMode,
   JustOneInputMode,
   JustOneOutcome,
+  areJustOneWordsSimilar,
+  cluesMatchMysteryWord,
   computeJustOneTierTitle,
+  getJustOneClueValidationError,
   getPackItemCount,
   getPackUnplayedCount,
+  isHyphenatedJustOneClue,
   isJustOneClueCanceled,
   isPackForJustOne,
   isSingleWordClueValid,
@@ -19,6 +23,37 @@ import {
   renderQuickAddRecentSection,
   showConfirmModal
 } from "./components.js";
+
+export function computeJustOneClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
+  const activeDrafts = (drafts ?? []).slice(0, cluesRequired).map((c) => String(c ?? "").trim());
+  const errors = activeDrafts
+    .map((c) => (c.length ? getJustOneClueValidationError(c) : null))
+    .filter(Boolean);
+
+  if (errors.length) {
+    return `<div class="error-text">${escapeHtml(errors[0])}</div>`;
+  }
+
+  if (
+    cluesRequired >= 2 &&
+    activeDrafts[0] &&
+    activeDrafts[1] &&
+    isSingleWordClueValid(activeDrafts[0]) &&
+    isSingleWordClueValid(activeDrafts[1]) &&
+    areJustOneWordsSimilar(activeDrafts[0], activeDrafts[1])
+  ) {
+    return `<div class="error-text">Not allowed: Your two clues match each other! Enter two different legal 1-word clues.</div>`;
+  }
+
+  if (
+    mysteryWord &&
+    activeDrafts.some((c) => isSingleWordClueValid(c) && cluesMatchMysteryWord(c, mysteryWord))
+  ) {
+    return `<div style="font-size:13px; font-weight:650; color:var(--tertiary);">Heads up: matches the mystery word and will auto-cancel in Review! Enter a different legal clue.</div>`;
+  }
+
+  return "";
+}
 
 export function renderJustOneScreen(state) {
   const jo = state.justOne;
@@ -267,11 +302,17 @@ export function renderJustOneScreen(state) {
   if (jo.phase === "CLUE_ENTRY") {
     const writer = jo.writerStatuses.find((w) => w.seatIndex === jo.activeWriterSeat);
     const cluesRequired = jo.players.length === 3 ? 2 : 1;
-    const errorMsg = jo.clueDrafts
-      .slice(0, cluesRequired)
-      .map((c) => (c.trim() && !isSingleWordClueValid(c) ? "Clues must be a single word with no spaces." : null))
-      .find(Boolean);
-    const canSubmit = jo.clueUnlocked && jo.clueDrafts.slice(0, cluesRequired).every((c) => isSingleWordClueValid(c));
+    const activeDrafts = jo.clueDrafts.slice(0, cluesRequired).map((c) => String(c ?? "").trim());
+    const twoCluesSameStem =
+      cluesRequired >= 2 &&
+      isSingleWordClueValid(activeDrafts[0]) &&
+      isSingleWordClueValid(activeDrafts[1]) &&
+      areJustOneWordsSimilar(activeDrafts[0], activeDrafts[1]);
+    const feedbackHtml = computeJustOneClueFeedbackHtml(jo.clueDrafts, cluesRequired, chosenWord?.word ?? "");
+    const canSubmit =
+      jo.clueUnlocked &&
+      activeDrafts.every((c) => isSingleWordClueValid(c)) &&
+      !twoCluesSameStem;
 
     return `
       <div class="screen-frame">
@@ -300,10 +341,11 @@ export function renderJustOneScreen(state) {
             </div>
             <div class="card">
               <div style="font-weight:750;">Write ${cluesRequired === 2 ? "2 single-word clues" : "1 single-word clue"}</div>
+              <div class="muted-text" style="font-size:13px;">Rules: Only 1-word clues · No spaces, acronyms (NASA/USA), or unnatural hyphenated words.</div>
               ${Array.from({ length: cluesRequired }, (_, idx) => `
-                <input class="field secondary" data-jo-clue-draft="${idx}" type="text" placeholder="Single-word clue ${cluesRequired === 2 ? `#${idx + 1}` : ""}" value="${escapeHtml(jo.clueDrafts[idx] ?? "")}" autocomplete="off" />
+                <input class="field secondary" data-jo-clue-draft="${idx}" type="text" placeholder="1 legal word ${cluesRequired === 2 ? `#${idx + 1} ` : ""}(no acronyms/hyphens)" value="${escapeHtml(jo.clueDrafts[idx] ?? "")}" autocomplete="off" />
               `).join("")}
-              ${errorMsg ? `<div class="error-text">${escapeHtml(errorMsg)}</div>` : ""}
+              <div id="jo-clue-feedback">${feedbackHtml}</div>
             </div>
           `
           }
@@ -335,7 +377,7 @@ export function renderJustOneScreen(state) {
           <div class="card secondary-tint">
             <span class="pill secondary">Guesser This Turn</span>
             <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)} is guessing this turn!</div>
-            <div class="muted-text">A mystery word was assigned automatically—keep the screen hidden from ${escapeHtml(guesserName)} while each writer taps their name to enter ${jo.players.length === 3 ? "2 single-word clues (official 3-player rule)" : "1 single-word clue"}.</div>
+            <div class="muted-text">A mystery word was assigned automatically—keep the screen hidden from ${escapeHtml(guesserName)} while each writer taps their name to enter ${jo.players.length === 3 ? "2 legal 1-word clues (official 3-player rule)" : "1 legal 1-word clue"} (no spaces, acronyms, or unnatural hyphenated words).</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${jo.writerStatuses
@@ -403,17 +445,25 @@ export function renderJustOneScreen(state) {
         <div class="screen-scroll with-sticky-footer">
           ${hud}
           <div class="card low">
-            <div class="muted-text">Identical, plural, and slight-misspelling clues are auto-canceled. Tap any clue to cancel or restore it manually.</div>
+            <div class="muted-text">Identical, plural, slight-misspelling, invalid, and hyphenated clues are auto-canceled. Tap any clue to cancel or restore it manually.</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${jo.submittedClues
               .map((clue) => {
                 const canceled = isJustOneClueCanceled(clue);
+                const autoReason =
+                  canceled && clue.isAutoCanceled && isHyphenatedJustOneClue(clue.rawText)
+                    ? "Hyphenated"
+                    : canceled && clue.isAutoCanceled && getJustOneClueValidationError(clue.rawText)
+                    ? "Invalid/Acronym"
+                    : canceled
+                    ? "Canceled"
+                    : "Valid";
                 return `
                   <button type="button" class="empire-entry ${canceled ? "fake marked" : ""}" data-jo-toggle-clue="${escapeHtml(clue.id)}">
                     <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(clue.rawText)}</span>
                     <span class="muted-text">${escapeHtml(clue.writerName)}</span>
-                    <span class="pill ${canceled ? "tertiary-solid" : "secondary"}">${canceled ? "Canceled" : "Valid"}</span>
+                    <span class="pill ${canceled ? "tertiary-solid" : "secondary"}">${autoReason}</span>
                   </button>
                 `;
               })

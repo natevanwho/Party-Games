@@ -48,6 +48,20 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.equal(bobView.justOne.isGuesser, false);
   assert.ok(typeof bobView.justOne.mysteryWord === "string" && bobView.justOne.mysteryWord.length > 0);
 
+  // Rejects multi-word, acronyms, and hyphenated clues with rule reminders
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["two words", "Acoustic"] }),
+    /Not allowed:.*1-word/i
+  );
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["NASA", "Acoustic"] }),
+    /Not allowed:.*Acronyms/i
+  );
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["fast-food", "Acoustic"] }),
+    /Not allowed:.*Hyphenated/i
+  );
+
   // Submit matching clue ("Strings" vs "String") across writers -> auto-canceled
   applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Strings", "Acoustic"] });
   assert.equal(room.justOne.phase, "WRITE_CLUES");

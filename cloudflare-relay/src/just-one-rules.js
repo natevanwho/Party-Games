@@ -17,9 +17,30 @@ export function resolveJustOneDeckSize(playerCount, mode) {
   return safePlayers > 7 ? safePlayers * 2 : 13;
 }
 
-export function isSingleWordClueValid(clue) {
+export function getJustOneClueValidationError(clue) {
   const trimmed = String(clue ?? "").trim();
-  return trimmed.length > 0 && !/\s+/.test(trimmed);
+  if (!trimmed.length) return "Enter a 1-word clue.";
+  if (/\s+/.test(trimmed)) {
+    return "Not allowed: Only 1-word clues allowed (no spaces). Reminder: no spaces, no acronyms, and no unnatural hyphenated words — please enter a legal word.";
+  }
+  if (!/[A-Za-z0-9]/.test(trimmed)) {
+    return "Not allowed: Enter a real 1-word clue (no spaces, acronyms, or unnatural hyphenated words).";
+  }
+  if (/^(?:[A-Za-z]\.){2,}[A-Za-z]?$/.test(trimmed)) {
+    return "Not allowed: Acronyms (like U.S.A.) aren't allowed. Reminder: enter 1 legal full word with no spaces, acronyms, or unnatural hyphenated words.";
+  }
+  if (trimmed.includes("-")) {
+    return "Not allowed: Hyphenated words aren't allowed (no unnatural hyphenated words). Reminder: enter 1 legal single word with no spaces or acronyms.";
+  }
+  const lettersOnly = trimmed.replace(/[^A-Za-z]/g, "");
+  if (lettersOnly.length >= 2 && /^[A-Z]{2,}$/.test(lettersOnly)) {
+    return "Not allowed: Acronyms or all-caps abbreviations (like NASA or LOL) aren't allowed. Reminder: write 1 legal full word with no spaces or unnatural hyphenated words.";
+  }
+  return null;
+}
+
+export function isSingleWordClueValid(clue) {
+  return getJustOneClueValidationError(clue) === null;
 }
 
 export function normalizeJustOneClue(raw) {
@@ -155,9 +176,11 @@ export function autoFlagDuplicateClues(clues, mysteryWord) {
       (other, otherIndex) => otherIndex !== index && areJustOneWordsSimilar(clue.rawText, other.rawText)
     );
     const matchesTarget = cluesMatchMysteryWord(clue.rawText, mysteryWord);
+    const isInvalidOrHyphen =
+      String(clue.rawText ?? "").includes("-") || getJustOneClueValidationError(clue.rawText) !== null;
     return {
       ...clue,
-      isAutoCanceled: isDuplicate || matchesTarget,
+      isAutoCanceled: isDuplicate || matchesTarget || isInvalidOrHyphen,
       isManuallyOverridden: false
     };
   });

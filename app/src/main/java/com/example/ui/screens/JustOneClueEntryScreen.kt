@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.cluesMatchMysteryWord
+import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isSingleWordClueValid
 import com.example.ui.components.PastelPill
 import kotlinx.coroutines.delay
@@ -108,8 +109,10 @@ fun JustOneClueEntryScreen(
     val clue1Trim = clue1.trim()
     val clue2Trim = clue2.trim()
 
-    val clue1Valid = isSingleWordClueValid(clue1Trim)
-    val clue2Valid = cluesRequired < 2 || isSingleWordClueValid(clue2Trim)
+    val clue1Error = if (clue1Trim.isNotEmpty()) getJustOneClueValidationError(clue1Trim) else null
+    val clue2Error = if (cluesRequired >= 2 && clue2Trim.isNotEmpty()) getJustOneClueValidationError(clue2Trim) else null
+    val clue1Valid = clue1Trim.isNotEmpty() && clue1Error == null
+    val clue2Valid = cluesRequired < 2 || (clue2Trim.isNotEmpty() && clue2Error == null)
     val twoCluesSameStem = cluesRequired >= 2 &&
         clue1Valid && clue2Valid &&
         areJustOneWordsSimilar(clue1Trim, clue2Trim)
@@ -342,9 +345,9 @@ fun JustOneClueEntryScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = if (cluesRequired >= 2) {
-                                        "3-Player Rule: Enter 2 distinct one-word clues below."
+                                        "3-Player Rule: Enter 2 distinct 1-word clues below (no spaces, acronyms, or unnatural hyphenated words)."
                                     } else {
-                                        "Enter 1 single-word clue below."
+                                        "Rules: Only 1-word clues · No spaces, acronyms, or unnatural hyphenated words."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -376,7 +379,7 @@ fun JustOneClueEntryScreen(
                                     onSubmitClues(listOf(clue1Trim))
                                 }
                             },
-                            hasSpaceError = clue1Trim.isNotEmpty() && !clue1Valid,
+                            errorText = clue1Error,
                             matchesMysteryWarning = clue1MatchesMystery,
                             testTag = "just_one_clue_input_1"
                         )
@@ -393,7 +396,7 @@ fun JustOneClueEntryScreen(
                                         onSubmitClues(listOf(clue1Trim, clue2Trim))
                                     }
                                 },
-                                hasSpaceError = clue2Trim.isNotEmpty() && !clue2Valid,
+                                errorText = clue2Error,
                                 matchesMysteryWarning = clue2MatchesMystery,
                                 testTag = "just_one_clue_input_2"
                             )
@@ -454,10 +457,11 @@ private fun ClueInputField(
     onValueChange: (String) -> Unit,
     imeAction: ImeAction,
     onImeDone: () -> Unit,
-    hasSpaceError: Boolean,
+    errorText: String?,
     matchesMysteryWarning: Boolean,
     testTag: String
 ) {
+    val hasError = errorText != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = label,
@@ -470,9 +474,9 @@ private fun ClueInputField(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(testTag),
-            placeholder = { Text("Type one word (no spaces)...") },
+            placeholder = { Text("Type 1 legal word (no acronyms/hyphens)...") },
             singleLine = true,
-            isError = hasSpaceError,
+            isError = hasError,
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
@@ -496,15 +500,15 @@ private fun ClueInputField(
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
             )
         )
-        if (hasSpaceError) {
+        if (errorText != null) {
             Text(
-                text = "Clues must be a single word with no spaces.",
+                text = errorText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
         } else if (matchesMysteryWarning) {
             Text(
-                text = "Heads up: matches the mystery word and will be auto-canceled!",
+                text = "Heads up: matches the mystery word and will be auto-canceled! Enter a different legal clue.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.tertiary
             )

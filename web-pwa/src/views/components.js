@@ -89,9 +89,11 @@ export function showGuideModal(game) {
     imposter: {
       title: "Imposter · How to Play",
       badge: "3+ Players",
-      overviewTitle: "How It Plays (Quick Overview)",
+      overviewTitle: "What Is Imposter? (Game Overview)",
       introText:
-        "Pass one phone around the circle so each player secretly sees the prompt—everyone gets the real word or question except the hidden Imposter(s). Give clues or read your answers in circle order, discuss who sounds suspicious, and vote out every Imposter together.",
+        "Inspired by classic hidden-word deduction party games (like Spyfall and Undercover). Almost everyone shares the same secret word or prompt—except one or more hidden Imposters who don't know it and have to bluff their way through!",
+      goalText:
+        "Goal & Basic Rules: Crew players give short, clever clues to prove they know the secret without making it too obvious. Imposters listen carefully and try to blend in. Afterward, debate who sounded suspicious and vote to catch every Imposter.",
       flowSummary: "Setup → Pass & Hold Reveal → Circle Clues/Answers → Group Vote → Reveal",
       rows: [
         [
@@ -119,9 +121,11 @@ export function showGuideModal(game) {
     just_one: {
       title: "Just One · How to Play",
       badge: "3+ Players",
-      overviewTitle: "How It Plays (Quick Overview)",
+      overviewTitle: "What Is Just One? (Game Overview)",
       introText:
-        "Work together as one team to get a high score across a 13-card word deck! Each round, the game assigns a random Mystery Word for the active Guesser while everyone else secretly writes a single-word clue—any duplicate or matching clues cancel out before the Guesser sees them.",
+        "Based on the hit cooperative board game Just One. There are no traitors—everyone plays together on the same team to help one rotating Guesser identify a secret Mystery Word across a 13-card deck.",
+      goalText:
+        "Goal & Golden Rule: Each teammate writes only 1-word clues in secret—no spaces, no acronyms (like NASA, USA, or LOL), and no unnatural hyphenated words (like fast-food or fire-truck). Before the Guesser looks, duplicate, same-root, hyphenated, or invalid clues cancel out!",
       flowSummary: "Random Mystery Word → Secret 1-Word Clues → Cancel Duplicates → 1 Guess → Score",
       rows: [
         [
@@ -132,12 +136,12 @@ export function showGuideModal(game) {
         [
           svg.sparkle,
           "2. Secret One-Word Clues (Pass & Play or Paper)",
-          "Every other player holds to reveal the Mystery Word and submits 1 single word (no spaces, translations, or variants of the word). Official 3-player rule: with 3 players, each clue writer submits 2 separate clues!"
+          "Every other player holds to reveal the Mystery Word and submits only 1-word clues (no spaces, no acronyms, no unnatural hyphenated words, and no translations or variants of the word). Official 3-player rule: with 3 players, each clue writer submits 2 separate clues!"
         ],
         [
           svg.forum,
-          "3. Auto-Cancel Matching & Invalid Clues",
-          "Identical words, plurals, same word roots, minor spelling variants, and clues matching the Mystery Word cancel automatically. Writers review together and tap any borderline clue to toggle it off or back on."
+          "3. Auto-Cancel Matching, Hyphenated & Invalid Clues",
+          "Identical words, plurals, same word roots, minor spelling variants, hyphenated compounds, and clues matching the Mystery Word cancel automatically. Writers review together and tap any borderline clue to toggle it off or back on."
         ],
         [
           svg.howToVote,
@@ -149,9 +153,11 @@ export function showGuideModal(game) {
     empire: {
       title: "Empire · How to Play",
       badge: "3+ Players + Host",
-      overviewTitle: "How It Plays (Quick Overview)",
+      overviewTitle: "What Is Empire? (Game Overview)",
       introText:
-        "Everyone secretly feeds the host one famous or fictional identity, the host mixes in 3 fake decoy names, and reads the full shuffled list aloud twice. Take turns guessing who belongs to which identity—correct guesses capture opponents into your growing Empire!",
+        "A classic spoken memory-and-deduction party game (sometimes played as Celebrities or Fishbowl) that needs nothing more than secret names and sharp memory.",
+      goalText:
+        "Goal & Basic Rules: Everyone privately submits a famous person or fictional character, and the host reads the full shuffled list aloud twice—no writing anything down! On your turn, guess who submitted a name. Guess right to capture them (and their whole team) into your Empire; guess wrong and your turn ends. Last Empire standing wins!",
       flowSummary: "Secret Names → +3 Host Fakes → Read Aloud Twice → Guess & Merge Empires",
       rows: [
         [
@@ -179,9 +185,11 @@ export function showGuideModal(game) {
     mafia: {
       title: "Mafia · How to Play",
       badge: "4+ Players + Mod",
-      overviewTitle: "How It Plays (Quick Overview)",
+      overviewTitle: "What Is Mafia? (Game Overview)",
       introText:
-        "A hidden-team showdown led by one neutral Moderator who runs the console. After players privately peek at their secret roles, alternate between secret Night actions (Mafia kills, Doctor saves, Detective checks) and lively Day debates to vote suspects out.",
+        "The classic social-deduction party game where an uninformed majority (Town) tries to uncover a secret minority (Mafia), led by one neutral Moderator who keeps the Night and Day rounds flowing.",
+      goalText:
+        "Goal & Basic Rules: Everyone closes their eyes each Night while Mafia secretly choose someone to eliminate and Town specialists (Doctor, Detective) save or inspect players. Each Day, everyone wakes up, debates who is lying, and votes someone out. Town wins when all Mafia are out; Mafia win if they equal or outnumber Town.",
       flowSummary: "Setup → Secret Hold-Reveal → Hand to Moderator → Night / Morning / Day Vote Loop",
       rows: [
         [
@@ -209,9 +217,11 @@ export function showGuideModal(game) {
     act_your_age: {
       title: "Act Your Age · How to Play",
       badge: "3+ Players",
-      overviewTitle: "How It Plays (Quick Overview)",
+      overviewTitle: "What Is Act Your Age? (Game Overview)",
       introText:
-        "One Actor gets a secret age from 1 to 100 and acts that age through a rapid-fire Q&A! Each guesser secretly picks 1 question card from their 5-card hand, the group reads every question aloud, and everyone secretly guesses the Actor's exact age.",
+        "A fast, hilarious improv-and-guessing game where one player takes the hot seat as the Actor and receives a secret random age from 1 to 100.",
+      goalText:
+        "Goal & Basic Rules: Everyone else asks everyday lifestyle questions (\"What's in your fridge?\" or \"How was your Friday night?\"), and the Actor answers completely in character without ever saying the number. Players secretly lock in an age guess 1–100—the closest guesser(s) score points, and an exact guess scores a bonus for the Actor!",
       flowSummary: "Secret Age → Pick 1 Question From Hand → Group Q&A → Secret Guesses → Score",
       rows: [
         [
@@ -239,9 +249,11 @@ export function showGuideModal(game) {
     werewolf: {
       title: "One Night Ultimate Werewolf · How to Play",
       badge: "3–10 Players · Male Voice Host",
-      overviewTitle: "How It Plays (Quick Overview)",
+      overviewTitle: "What Is One Night Werewolf? (Game Overview)",
       introText:
-        "No moderator or movement tells! Everyone peeks at a secret role, then the phone passes around the circle so every player takes a private Night turn—including decoy Night Watch taps for Villagers, Tanner, and Hunter—guided by a male voice host with built-in pauses before Day debate and voting.",
+        "Based on the hit 10-minute card game One Night Ultimate Werewolf. Unlike classic Mafia/Werewolf, nobody gets eliminated early and there is no Moderator—everyone plays through one chaotic Night followed by one quick Day debate and single final vote!",
+      goalText:
+        "Goal & Basic Rules: Deal 1 secret role per player plus 3 extra cards face-down in the Center. During Night, special roles secretly peek at or swap cards—meaning your team can change while you sleep! After a brief debate, vote all at once: Village wins if a Werewolf dies (or if no Werewolves are in players' hands & nobody dies); Werewolves win if they survive.",
       flowSummary: "Setup (N+3 Deck) → Hold Role Reveal → Pass-Around Night (With Decoys) → Day Debate → Hold Vote",
       rows: [
         [
@@ -278,9 +290,10 @@ export function showGuideModal(game) {
         <span>${escapeHtml(info.overviewTitle)}</span>
       </div>
       <div style="font-size:14px; line-height:1.45;">${escapeHtml(info.introText)}</div>
+      <div class="muted-text" style="font-size:13px; line-height:1.45;">${escapeHtml(info.goalText)}</div>
       <div class="pill primary" style="margin-top:2px; white-space:normal; line-height:1.35;">${escapeHtml(info.flowSummary)}</div>
     </div>
-    <div style="font-weight:750; font-size:16px; margin-bottom:10px;">Detailed Rules</div>
+    <div style="font-weight:750; font-size:16px; margin-bottom:10px;">Step-by-Step in This App</div>
   `;
 
   const rowsHtml = info.rows

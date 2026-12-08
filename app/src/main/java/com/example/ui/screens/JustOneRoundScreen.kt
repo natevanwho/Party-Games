@@ -79,6 +79,8 @@ import com.example.R
 import com.example.data.model.JustOneClue
 import com.example.data.model.JustOneOutcome
 import com.example.data.model.JustOnePhase
+import com.example.data.model.getJustOneClueValidationError
+import com.example.data.model.isHyphenatedJustOneClue
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.JustOneHowToPlaySheet
@@ -411,7 +413,7 @@ private fun WriteCluesContent(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Each writer taps their name, holds to see the mystery word, and enters ${if (activeState.cluesPerWriter >= 2) "2 one-word clues" else "1 one-word clue"}.",
+                        text = "Each writer taps their name, holds to see the mystery word, and enters ${if (activeState.cluesPerWriter >= 2) "2 legal 1-word clues" else "1 legal 1-word clue"} (no spaces, acronyms, or unnatural hyphenated words).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -801,7 +803,7 @@ private fun ReviewCluesContent(
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                             Text(
-                                text = "Mystery word: \"$mysteryWord\" — tap any clue below to cancel or restore it.",
+                                text = "Mystery word: \"$mysteryWord\" — matching, invalid, and hyphenated clues auto-cancel. Tap any clue to cancel or restore it.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -885,6 +887,8 @@ private fun ReviewClueRow(
 ) {
     val isCanceled = clue.isCanceled
     val statusNote = when {
+        isCanceled && clue.isAutoCanceled && isHyphenatedJustOneClue(clue.rawText) -> "Auto-canceled (hyphenated)"
+        isCanceled && clue.isAutoCanceled && getJustOneClueValidationError(clue.rawText) != null -> "Auto-canceled (invalid/acronym)"
         isCanceled && clue.isAutoCanceled -> "Auto-canceled (match)"
         isCanceled && !clue.isAutoCanceled -> "Manually canceled"
         !isCanceled && clue.isAutoCanceled -> "Manually restored"

@@ -2,7 +2,9 @@ import { BUILT_IN_PACKS } from "./catalog.js";
 import { DEFAULT_ROOM_RELAY_URL } from "./room-client.js";
 
 const DB_NAME = "party_games_pwa_db";
+const DB_VERSION = 2;
 const STORE_NAME = "kv";
+const TTS_CACHE_STORE = "tts_clips";
 const STATE_KEY = "app_persistence_v1";
 const LS_FALLBACK_KEY = "party_games_pwa_persistence_v1";
 
@@ -26,6 +28,10 @@ const DEFAULT_PERSISTED = {
     soundEnabled: true,
     hapticsEnabled: true
   },
+  werewolfVoiceConfig: {
+    geminiVoiceEnabled: false,
+    geminiApiKey: ""
+  },
   installDismissed: false
 };
 
@@ -35,16 +41,64 @@ function openDb() {
       reject(new Error("IndexedDB unavailable"));
       return;
     }
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(TTS_CACHE_STORE)) {
+        db.createObjectStore(TTS_CACHE_STORE);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+export async function loadCachedVoiceClip(key) {
+  if (!key) return null;
+  try {
+    const db = await openDb();
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(TTS_CACHE_STORE, "readonly");
+      const req = tx.objectStore(TTS_CACHE_STORE).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => reject(req.error);
+    });
+    if (!record || !record.pcmBytes || !(record.pcmBytes.byteLength > 0)) {
+      return null;
+    }
+    return {
+      pcmBytes: record.pcmBytes instanceof Uint8Array ? record.pcmBytes : new Uint8Array(record.pcmBytes),
+      sampleRate: Number.isFinite(record.sampleRate) ? record.sampleRate : 24000
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedVoiceClip(key, clip) {
+  if (!key || !clip?.pcmBytes?.byteLength) return false;
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(TTS_CACHE_STORE, "readwrite");
+      const req = tx.objectStore(TTS_CACHE_STORE).put(
+        {
+          pcmBytes: clip.pcmBytes instanceof Uint8Array ? clip.pcmBytes : new Uint8Array(clip.pcmBytes),
+          sampleRate: Number.isFinite(clip.sampleRate) ? clip.sampleRate : 24000,
+          updatedAt: Date.now()
+        },
+        key
+      );
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function loadPersistedData() {
@@ -122,6 +176,13 @@ function mergeDefaults(raw) {
         raw?.roomConfig?.soundEnabled !== undefined ? Boolean(raw.roomConfig.soundEnabled) : true,
       hapticsEnabled:
         raw?.roomConfig?.hapticsEnabled !== undefined ? Boolean(raw.roomConfig.hapticsEnabled) : true
+    },
+    werewolfVoiceConfig: {
+      geminiVoiceEnabled: Boolean(raw?.werewolfVoiceConfig?.geminiVoiceEnabled),
+      geminiApiKey:
+        typeof raw?.werewolfVoiceConfig?.geminiApiKey === "string"
+          ? raw.werewolfVoiceConfig.geminiApiKey.trim()
+          : ""
     },
     installDismissed: Boolean(raw?.installDismissed)
   };

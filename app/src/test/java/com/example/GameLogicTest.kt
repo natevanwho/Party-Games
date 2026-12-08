@@ -40,7 +40,9 @@ import com.example.data.model.clueStemKey
 import com.example.data.model.cluesMatchMysteryWord
 import com.example.data.model.dealWerewolfGame
 import com.example.data.model.evaluateWerewolfGameResult
+import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isActYourAgeQuestionValid
+import com.example.data.model.isHyphenatedJustOneClue
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.model.playCardAndDrawReplacement
@@ -285,6 +287,40 @@ class GameLogicTest {
         assertTrue(flagged[1].isCanceled) // ships matches Ship
         assertTrue(flagged[2].isCanceled) // Sailboat matches mystery word
         assertFalse(flagged[3].isCanceled) // Ocean survives
+    }
+
+    @Test
+    fun `just one enforces 1-word clues, blocks acronyms and hyphens, and prompts rules`() {
+        assertTrue(isSingleWordClueValid("Telescope"))
+        assertNull(getJustOneClueValidationError("Ocean"))
+
+        for (multiWord in listOf("ice cream", "two words")) {
+            assertFalse(isSingleWordClueValid(multiWord))
+            assertTrue(getJustOneClueValidationError(multiWord)!!.contains("Not allowed"))
+        }
+
+        for (acronym in listOf("NASA", "USA", "LOL", "TV", "U.S.A.")) {
+            assertFalse(isSingleWordClueValid(acronym))
+            assertTrue(getJustOneClueValidationError(acronym)!!.contains("Acronyms"))
+        }
+
+        for (hyphenated in listOf("fast-food", "X-Ray", "jack-in-the-box", "-word")) {
+            assertFalse(isSingleWordClueValid(hyphenated))
+            assertTrue(isHyphenatedJustOneClue(hyphenated))
+            assertTrue(getJustOneClueValidationError(hyphenated)!!.contains("Hyphenated"))
+        }
+
+        val flagged = autoFlagDuplicateClues(
+            listOf(
+                JustOneClue("h1", 1, "Alice", 1, "fast-food"),
+                JustOneClue("a1", 2, "Bob", 1, "NASA"),
+                JustOneClue("ok", 3, "Cara", 1, "Kitchen")
+            ),
+            mysteryWord = "Burger"
+        )
+        assertTrue(flagged[0].isCanceled)
+        assertTrue(flagged[1].isCanceled)
+        assertFalse(flagged[2].isCanceled)
     }
 
     @Test

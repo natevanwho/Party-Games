@@ -16,6 +16,7 @@ const PRECACHE_URLS = [
   "./src/room-client.js",
   "./src/storage.js",
   "./src/sync.js",
+  "./src/werewolf-voice.js",
   "./src/icons.js",
   "./src/views/components.js",
   "./src/views/home.js",
