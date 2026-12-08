@@ -93,6 +93,7 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
   applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" });
   const guesserSeeingClues = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(guesserSeeingClues.justOne.reviewClues.length, 0);
   assert.deepEqual(guesserSeeingClues.justOne.survivingClues, ["Acoustic", "Wood"]);
   assert.deepEqual(
     guesserSeeingClues.justOne.survivingClueDetails.map((c) => ({ writerName: c.writerName, rawText: c.rawText })),
@@ -103,11 +104,18 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   );
   assert.equal(guesserSeeingClues.justOne.mysteryWord, null);
 
+  // Non-guessers keep the full list (including canceled clues) during GUESS_WORD
+  const bobSeeingAllClues = projectRoomForSeat(room, bob.playerId);
+  assert.equal(bobSeeingAllClues.justOne.reviewClues.length, 4);
+  assert.deepEqual(bobSeeingAllClues.justOne.survivingClues, ["Acoustic", "Wood"]);
+  assert.equal(bobSeeingAllClues.justOne.reviewClues.filter((c) => c.isCanceled).length, 2);
+
   applyRoomCommand(room, hostToken, { type: "JO_RECORD_OUTCOME", outcome: "CORRECT" });
   const afterOutcome = projectRoomForSeat(room, room.hostPlayerId);
   assert.equal(afterOutcome.justOne.wonCount, 1);
   assert.equal(afterOutcome.justOne.deckRemaining, 12);
   assert.ok(afterOutcome.justOne.mysteryWord !== null);
+  assert.equal(afterOutcome.justOne.reviewClues.length, 4);
 
   // Next card automatically rotates to Bob as Guesser and goes straight into WRITE_CLUES
   applyRoomCommand(room, hostToken, { type: "JO_NEXT_CARD" });

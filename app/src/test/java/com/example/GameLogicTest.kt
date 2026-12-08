@@ -7,6 +7,8 @@ import com.example.data.model.ActYourAgePhase
 import com.example.data.model.ActYourAgePlayer
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.ContentPack
+import com.example.data.model.EmpireBoardFilter
+import com.example.data.model.EmpireEntry
 import com.example.data.model.EmpirePhase
 import com.example.data.model.GameMode
 import com.example.data.model.JustOneClue
@@ -43,6 +45,7 @@ import com.example.data.model.evaluateWerewolfGameResult
 import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isActYourAgeQuestionValid
 import com.example.data.model.isHyphenatedJustOneClue
+import com.example.data.model.orderEmpireEntriesForBoard
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.model.playCardAndDrawReplacement
@@ -457,20 +460,64 @@ class GameLogicTest {
         assertEquals(3, boardState.remainingFakeCount)
         assertTrue(boardState.showFakeHighlight)
 
+        val originalOrderIds = boardState.shuffledEntries.map { it.id }
         val firstFake = boardState.shuffledEntries.first { it.isFake }
-        vm.toggleEntryMarkedOff(firstFake.id)
-        assertEquals(6, vm.uiState.value.remainingCount)
-        assertEquals(1, vm.uiState.value.markedOffCount)
-        assertEquals(2, vm.uiState.value.remainingFakeCount)
+        val secondEntry = boardState.shuffledEntries[1]
+        vm.toggleEntryMarkedOff(secondEntry.id)
+        if (firstFake.id != secondEntry.id) {
+            vm.toggleEntryMarkedOff(firstFake.id)
+        }
+        assertEquals(originalOrderIds, vm.uiState.value.shuffledEntries.map { it.id })
 
-        // Tap again unmarks
-        vm.toggleEntryMarkedOff(firstFake.id)
+        val orderedAll = orderEmpireEntriesForBoard(
+            vm.uiState.value.shuffledEntries,
+            EmpireBoardFilter.ALL
+        )
+        assertTrue(orderedAll.first().entry.isMarkedOff.not())
+        assertTrue(orderedAll.last().entry.isMarkedOff)
+        // Unmarked items at top keep original relative order; checked-off items at bottom keep original relative order
+        val topReadOrders = orderedAll.filter { !it.entry.isMarkedOff }.map { it.readOrder }
+        val bottomReadOrders = orderedAll.filter { it.entry.isMarkedOff }.map { it.readOrder }
+        assertEquals(topReadOrders.sorted(), topReadOrders)
+        assertEquals(bottomReadOrders.sorted(), bottomReadOrders)
+
+        // Tapping marked entries unmarks them and preserves exact original shuffled order
+        vm.toggleEntryMarkedOff(secondEntry.id)
+        if (firstFake.id != secondEntry.id) {
+            vm.toggleEntryMarkedOff(firstFake.id)
+        }
         assertEquals(7, vm.uiState.value.remainingCount)
-        assertEquals(3, vm.uiState.value.remainingFakeCount)
+        assertEquals(0, vm.uiState.value.markedOffCount)
+        assertEquals(originalOrderIds, vm.uiState.value.shuffledEntries.map { it.id })
 
         vm.resetNewGame()
         assertEquals(EmpirePhase.ENTER_PLAYER_NAMES, vm.uiState.value.phase)
         assertTrue(vm.uiState.value.realNames.isEmpty())
+    }
+
+    @Test
+    fun `empire board ordering moves checked off names to bottom while preserving original read order`() {
+        val sample = listOf(
+            EmpireEntry("e1", "Einstein", isFake = false, isMarkedOff = false),
+            EmpireEntry("e2", "Cleopatra", isFake = true, isMarkedOff = true),
+            EmpireEntry("e3", "Mozart", isFake = false, isMarkedOff = false),
+            EmpireEntry("e4", "Sherlock", isFake = true, isMarkedOff = true),
+            EmpireEntry("e5", "Beyonce", isFake = false, isMarkedOff = false)
+        )
+
+        val allOrdered = orderEmpireEntriesForBoard(sample, EmpireBoardFilter.ALL)
+        assertEquals(listOf("e1", "e3", "e5", "e2", "e4"), allOrdered.map { it.entry.id })
+        assertEquals(listOf(1, 3, 5, 2, 4), allOrdered.map { it.readOrder })
+
+        val remainingOrdered = orderEmpireEntriesForBoard(sample, EmpireBoardFilter.REMAINING)
+        assertEquals(listOf("e1", "e3", "e5"), remainingOrdered.map { it.entry.id })
+        assertEquals(listOf(1, 3, 5), remainingOrdered.map { it.readOrder })
+
+        // Unmarking e2 returns it between e1 and e3 in its original slot
+        val restored = sample.map { if (it.id == "e2") it.copy(isMarkedOff = false) else it }
+        val restoredOrder = orderEmpireEntriesForBoard(restored, EmpireBoardFilter.ALL)
+        assertEquals(listOf("e1", "e2", "e3", "e5", "e4"), restoredOrder.map { it.entry.id })
+        assertEquals(listOf(1, 2, 3, 5, 4), restoredOrder.map { it.readOrder })
     }
 
     @Test

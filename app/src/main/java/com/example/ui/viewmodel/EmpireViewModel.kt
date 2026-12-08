@@ -172,13 +172,6 @@ class EmpireViewModel : ViewModel() {
         return true
     }
 
-    fun reshuffleBoard() {
-        _uiState.update { state ->
-            if (state.shuffledEntries.size <= 1) return@update state
-            state.copy(shuffledEntries = state.shuffledEntries.shuffled())
-        }
-    }
-
     fun toggleEntryMarkedOff(entryId: String) {
         _uiState.update { state ->
             state.copy(
@@ -199,16 +192,6 @@ class EmpireViewModel : ViewModel() {
 
     fun toggleFakeHighlight() {
         _uiState.update { it.copy(showFakeHighlight = !it.showFakeHighlight) }
-    }
-
-    fun resetMarksAndReshuffle() {
-        _uiState.update { state ->
-            val reset = state.shuffledEntries.map { it.copy(isMarkedOff = false) }.shuffled()
-            state.copy(
-                shuffledEntries = reset,
-                boardFilter = EmpireBoardFilter.ALL
-            )
-        }
     }
 
     fun resetNewGame() {

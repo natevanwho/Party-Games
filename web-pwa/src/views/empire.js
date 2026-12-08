@@ -1,5 +1,5 @@
 import { badgeEmpire, svg } from "../icons.js";
-import { validateEmpireFakeNames } from "../logic.js";
+import { orderEmpireEntriesForBoard, validateEmpireFakeNames } from "../logic.js";
 import { escapeHtml, showConfirmModal, showGuideModal } from "./components.js";
 
 export function renderEmpireScreen(state) {
@@ -144,9 +144,22 @@ export function renderEmpireScreen(state) {
   const markedCount = emp.shuffledEntries.filter((e) => e.isMarkedOff).length;
   const remainingCount = totalCount - markedCount;
   const fakeLeft = emp.shuffledEntries.filter((e) => e.isFake && !e.isMarkedOff).length;
-  const displayed = emp.shuffledEntries
-    .map((entry, idx) => ({ entry, readOrder: idx + 1 }))
-    .filter(({ entry }) => (emp.boardFilter === "REMAINING" ? !entry.isMarkedOff : true));
+  const displayed = orderEmpireEntriesForBoard(emp.shuffledEntries, emp.boardFilter);
+  const remainingEntries = displayed.filter(({ entry }) => !entry.isMarkedOff);
+  const markedOffEntries = displayed.filter(({ entry }) => entry.isMarkedOff);
+  const renderEntryButton = ({ entry, readOrder }) => {
+    const showFake = entry.isFake && emp.showFakeHighlight;
+    return `
+      <button type="button" class="empire-entry ${showFake ? "fake" : ""} ${entry.isMarkedOff ? "marked" : ""}" data-emp-toggle="${escapeHtml(entry.id)}">
+        <span style="color:${entry.isMarkedOff ? (showFake ? "var(--tertiary)" : "var(--secondary)") : showFake ? "var(--tertiary)" : "var(--muted)"}; display:inline-flex;">
+          ${entry.isMarkedOff ? svg.checkCircle : svg.circle}
+        </span>
+        <span style="width:26px; font-weight:700; font-size:13px; opacity:0.7;">${readOrder}.</span>
+        <span class="empire-entry-name">${escapeHtml(entry.name)}</span>
+        ${showFake ? `<span class="pill tertiary-solid">FAKE</span>` : entry.isMarkedOff ? `<span class="pill">Out</span>` : ""}
+      </button>
+    `;
+  };
 
   return `
     <div class="screen-frame">
@@ -162,7 +175,7 @@ export function renderEmpireScreen(state) {
 
       <div class="screen-scroll with-sticky-footer">
         <div class="card">
-          <div class="muted-text">Read every name aloud in this shuffled order. Tap any name to mark it off when guessed. Highlighted names are your 3 fake decoys.</div>
+          <div class="muted-text">Read every name aloud in this locked shuffled order. Tap any name to mark it off—checked-off names move to the bottom while everything left stays in original order at the top.</div>
           <div class="stat-grid">
             <div class="stat-box primary"><div class="stat-value">${remainingCount}</div><div class="stat-label">Remaining</div></div>
             <div class="stat-box"><div class="stat-value">${markedCount}</div><div class="stat-label">Marked Off</div></div>
@@ -174,7 +187,6 @@ export function renderEmpireScreen(state) {
             <button type="button" class="chip ${emp.showFakeHighlight ? "selected-tertiary" : ""}" id="emp-toggle-fake-color">
               ${emp.showFakeHighlight ? svg.eye : svg.eyeOff} <span>${emp.showFakeHighlight ? "Fake Color On" : "Fake Hidden"}</span>
             </button>
-            <button type="button" class="chip" id="emp-reshuffle">${svg.shuffle} <span>Reshuffle</span></button>
           </div>
         </div>
 
@@ -183,7 +195,7 @@ export function renderEmpireScreen(state) {
             ? `
           <div class="card secondary-tint">
             <div style="font-weight:750; font-size:16px;">All Names Marked Off!</div>
-            <div class="muted-text">Tap any name below to unmark it, replay with the same list, or start a new Empire game.</div>
+            <div class="muted-text">Tap any name below to unmark it or start a new Empire game.</div>
           </div>
         `
             : ""
@@ -193,30 +205,20 @@ export function renderEmpireScreen(state) {
           ${
             displayed.length === 0
               ? `<div class="card low"><div class="muted-text">No remaining names. Switch to "All" to view marked-off entries.</div></div>`
-              : displayed
-                  .map(({ entry, readOrder }) => {
-                    const showFake = entry.isFake && emp.showFakeHighlight;
-                    return `
-                  <button type="button" class="empire-entry ${showFake ? "fake" : ""} ${entry.isMarkedOff ? "marked" : ""}" data-emp-toggle="${escapeHtml(entry.id)}">
-                    <span style="color:${entry.isMarkedOff ? (showFake ? "var(--tertiary)" : "var(--secondary)") : showFake ? "var(--tertiary)" : "var(--muted)"}; display:inline-flex;">
-                      ${entry.isMarkedOff ? svg.checkCircle : svg.circle}
-                    </span>
-                    <span style="width:26px; font-weight:700; font-size:13px; opacity:0.7;">${readOrder}.</span>
-                    <span class="empire-entry-name">${escapeHtml(entry.name)}</span>
-                    ${showFake ? `<span class="pill tertiary-solid">FAKE</span>` : entry.isMarkedOff ? `<span class="pill">Out</span>` : ""}
-                  </button>
-                `;
-                  })
-                  .join("")
+              : `
+                ${remainingEntries.map(renderEntryButton).join("")}
+                ${
+                  markedOffEntries.length > 0
+                    ? `<div class="muted-text" style="font-weight:700; font-size:12px; padding:6px 4px 0;">Checked Off (${markedOffEntries.length}) · Original Order</div>${markedOffEntries.map(renderEntryButton).join("")}`
+                    : ""
+                }
+              `
           }
         </div>
       </div>
 
       <div class="sticky-footer">
-        <div class="sticky-footer-row">
-          <button type="button" class="btn btn-outline" id="emp-replay-same">${svg.refresh} <span>Replay Same</span></button>
-          <button type="button" class="btn btn-tertiary flex-1" id="emp-new-game">New Game</button>
-        </div>
+        <button type="button" class="btn btn-tertiary full" id="emp-new-game">New Game</button>
       </div>
     </div>
   `;
@@ -286,11 +288,9 @@ export function bindEmpireEvents(container, state, actions) {
     document.getElementById("emp-filter-all")?.addEventListener("click", () => actions.empireSetFilter("ALL"));
     document.getElementById("emp-filter-rem")?.addEventListener("click", () => actions.empireSetFilter("REMAINING"));
     document.getElementById("emp-toggle-fake-color")?.addEventListener("click", () => actions.empireToggleFakeHighlight());
-    document.getElementById("emp-reshuffle")?.addEventListener("click", () => actions.empireReshuffle());
     container.querySelectorAll("[data-emp-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => actions.empireToggleMarked(btn.getAttribute("data-emp-toggle")));
     });
-    document.getElementById("emp-replay-same")?.addEventListener("click", () => actions.empireReplaySame());
     document.getElementById("emp-new-game")?.addEventListener("click", () => {
       showConfirmModal({
         title: "Start a New Empire Game?",

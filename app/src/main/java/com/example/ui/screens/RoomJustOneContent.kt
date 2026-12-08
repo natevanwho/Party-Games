@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.cluesMatchMysteryWord
 import com.example.data.model.getJustOneClueValidationError
+import com.example.data.model.isHyphenatedJustOneClue
 import com.example.data.model.isSingleWordClueValid
+import com.example.data.room.JustOneRoomClue
 import com.example.data.room.JustOneRoomProjection
 import com.example.data.room.JustOneRoomSurvivingClue
 import com.example.data.room.RoomStateProjection
@@ -631,8 +633,15 @@ fun RoomJustOneContent(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val survivingEntries = jo.survivingClueDetails.ifEmpty {
+                            jo.survivingClues.map { JustOneRoomSurvivingClue(rawText = it) }
+                        }
                         Text(
-                            text = if (jo.isGuesser) "Your Surviving Clues" else "Clues Shown to ${jo.guesserName}",
+                            text = when {
+                                jo.isGuesser -> "Your Surviving Clues"
+                                jo.reviewClues.isNotEmpty() -> "All Submitted Clues (${jo.reviewClues.size})"
+                                else -> "Clues Shown to ${jo.guesserName}"
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -643,10 +652,22 @@ fun RoomJustOneContent(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                        val survivingEntries = jo.survivingClueDetails.ifEmpty {
-                            jo.survivingClues.map { JustOneRoomSurvivingClue(rawText = it) }
-                        }
-                        if (survivingEntries.isEmpty()) {
+                        if (!jo.isGuesser && jo.reviewClues.isNotEmpty()) {
+                            Text(
+                                text = if (survivingEntries.isEmpty()) {
+                                    "All clues canceled out! ${jo.guesserName} only sees 0 clues and can guess blind or Skip safely."
+                                } else {
+                                    "${jo.guesserName} only sees the ${survivingEntries.size} valid clue(s); canceled words stay visible here for everyone else."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (survivingEntries.isEmpty()) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            RoomClueBreakdownList(clues = jo.reviewClues)
+                        } else if (survivingEntries.isEmpty()) {
                             Text(
                                 text = "All clues canceled out! ${jo.guesserName} can guess blind or Skip safely.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -789,6 +810,14 @@ fun RoomJustOneContent(
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold
                         )
+                        if (jo.reviewClues.isNotEmpty()) {
+                            Text(
+                                text = "Full Clue List (${jo.reviewClues.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            RoomClueBreakdownList(clues = jo.reviewClues)
+                        }
                         if (room.isHost || jo.isGuesser) {
                             Button(
                                 onClick = onNextCard,
@@ -866,6 +895,70 @@ fun RoomJustOneContent(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomClueBreakdownList(clues: List<JustOneRoomClue>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        clues.forEach { clue ->
+            val statusBadge = when {
+                clue.isCanceled && isHyphenatedJustOneClue(clue.rawText) -> "Hyphenated"
+                clue.isCanceled && getJustOneClueValidationError(clue.rawText) != null -> "Invalid/Acronym"
+                clue.isCanceled -> "Canceled"
+                else -> "Shown"
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = if (clue.isCanceled) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (clue.isCanceled) MaterialTheme.colorScheme.error.copy(alpha = 0.65f) else MaterialTheme.colorScheme.secondary
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = clue.rawText,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textDecoration = if (clue.isCanceled) TextDecoration.LineThrough else null
+                        )
+                        if (clue.writerName.isNotBlank()) {
+                            Text(
+                                text = "by ${clue.writerName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    PastelPill(
+                        text = statusBadge,
+                        containerColor = if (clue.isCanceled) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                        contentColor = if (clue.isCanceled) {
+                            MaterialTheme.colorScheme.onError
+                        } else {
+                            MaterialTheme.colorScheme.onSecondary
+                        }
+                    )
                 }
             }
         }

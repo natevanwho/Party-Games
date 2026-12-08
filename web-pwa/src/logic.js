@@ -445,6 +445,18 @@ export function buildShuffledEmpireList(realNames, fakeNames, randomFn = Math.ra
   return shuffleArray([...realEntries, ...fakeEntries], randomFn);
 }
 
+export function orderEmpireEntriesForBoard(entries, filter = "ALL") {
+  const indexed = (entries || []).map((entry, idx) => ({
+    entry,
+    readOrder: idx + 1
+  }));
+  const remaining = indexed.filter(({ entry }) => !entry.isMarkedOff);
+  if (filter === "REMAINING") {
+    return remaining;
+  }
+  return [...remaining, ...indexed.filter(({ entry }) => entry.isMarkedOff)];
+}
+
 // ==================== MAFIA ====================
 
 export const MIN_MAFIA_PLAYERS = 4;

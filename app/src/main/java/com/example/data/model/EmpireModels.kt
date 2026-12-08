@@ -47,6 +47,25 @@ fun validateEmpireFakeNames(
     return null
 }
 
+data class EmpireBoardDisplayEntry(
+    val readOrder: Int,
+    val entry: EmpireEntry
+)
+
+fun orderEmpireEntriesForBoard(
+    entries: List<EmpireEntry>,
+    filter: EmpireBoardFilter
+): List<EmpireBoardDisplayEntry> {
+    val indexed = entries.mapIndexed { index, entry ->
+        EmpireBoardDisplayEntry(readOrder = index + 1, entry = entry)
+    }
+    val remaining = indexed.filter { !it.entry.isMarkedOff }
+    return when (filter) {
+        EmpireBoardFilter.REMAINING -> remaining
+        EmpireBoardFilter.ALL -> remaining + indexed.filter { it.entry.isMarkedOff }
+    }
+}
+
 fun buildShuffledEmpireList(
     realNames: List<String>,
     fakeNames: List<String>,

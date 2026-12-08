@@ -562,6 +562,37 @@ export function renderJustOneScreen(state) {
             <div class="muted-text">The mystery word was</div>
             <div style="font-size:32px; font-weight:850;">${escapeHtml(chosenWord?.word ?? "")}</div>
           </div>
+          ${
+            jo.inputMode !== JustOneInputMode.PAPER && jo.submittedClues.length
+              ? `
+            <div class="card">
+              <div style="font-weight:750;">Full Clue List (${jo.submittedClues.length})</div>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                ${jo.submittedClues
+                  .map((clue) => {
+                    const canceled = isJustOneClueCanceled(clue);
+                    const badge =
+                      canceled && clue.isAutoCanceled && isHyphenatedJustOneClue(clue.rawText)
+                        ? "Hyphenated"
+                        : canceled && clue.isAutoCanceled && getJustOneClueValidationError(clue.rawText)
+                        ? "Invalid/Acronym"
+                        : canceled
+                        ? "Canceled"
+                        : "Valid";
+                    return `
+                      <div class="empire-entry ${canceled ? "fake marked" : ""}" style="cursor:default;">
+                        <span class="empire-entry-name" style="font-size:17px;">${escapeHtml(clue.rawText)}</span>
+                        <span class="muted-text">${escapeHtml(clue.writerName)}</span>
+                        <span class="pill ${canceled ? "tertiary-solid" : "secondary"}">${badge}</span>
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          `
+              : ""
+          }
         </div>
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="jo-next-card">

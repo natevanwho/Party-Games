@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -30,7 +28,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -47,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.EmpireBoardFilter
 import com.example.data.model.EmpireEntry
+import com.example.data.model.orderEmpireEntriesForBoard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.EmpireUiState
@@ -55,20 +53,20 @@ import com.example.ui.viewmodel.EmpireUiState
 @Composable
 fun EmpirePlayBoard(
     uiState: EmpireUiState,
-    onReshuffleBoard: () -> Unit,
     onToggleEntryMarkedOff: (String) -> Unit,
     onSetBoardFilter: (EmpireBoardFilter) -> Unit,
     onToggleFakeHighlight: () -> Unit,
-    onResetMarksAndReshuffle: () -> Unit,
     onRequestNewGame: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val displayedEntries = remember(uiState.shuffledEntries, uiState.boardFilter) {
-        val indexed = uiState.shuffledEntries.mapIndexed { index, entry -> index to entry }
-        when (uiState.boardFilter) {
-            EmpireBoardFilter.ALL -> indexed
-            EmpireBoardFilter.REMAINING -> indexed.filter { !it.second.isMarkedOff }
-        }
+        orderEmpireEntriesForBoard(uiState.shuffledEntries, uiState.boardFilter)
+    }
+    val remainingEntries = remember(displayedEntries) {
+        displayedEntries.filter { !it.entry.isMarkedOff }
+    }
+    val markedOffEntries = remember(displayedEntries) {
+        displayedEntries.filter { it.entry.isMarkedOff }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -162,19 +160,6 @@ fun EmpirePlayBoard(
                                 ),
                                 modifier = Modifier.testTag("empire_toggle_fake_highlight")
                             )
-                            FilterChip(
-                                selected = false,
-                                onClick = onReshuffleBoard,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Shuffle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text("Reshuffle") },
-                                modifier = Modifier.testTag("empire_reshuffle_button")
-                            )
                         }
                     }
                 }
@@ -199,7 +184,7 @@ fun EmpirePlayBoard(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = "Tap any name below to unmark it, unmark & reshuffle the same list, or start a brand-new Empire game.",
+                                text = "Tap any name below to unmark it or start a brand-new Empire game.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -233,16 +218,38 @@ fun EmpirePlayBoard(
                     }
                 }
             } else {
-                itemsIndexed(
-                    items = displayedEntries,
-                    key = { _, pair -> pair.second.id }
-                ) { _, (readOrderIndex, entry) ->
+                items(
+                    items = remainingEntries,
+                    key = { it.entry.id }
+                ) { item ->
                     EmpireBoardEntryCard(
-                        orderNumber = readOrderIndex + 1,
-                        entry = entry,
+                        orderNumber = item.readOrder,
+                        entry = item.entry,
                         showFakeHighlight = uiState.showFakeHighlight,
-                        onClick = { onToggleEntryMarkedOff(entry.id) }
+                        onClick = { onToggleEntryMarkedOff(item.entry.id) }
                     )
+                }
+
+                if (markedOffEntries.isNotEmpty()) {
+                    item(key = "empire_checked_off_header") {
+                        Text(
+                            text = "Checked Off (${markedOffEntries.size}) · Original Order",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                        )
+                    }
+                    items(
+                        items = markedOffEntries,
+                        key = { it.entry.id }
+                    ) { item ->
+                        EmpireBoardEntryCard(
+                            orderNumber = item.readOrder,
+                            entry = item.entry,
+                            showFakeHighlight = uiState.showFakeHighlight,
+                            onClick = { onToggleEntryMarkedOff(item.entry.id) }
+                        )
+                    }
                 }
             }
         }
@@ -255,28 +262,12 @@ fun EmpirePlayBoard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                OutlinedButton(
-                    onClick = onResetMarksAndReshuffle,
-                    modifier = Modifier
-                        .height(52.dp)
-                        .testTag("empire_unmark_reshuffle_button"),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Replay Same")
-                }
                 Button(
                     onClick = onRequestNewGame,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(52.dp)
                         .testTag("empire_new_game_button"),
                     shape = RoundedCornerShape(16.dp),

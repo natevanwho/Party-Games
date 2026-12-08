@@ -178,7 +178,7 @@ export function showGuideModal(game) {
         [
           svg.howToVote,
           "4. Capture Empires & Cross Off Names",
-          "Guess right and that player (plus their whole team!) joins your Empire, and you keep guessing. Guess a wrong person—or accidentally guess one of the 3 highlighted fakes—and your turn ends. Tap names on the board to cross them off until one Empire rules all!"
+          "Guess right and that player (plus their whole team!) joins your Empire, and you keep guessing. Guess a wrong person—or accidentally guess one of the 3 highlighted fakes—and your turn ends. Tap names on the board to cross them off: checked-off names move to the bottom while remaining names stay in their original read order at the top."
         ]
       ]
     },

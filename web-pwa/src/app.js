@@ -1289,21 +1289,10 @@ const actions = {
     state.empire.showFakeHighlight = !state.empire.showFakeHighlight;
     render();
   },
-  empireReshuffle() {
-    state.empire.shuffledEntries = shuffleArray(state.empire.shuffledEntries);
-    render();
-  },
   empireToggleMarked(id) {
     state.empire.shuffledEntries = state.empire.shuffledEntries.map((entry) =>
       entry.id === id ? { ...entry, isMarkedOff: !entry.isMarkedOff } : entry
     );
-    render();
-  },
-  empireReplaySame() {
-    state.empire.shuffledEntries = shuffleArray(
-      state.empire.shuffledEntries.map((entry) => ({ ...entry, isMarkedOff: false }))
-    );
-    state.empire.boardFilter = "ALL";
     render();
   },
   empireResetNewGame() {

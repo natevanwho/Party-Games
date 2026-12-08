@@ -565,6 +565,28 @@ function computeRoomJoClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
   return "";
 }
 
+function renderRoomClueBreakdownRows(clues) {
+  return clues
+    .map((c) => {
+      const badge =
+        c.isCanceled && isHyphenatedJustOneClue(c.rawText)
+          ? "Hyphenated"
+          : c.isCanceled && getJustOneClueValidationError(c.rawText)
+          ? "Invalid/Acronym"
+          : c.isCanceled
+          ? "Canceled"
+          : "Shown";
+      return `
+        <div class="empire-entry ${c.isCanceled ? "fake marked" : ""}" style="cursor:default;">
+          <span class="empire-entry-name" style="font-size:17px;">${escapeHtml(c.rawText)}</span>
+          ${c.writerName ? `<span class="muted-text">${escapeHtml(c.writerName)}</span>` : ""}
+          <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${badge}</span>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderJustOneRoomPlaying(state) {
   const rs = state.room.roomState;
   const jo = rs.justOne;
@@ -759,6 +781,12 @@ function renderJustOneRoomPlaying(state) {
     }
   } else if (jo.phase === "GUESS_WORD") {
     const canScore = jo.isGuesser || rs.isHost;
+    const survivingItems =
+      jo.survivingClueDetails && jo.survivingClueDetails.length
+        ? jo.survivingClueDetails
+        : jo.survivingClues.map((txt) => ({ rawText: txt, writerName: "" }));
+    const reviewClues = jo.reviewClues ?? [];
+
     bodyHtml = `
       ${hud}
       ${
@@ -773,12 +801,27 @@ function renderJustOneRoomPlaying(state) {
       `
           : ""
       }
-      ${(() => {
-        const survivingItems =
-          jo.survivingClueDetails && jo.survivingClueDetails.length
-            ? jo.survivingClueDetails
-            : jo.survivingClues.map((txt) => ({ rawText: txt, writerName: "" }));
-        return survivingItems.length
+      ${
+        !jo.isGuesser && reviewClues.length
+          ? `
+        <div class="card">
+          <div class="row-between">
+            <div style="font-weight:750;">All Submitted Clues (${reviewClues.length})</div>
+            <span class="pill secondary">${survivingItems.length} valid</span>
+          </div>
+          <div class="muted-text">
+            ${
+              survivingItems.length === 0
+                ? `All clues canceled out! ${escapeHtml(jo.guesserName)} sees 0 clues and can guess blind or skip safely.`
+                : `${escapeHtml(jo.guesserName)} only sees the ${survivingItems.length} valid clue(s); canceled words stay visible here for everyone else.`
+            }
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${renderRoomClueBreakdownRows(reviewClues)}
+          </div>
+        </div>
+      `
+          : survivingItems.length
           ? `
         <div class="card secondary-tint">
           <div style="font-weight:750;">Surviving Clues for ${escapeHtml(jo.guesserName)} (${survivingItems.length})</div>
@@ -801,8 +844,8 @@ function renderJustOneRoomPlaying(state) {
           <div style="font-weight:750;">All Clues Canceled!</div>
           <div class="muted-text">${escapeHtml(jo.guesserName)} has 0 clues—take a wild guess or skip safely!</div>
         </div>
-      `;
-      })()}
+      `
+      }
     `;
     if (canScore) {
       footerHtml = `
@@ -821,6 +864,7 @@ function renderJustOneRoomPlaying(state) {
         ? "Card Skipped"
         : "Wrong Guess";
     const canAdvance = jo.isGuesser || rs.isHost;
+    const outcomeClues = jo.reviewClues ?? [];
     bodyHtml = `
       ${hud}
       <div class="card ${jo.lastOutcome === JustOneOutcome.CORRECT ? "secondary-tint" : "tertiary-tint"}" style="text-align:center; align-items:center; padding:24px;">
@@ -829,6 +873,18 @@ function renderJustOneRoomPlaying(state) {
         <div class="muted-text">The mystery word was</div>
         <div style="font-size:32px; font-weight:850;">${escapeHtml(jo.mysteryWord ?? "")}</div>
       </div>
+      ${
+        outcomeClues.length
+          ? `
+        <div class="card">
+          <div style="font-weight:750;">Full Clue List (${outcomeClues.length})</div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${renderRoomClueBreakdownRows(outcomeClues)}
+          </div>
+        </div>
+      `
+          : ""
+      }
     `;
     if (canAdvance) {
       footerHtml = `

@@ -37,6 +37,7 @@ import {
   isPackForJustOne,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
+  orderEmpireEntriesForBoard,
   playCardAndDrawReplacement,
   recommendedWerewolfCounts,
   resolveCanonicalNightSwaps,
@@ -211,6 +212,24 @@ test("empire validation and shuffle combine real names + 3 fake names cleanly", 
   assert.equal(entries.filter((e) => !e.isFake).length, 4);
   assert.equal(entries.filter((e) => e.isFake).length, 3);
   assert.ok(entries.every((e) => !e.isMarkedOff));
+
+  // Checking off indices 1 and 3 moves them to bottom in original order while keeping remaining in original order at top
+  const marked = entries.map((e, idx) => (idx === 1 || idx === 3 ? { ...e, isMarkedOff: true } : e));
+  const orderedAll = orderEmpireEntriesForBoard(marked, "ALL");
+  assert.deepEqual(
+    orderedAll.map((x) => x.readOrder),
+    [1, 3, 5, 6, 7, 2, 4]
+  );
+  assert.deepEqual(
+    orderEmpireEntriesForBoard(marked, "REMAINING").map((x) => x.readOrder),
+    [1, 3, 5, 6, 7]
+  );
+  // Unmarking index 1 restores it between 1 and 3 in its original position
+  const restored = marked.map((e, idx) => (idx === 1 ? { ...e, isMarkedOff: false } : e));
+  assert.deepEqual(
+    orderEmpireEntriesForBoard(restored, "ALL").map((x) => x.readOrder),
+    [1, 2, 3, 5, 6, 7, 4]
+  );
 });
 
 test("mafia roles, night resolution, godfather read, jester solo win, and win conditions work", () => {

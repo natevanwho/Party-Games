@@ -49,7 +49,7 @@
     <string name="empire_player_names_hint">Each person tells the host a famous or fictional name to add to the list.</string>
     <string name="empire_fake_names_heading">Add 3 Fake Names</string>
     <string name="empire_fake_names_hint">Host only: enter 3 decoy names to mix into the shuffled read-out list.</string>
-    <string name="empire_board_tip">Read every name aloud in this shuffled order. Tap any name to mark it off when guessed. Highlighted names are your 3 fake decoys.</string>
+    <string name="empire_board_tip">Read every name aloud in this locked shuffled order. Tap any name to mark it off—checked-off names move to the bottom while everything left stays in original order at the top.</string>
     <string name="mafia_title">Mafia</string>
     <string name="mafia_subtitle">Night &amp; day social deduction with a Moderator</string>
     <string name="mafia_deal_roles">Deal Roles</string>

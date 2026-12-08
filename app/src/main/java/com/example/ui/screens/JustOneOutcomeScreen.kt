@@ -44,12 +44,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.JustOneInputMode
 import com.example.data.model.JustOneOutcome
 import com.example.data.model.JustOnePhase
 import com.example.data.model.JustOneRoundRecord
+import com.example.data.model.getJustOneClueValidationError
+import com.example.data.model.isHyphenatedJustOneClue
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.JustOneActiveState
@@ -365,102 +368,192 @@ private fun RoundOutcomeContent(
         activeState.players[(activeState.guesserIndex + 1) % activeState.players.size]
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.weight(0.5f))
-
-        PastelCard(
-            containerColor = containerColor,
-            modifier = Modifier.fillMaxWidth()
+    Column(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = headingText,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = contentColor,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = explanation,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor,
-                    textAlign = TextAlign.Center
-                )
+            item {
+                PastelCard(
+                    containerColor = containerColor,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = headingText,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = contentColor,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = explanation,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentColor,
+                            textAlign = TextAlign.Center
+                        )
 
-                Spacer(modifier = Modifier.height(6.dp))
-                PastelPill(
-                    text = chosenWord?.category.orEmpty(),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Mystery Word",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentColor.copy(alpha = 0.8f)
-                )
-                Text(
-                    text = chosenWord?.word.orEmpty(),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = contentColor,
-                    textAlign = TextAlign.Center
-                )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        PastelPill(
+                            text = chosenWord?.category.orEmpty(),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Mystery Word",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = contentColor.copy(alpha = 0.8f)
+                        )
+                        Text(
+                            text = chosenWord?.word.orEmpty(),
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = contentColor,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatTile(
+                        label = "Cards Won",
+                        value = "${activeState.wonCount}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatTile(
+                        label = "Deck Remaining",
+                        value = "${activeState.deckRemaining}",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (activeState.inputMode != JustOneInputMode.PAPER && activeState.submittedClues.isNotEmpty()) {
+                item {
+                    PastelCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Full Clue List (${activeState.submittedClues.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            activeState.submittedClues.forEach { clue ->
+                                val isCanceled = clue.isCanceled
+                                val badgeText = when {
+                                    isCanceled && isHyphenatedJustOneClue(clue.rawText) -> "Hyphenated"
+                                    isCanceled && getJustOneClueValidationError(clue.rawText) != null -> "Invalid/Acronym"
+                                    isCanceled -> "Canceled"
+                                    else -> "Valid"
+                                }
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isCanceled) {
+                                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isCanceled) {
+                                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
+                                        } else {
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
+                                        }
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = clue.rawText,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                textDecoration = if (isCanceled) TextDecoration.LineThrough else null
+                                            )
+                                            Text(
+                                                text = clue.writerName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        PastelPill(
+                                            text = badgeText,
+                                            containerColor = if (isCanceled) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.secondary
+                                            },
+                                            contentColor = if (isCanceled) {
+                                                MaterialTheme.colorScheme.onTertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondary
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            StatTile(
-                label = "Cards Won",
-                value = "${activeState.wonCount}",
-                modifier = Modifier.weight(1f)
-            )
-            StatTile(
-                label = "Deck Remaining",
-                value = "${activeState.deckRemaining}",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Button(
-            onClick = onAdvanceAfterOutcome,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .testTag("just_one_next_card_button"),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
-            )
-        ) {
-            Text(
-                text = if (activeState.deckRemaining > 0) {
-                    "Next Card ($nextGuesserName)"
-                } else {
-                    "See Final Score"
-                },
-                style = MaterialTheme.typography.titleMedium
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Button(
+                    onClick = onAdvanceAfterOutcome,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("just_one_next_card_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Text(
+                        text = if (activeState.deckRemaining > 0) {
+                            "Next Card ($nextGuesserName)"
+                        } else {
+                            "See Final Score"
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+                }
+            }
         }
     }
 }

@@ -83,11 +83,9 @@ fun EmpireScreen(
     onBackToPlayerNames: () -> Unit,
     onFakeNameChange: (Int, String) -> Unit,
     onSubmitFakeNamesAndShuffle: () -> Unit,
-    onReshuffleBoard: () -> Unit,
     onToggleEntryMarkedOff: (String) -> Unit,
     onSetBoardFilter: (EmpireBoardFilter) -> Unit,
     onToggleFakeHighlight: () -> Unit,
-    onResetMarksAndReshuffle: () -> Unit,
     onResetNewGame: () -> Unit,
     onBackToHub: () -> Unit,
     modifier: Modifier = Modifier
@@ -188,11 +186,9 @@ fun EmpireScreen(
                 EmpirePhase.PLAY_BOARD -> {
                     EmpirePlayBoard(
                         uiState = uiState,
-                        onReshuffleBoard = onReshuffleBoard,
                         onToggleEntryMarkedOff = onToggleEntryMarkedOff,
                         onSetBoardFilter = onSetBoardFilter,
                         onToggleFakeHighlight = onToggleFakeHighlight,
-                        onResetMarksAndReshuffle = onResetMarksAndReshuffle,
                         onRequestNewGame = { showNewGameConfirm = true },
                         modifier = Modifier.weight(1f)
                     )

@@ -538,11 +538,9 @@ fun ImposterPartyApp(
                     onBackToPlayerNames = empireViewModel::backToPlayerNames,
                     onFakeNameChange = empireViewModel::updateFakeName,
                     onSubmitFakeNamesAndShuffle = { empireViewModel.submitFakeNamesAndShuffle() },
-                    onReshuffleBoard = empireViewModel::reshuffleBoard,
                     onToggleEntryMarkedOff = empireViewModel::toggleEntryMarkedOff,
                     onSetBoardFilter = empireViewModel::setBoardFilter,
                     onToggleFakeHighlight = empireViewModel::toggleFakeHighlight,
-                    onResetMarksAndReshuffle = empireViewModel::resetMarksAndReshuffle,
                     onResetNewGame = empireViewModel::resetNewGame,
                     onBackToHub = {
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
