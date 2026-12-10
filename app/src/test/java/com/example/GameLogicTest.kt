@@ -372,10 +372,22 @@ class GameLogicTest {
         assertEquals(14, resolveJustOneDeckSize(7, JustOneDeckLengthMode.TWO_TURNS_EACH))
         assertEquals(18, resolveJustOneDeckSize(9, JustOneDeckLengthMode.TWO_TURNS_EACH))
 
-        assertEquals("Perfect Score! Unbeatable!", computeJustOneTierTitle(16, 16))
-        assertEquals("Incredible! Just One Masters!", computeJustOneTierTitle(14, 16))
-        assertEquals("Great Team! Solid Score!", computeJustOneTierTitle(11, 16))
-        assertEquals("Good Effort! Try Higher!", computeJustOneTierTitle(8, 16))
+        assertEquals("Perfect score! Can you do it again?", computeJustOneTierTitle(13, 13))
+        assertEquals("Incredible! Your friends must be impressed?", computeJustOneTierTitle(12, 13))
+        assertEquals("Awesome! That's a score worth celebrating!", computeJustOneTierTitle(11, 13))
+        assertEquals("Wow, not bad at all!", computeJustOneTierTitle(10, 13))
+        assertEquals("Wow, not bad at all!", computeJustOneTierTitle(9, 13))
+        assertEquals("You're in the average. Can you do better?", computeJustOneTierTitle(8, 13))
+        assertEquals("You're in the average. Can you do better?", computeJustOneTierTitle(7, 13))
+        assertEquals("That's a good start. Try again!", computeJustOneTierTitle(6, 13))
+        assertEquals("That's a good start. Try again!", computeJustOneTierTitle(4, 13))
+        assertEquals("Try again, and again, and again.", computeJustOneTierTitle(3, 13))
+        assertEquals("Try again, and again, and again.", computeJustOneTierTitle(0, 13))
+
+        assertEquals("Perfect score! Can you do it again?", computeJustOneTierTitle(16, 16))
+        assertEquals("Awesome! That's a score worth celebrating!", computeJustOneTierTitle(14, 16))
+        assertEquals("Wow, not bad at all!", computeJustOneTierTitle(11, 16))
+        assertEquals("You're in the average. Can you do better?", computeJustOneTierTitle(8, 16))
     }
 
     @Test

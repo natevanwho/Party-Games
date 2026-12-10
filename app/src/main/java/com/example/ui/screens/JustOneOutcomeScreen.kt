@@ -802,22 +802,20 @@ private data class OutcomeVisuals(
 )
 
 internal fun computeJustOneTierTitle(wonCount: Int, deckTotalCards: Int): String {
-    if (deckTotalCards <= 0) return "Warm-Up Complete — Go Again!"
-    if (deckTotalCards == 13) {
-        return when (wonCount) {
-            13 -> "Perfect Score! Unbeatable!"
-            11, 12 -> "Incredible! Just One Masters!"
-            9, 10 -> "Great Team! Solid Score!"
-            7, 8 -> "Good Effort! Try for 9+!"
-            else -> "Warm-Up Complete — Go Again!"
-        }
+    val safeTotal = deckTotalCards.coerceAtLeast(1)
+    val clampedWon = wonCount.coerceIn(0, safeTotal)
+    val normalizedScore = when {
+        safeTotal == 13 -> clampedWon
+        clampedWon >= safeTotal -> 13
+        else -> ((clampedWon * 13 + safeTotal / 2) / safeTotal).coerceIn(0, 12)
     }
-    val ratio = wonCount.toFloat() / deckTotalCards.toFloat()
     return when {
-        wonCount >= deckTotalCards -> "Perfect Score! Unbeatable!"
-        ratio >= 0.84f -> "Incredible! Just One Masters!"
-        ratio >= 0.68f -> "Great Team! Solid Score!"
-        ratio >= 0.50f -> "Good Effort! Try Higher!"
-        else -> "Warm-Up Complete — Go Again!"
+        normalizedScore >= 13 -> "Perfect score! Can you do it again?"
+        normalizedScore == 12 -> "Incredible! Your friends must be impressed?"
+        normalizedScore == 11 -> "Awesome! That's a score worth celebrating!"
+        normalizedScore in 9..10 -> "Wow, not bad at all!"
+        normalizedScore in 7..8 -> "You're in the average. Can you do better?"
+        normalizedScore in 4..6 -> "That's a good start. Try again!"
+        else -> "Try again, and again, and again."
     }
 }

@@ -147,7 +147,18 @@ test("just one deck scales to 2 turns each for 8+ players and counts without pen
   assert.equal(wrongStep.nextDeckRemaining, 7);
   assert.equal(wrongStep.deckCardsConsumed, 1);
 
-  assert.equal(computeJustOneTierTitle(16, 16), "Perfect Score! Unbeatable!");
+  assert.equal(computeJustOneTierTitle(13, 13), "Perfect score! Can you do it again?");
+  assert.equal(computeJustOneTierTitle(12, 13), "Incredible! Your friends must be impressed?");
+  assert.equal(computeJustOneTierTitle(11, 13), "Awesome! That's a score worth celebrating!");
+  assert.equal(computeJustOneTierTitle(10, 13), "Wow, not bad at all!");
+  assert.equal(computeJustOneTierTitle(9, 13), "Wow, not bad at all!");
+  assert.equal(computeJustOneTierTitle(8, 13), "You're in the average. Can you do better?");
+  assert.equal(computeJustOneTierTitle(7, 13), "You're in the average. Can you do better?");
+  assert.equal(computeJustOneTierTitle(6, 13), "That's a good start. Try again!");
+  assert.equal(computeJustOneTierTitle(4, 13), "That's a good start. Try again!");
+  assert.equal(computeJustOneTierTitle(3, 13), "Try again, and again, and again.");
+  assert.equal(computeJustOneTierTitle(0, 13), "Try again, and again, and again.");
+  assert.equal(computeJustOneTierTitle(16, 16), "Perfect score! Can you do it again?");
 });
 
 test("just one duplicate detection catches slight misspellings without false positives", () => {

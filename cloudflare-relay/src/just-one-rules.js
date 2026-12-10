@@ -191,13 +191,22 @@ export function isJustOneClueCanceled(clue) {
 }
 
 export function computeJustOneTierTitle(wonCount, deckSize = 13) {
-  if (deckSize <= 0) return "Round Complete!";
-  const ratio = wonCount / deckSize;
-  if (wonCount === deckSize) return "Perfect Score! Unbeatable!";
-  if (ratio >= 0.85) return "Incredible Score!";
-  if (ratio >= 0.7) return "Great Teamwork!";
-  if (ratio >= 0.5) return "Good Warm-Up!";
-  return "Keep Practicing Together!";
+  const safeTotal = Math.max(1, Number(deckSize) || 13);
+  const clampedWon = Math.max(0, Math.min(safeTotal, Number(wonCount) || 0));
+  const normalizedScore =
+    safeTotal === 13
+      ? clampedWon
+      : clampedWon >= safeTotal
+        ? 13
+        : Math.min(12, Math.max(0, Math.floor((clampedWon * 13 + Math.floor(safeTotal / 2)) / safeTotal)));
+
+  if (normalizedScore >= 13) return "Perfect score! Can you do it again?";
+  if (normalizedScore === 12) return "Incredible! Your friends must be impressed?";
+  if (normalizedScore === 11) return "Awesome! That's a score worth celebrating!";
+  if (normalizedScore >= 9) return "Wow, not bad at all!";
+  if (normalizedScore >= 7) return "You're in the average. Can you do better?";
+  if (normalizedScore >= 4) return "That's a good start. Try again!";
+  return "Try again, and again, and again.";
 }
 
 export function shuffleArray(items, randomFn = Math.random) {

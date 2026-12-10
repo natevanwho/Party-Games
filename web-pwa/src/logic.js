@@ -517,13 +517,22 @@ export function applyJustOneScoreStep(wonCount, deckRemaining, outcome) {
 }
 
 export function computeJustOneTierTitle(wonCount, totalDeckCards) {
-  const safeTotal = Math.max(1, totalDeckCards);
-  const ratio = wonCount / safeTotal;
-  if (wonCount === safeTotal) return "Perfect Score! Unbeatable!";
-  if (ratio >= 0.84) return "Incredible! Just One Masters!";
-  if (ratio >= 0.68) return "Great Team! Solid Score!";
-  if (ratio >= 0.45) return "Good Effort! Try Higher!";
-  return "Warm-Up Round! Run It Back!";
+  const safeTotal = Math.max(1, Number(totalDeckCards) || 13);
+  const clampedWon = Math.max(0, Math.min(safeTotal, Number(wonCount) || 0));
+  const normalizedScore =
+    safeTotal === 13
+      ? clampedWon
+      : clampedWon >= safeTotal
+        ? 13
+        : Math.min(12, Math.max(0, Math.floor((clampedWon * 13 + Math.floor(safeTotal / 2)) / safeTotal)));
+
+  if (normalizedScore >= 13) return "Perfect score! Can you do it again?";
+  if (normalizedScore === 12) return "Incredible! Your friends must be impressed?";
+  if (normalizedScore === 11) return "Awesome! That's a score worth celebrating!";
+  if (normalizedScore >= 9) return "Wow, not bad at all!";
+  if (normalizedScore >= 7) return "You're in the average. Can you do better?";
+  if (normalizedScore >= 4) return "That's a good start. Try again!";
+  return "Try again, and again, and again.";
 }
 
 // ==================== EMPIRE ====================

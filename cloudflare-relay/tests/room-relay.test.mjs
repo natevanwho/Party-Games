@@ -6,6 +6,7 @@ import {
   joinOrReconnectSeat,
   projectRoomForSeat
 } from "../src/room-engine.js";
+import { computeJustOneTierTitle } from "../src/just-one-rules.js";
 
 test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicate auto-cancel", () => {
   const room = createInitialRoomState({
@@ -126,6 +127,14 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.equal(bobCard2.justOne.mysteryWord, null);
   assert.equal(aliceCard2.justOne.isGuesser, false);
   assert.ok(typeof aliceCard2.justOne.mysteryWord === "string" && aliceCard2.justOne.mysteryWord.length > 0);
+
+  assert.equal(computeJustOneTierTitle(13, 13), "Perfect score! Can you do it again?");
+  assert.equal(computeJustOneTierTitle(12, 13), "Incredible! Your friends must be impressed?");
+  assert.equal(computeJustOneTierTitle(11, 13), "Awesome! That's a score worth celebrating!");
+  assert.equal(computeJustOneTierTitle(9, 13), "Wow, not bad at all!");
+  assert.equal(computeJustOneTierTitle(7, 13), "You're in the average. Can you do better?");
+  assert.equal(computeJustOneTierTitle(5, 13), "That's a good start. Try again!");
+  assert.equal(computeJustOneTierTitle(2, 13), "Try again, and again, and again.");
 });
 
 test("Act Your Age room protects secret age/hands, enforces circle Q&A order, and scores turns", () => {
