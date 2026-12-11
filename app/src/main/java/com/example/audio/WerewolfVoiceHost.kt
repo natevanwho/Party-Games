@@ -96,10 +96,6 @@ class WerewolfVoiceHost(private val context: Context) {
 
     private val pendingUtterances = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
 
-    init {
-        initFallbackTts()
-    }
-
     private fun initFallbackTts() {
         try {
             val engine = TextToSpeech(context.applicationContext) { status ->
@@ -321,6 +317,9 @@ class WerewolfVoiceHost(private val context: Context) {
     }
 
     private suspend fun speakFallbackAndWait(text: String) {
+        if (tts == null) {
+            initFallbackTts()
+        }
         if (!ttsReady) return
         val utteranceId = "onuw_${System.nanoTime()}"
         val deferred = CompletableDeferred<Unit>()

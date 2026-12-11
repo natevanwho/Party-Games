@@ -615,7 +615,7 @@ function dealNextActYourAgeSecretAge() {
 const actions = {
   navigate(route) {
     stopAllTimers();
-    state.route = route;
+    state.route = route === "werewolf" ? "home" : route;
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   },

@@ -238,9 +238,6 @@ fun ImposterPartyApp(
                     onOpenActYourAge = {
                         navController.navigate(AppRoutes.ACT_YOUR_AGE_SETUP)
                     },
-                    onOpenWerewolf = {
-                        navController.navigate(AppRoutes.WEREWOLF_SETUP)
-                    },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
                             popUpTo(navController.graph.findStartDestination().id) {
