@@ -126,6 +126,28 @@ export function renderHomeScreen(state) {
           </button>
         </div>
 
+        <div class="card clickable" data-open-game="act-your-age">
+          <div class="row-gap">
+            ${badgeActYourAge()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Act Your Age</div>
+              <div class="muted-text" style="font-weight:600;">Secret Age 1–100 · Character Improv</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Adopt a secret age from 1–100, everyone secretly picks a question from their 5-card hand, then read them aloud and guess the closest age!
+          </div>
+          <div class="flow-row">
+            <span class="pill">3+ Players</span>
+            <span class="pill">1–100 Age Deck</span>
+            <span class="pill">5-Card Hands</span>
+            <span class="pill">${totalActYourAgeCards} questions</span>
+          </div>
+          <button type="button" class="btn btn-tertiary full" data-open-game="act-your-age">
+            ${svg.play} <span>Play Act Your Age</span>
+          </button>
+        </div>
+
         <div class="card clickable" data-open-game="empire">
           <div class="row-gap">
             ${badgeEmpire()}
@@ -143,7 +165,7 @@ export function renderHomeScreen(state) {
             <span class="pill">Shuffled Read-Out</span>
             <span class="pill">Tap to Mark Off</span>
           </div>
-          <button type="button" class="btn btn-tertiary full" data-open-game="empire">
+          <button type="button" class="btn btn-primary full" data-open-game="empire">
             ${svg.play} <span>Play Empire</span>
           </button>
         </div>
@@ -165,30 +187,8 @@ export function renderHomeScreen(state) {
             <span class="pill">Doctor &amp; Detective</span>
             <span class="pill">Optional Roles</span>
           </div>
-          <button type="button" class="btn btn-primary full" data-open-game="mafia">
+          <button type="button" class="btn btn-secondary full" data-open-game="mafia">
             ${svg.play} <span>Play Mafia</span>
-          </button>
-        </div>
-
-        <div class="card clickable" data-open-game="act-your-age">
-          <div class="row-gap">
-            ${badgeActYourAge()}
-            <div style="flex:1;">
-              <div style="font-size:21px; font-weight:800;">Act Your Age</div>
-              <div class="muted-text" style="font-weight:600;">Secret Age 1–100 · Character Improv</div>
-            </div>
-          </div>
-          <div class="muted-text" style="font-size:14px;">
-            Adopt a secret age from 1–100, everyone secretly picks a question from their 5-card hand, then read them aloud and guess the closest age!
-          </div>
-          <div class="flow-row">
-            <span class="pill">3+ Players</span>
-            <span class="pill">1–100 Age Deck</span>
-            <span class="pill">5-Card Hands</span>
-            <span class="pill">${totalActYourAgeCards} questions</span>
-          </div>
-          <button type="button" class="btn btn-secondary full" data-open-game="act-your-age">
-            ${svg.play} <span>Play Act Your Age</span>
           </button>
         </div>
 

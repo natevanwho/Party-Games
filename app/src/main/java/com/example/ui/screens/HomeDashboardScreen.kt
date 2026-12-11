@@ -172,51 +172,7 @@ fun HomeDashboardScreen(
                 )
             }
 
-            // Game 3: Empire
-            item {
-                DashboardGameCard(
-                    title = stringResource(R.string.empire_title),
-                    tagline = "Memory & Bluffing · Real + 3 Fake Names",
-                    description = "Each player secretly gives a person name, the host mixes in 3 fake names, shuffles the list to read aloud, and marks names off as players guess.",
-                    badges = listOf(
-                        "3+ Players",
-                        "+3 Host Fakes",
-                        "Shuffled Read-Out",
-                        "Tap to Mark Off"
-                    ),
-                    buttonLabel = "Play Empire",
-                    badgeIcon = { EmpireGameBadge(size = 58.dp) },
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.tertiary,
-                    buttonContentColor = MaterialTheme.colorScheme.onTertiary,
-                    onClick = onOpenEmpire,
-                    testTag = "dashboard_empire_card"
-                )
-            }
-
-            // Game 4: Mafia
-            item {
-                DashboardGameCard(
-                    title = stringResource(R.string.mafia_title),
-                    tagline = "Night & Day Deduction · Dedicated Moderator",
-                    description = "Deal secret Mafia, Doctor, Detective, and bonus roles, pass the phone to peek, then let your Moderator guide every Night, Morning news, and Day vote.",
-                    badges = listOf(
-                        "4+ Players",
-                        "Moderator Console",
-                        "Doctor & Detective",
-                        "Optional Roles"
-                    ),
-                    buttonLabel = "Play Mafia",
-                    badgeIcon = { MafiaGameBadge(size = 58.dp) },
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.primary,
-                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
-                    onClick = onOpenMafia,
-                    testTag = "dashboard_mafia_card"
-                )
-            }
-
-            // Game 5: Act Your Age
+            // Game 3: Act Your Age
             item {
                 DashboardGameCard(
                     title = stringResource(R.string.act_your_age_title),
@@ -231,10 +187,54 @@ fun HomeDashboardScreen(
                     buttonLabel = "Play Act Your Age",
                     badgeIcon = { ActYourAgeGameBadge(size = 58.dp) },
                     containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.secondary,
-                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    buttonColor = MaterialTheme.colorScheme.tertiary,
+                    buttonContentColor = MaterialTheme.colorScheme.onTertiary,
                     onClick = onOpenActYourAge,
                     testTag = "dashboard_act_your_age_card"
+                )
+            }
+
+            // Game 4: Empire
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.empire_title),
+                    tagline = "Memory & Bluffing · Real + 3 Fake Names",
+                    description = "Each player secretly gives a person name, the host mixes in 3 fake names, shuffles the list to read aloud, and marks names off as players guess.",
+                    badges = listOf(
+                        "3+ Players",
+                        "+3 Host Fakes",
+                        "Shuffled Read-Out",
+                        "Tap to Mark Off"
+                    ),
+                    buttonLabel = "Play Empire",
+                    badgeIcon = { EmpireGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.primary,
+                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
+                    onClick = onOpenEmpire,
+                    testTag = "dashboard_empire_card"
+                )
+            }
+
+            // Game 5: Mafia
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.mafia_title),
+                    tagline = "Night & Day Deduction · Dedicated Moderator",
+                    description = "Deal secret Mafia, Doctor, Detective, and bonus roles, pass the phone to peek, then let your Moderator guide every Night, Morning news, and Day vote.",
+                    badges = listOf(
+                        "4+ Players",
+                        "Moderator Console",
+                        "Doctor & Detective",
+                        "Optional Roles"
+                    ),
+                    buttonLabel = "Play Mafia",
+                    badgeIcon = { MafiaGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.secondary,
+                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    onClick = onOpenMafia,
+                    testTag = "dashboard_mafia_card"
                 )
             }
 
