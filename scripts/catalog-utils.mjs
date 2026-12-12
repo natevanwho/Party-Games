@@ -63,6 +63,13 @@ export function isHerdQuestionValid(question) {
   return trimmed.length >= 10 && trimmed.length <= 150;
 }
 
+export function isBlankSlateCueValid(cue) {
+  const trimmed = String(cue ?? "").trim();
+  if (trimmed.length < 4 || trimmed.length > 80) return false;
+  if (!trimmed.includes("___")) return false;
+  return /[a-z0-9]/i.test(trimmed.replace(/_/g, ""));
+}
+
 export function isQuestionPairValid(mainQuestion, imposterQuestion) {
   const main = String(mainQuestion ?? "").trim();
   const imposter = String(imposterQuestion ?? "").trim();
@@ -131,7 +138,8 @@ export function mergePackRefresh({
   const isWords = mode === "WORDS";
   const isAgeQuestions = mode === "AGE_QUESTIONS";
   const isHerdQuestions = mode === "HERD_QUESTIONS";
-  const isPromptList = isAgeQuestions || isHerdQuestions;
+  const isBlankSlateCues = mode === "BLANK_SLATE_CUES";
+  const isPromptList = isAgeQuestions || isHerdQuestions || isBlankSlateCues;
 
   const currentItems = isWords
     ? (pack.words ?? [])
@@ -141,7 +149,7 @@ export function mergePackRefresh({
   const currentTexts = isWords
     ? currentItems.map((item) => item.word)
     : isPromptList
-      ? currentItems.map((item) => item.question ?? item.word)
+      ? currentItems.map((item) => item.cue ?? item.question ?? item.word)
       : currentItems.map((item) => item.mainQuestion);
 
   const forbidden = buildForbiddenKeys({
@@ -199,6 +207,21 @@ export function mergePackRefresh({
       accepted.push({
         id: `gh_hm_${shortTag}_${stamp}_${idx}`,
         question
+      });
+    });
+  } else if (isBlankSlateCues) {
+    candidates.forEach((rawCue, idx) => {
+      const cue = String(rawCue ?? "").trim().replace(/\s+/g, " ");
+      if (!isBlankSlateCueValid(cue)) return;
+      if (hasDuplicateKey(cue, forbidden, false)) return;
+
+      markUsedKey(cue, forbidden);
+      const normKey = normalizePromptKey(cue);
+      if (normKey) nextHistory.push(normKey);
+
+      accepted.push({
+        id: `gh_bs_${shortTag}_${stamp}_${idx}`,
+        cue
       });
     });
   } else {

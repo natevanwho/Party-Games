@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   collectCrossGameWords,
   isAgeQuestionValid,
+  isBlankSlateCueValid,
   isHerdQuestionValid,
   isQuestionPairValid,
   isSimpleNumberQuestion,
@@ -134,14 +135,15 @@ test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs
     { id: "j2", mode: "WORDS", targetGame: "JUST_ONE" },
     { id: "q1", mode: "QUESTIONS", targetGame: "IMPOSTER" },
     { id: "a1", mode: "AGE_QUESTIONS", targetGame: "ACT_YOUR_AGE" },
-    { id: "h1", mode: "HERD_QUESTIONS", targetGame: "HERD_MENTALITY" }
+    { id: "h1", mode: "HERD_QUESTIONS", targetGame: "HERD_MENTALITY" },
+    { id: "bs1", mode: "BLANK_SLATE_CUES", targetGame: "BLANK_SLATE" }
   ];
 
   const batches = pairPacksIntoBatches(packs, 2);
-  assert.equal(batches.length, 6);
+  assert.equal(batches.length, 7);
   assert.deepEqual(
     batches.map((b) => b.packs.map((p) => p.id)),
-    [["w1", "w2"], ["w3"], ["j1", "j2"], ["q1"], ["a1"], ["h1"]]
+    [["w1", "w2"], ["w3"], ["j1", "j2"], ["q1"], ["a1"], ["h1"], ["bs1"]]
   );
   assert.deepEqual(
     collectCrossGameWords(
@@ -152,6 +154,7 @@ test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs
   );
   assert.deepEqual(collectCrossGameWords(packs, "ACT_YOUR_AGE"), []);
   assert.deepEqual(collectCrossGameWords(packs, "HERD_MENTALITY"), []);
+  assert.deepEqual(collectCrossGameWords(packs, "BLANK_SLATE"), []);
 });
 
 test("mergePackRefresh supports HERD_QUESTIONS up to 150 prompts and deduplicates prompts", () => {
@@ -191,3 +194,43 @@ test("mergePackRefresh supports HERD_QUESTIONS up to 150 prompts and deduplicate
     true
   );
 });
+
+test("mergePackRefresh supports BLANK_SLATE_CUES up to 160 cues and rejects invalid cues", () => {
+  assert.equal(isBlankSlateCueValid("No blank here"), false);
+  assert.equal(isBlankSlateCueValid("______"), false);
+  assert.equal(isBlankSlateCueValid("Cream ______"), true);
+
+  const pack = {
+    id: "builtin_blank_slate_classic",
+    title: "Classic Word Cues",
+    mode: "BLANK_SLATE_CUES",
+    targetGame: "BLANK_SLATE",
+    prompts: Array.from({ length: 150 }, (_, idx) => ({
+      id: `bs${idx + 1}`,
+      cue: `SampleCue${idx + 1} ______`
+    }))
+  };
+
+  const candidates = [
+    "SampleCue5 ______", // duplicate -> blocked
+    "Missing Blank", // invalid -> blocked
+    ...Array.from({ length: 15 }, (_, idx) => `FreshCue${idx + 1} ______`)
+  ];
+
+  const { updatedPack, addedCount } = mergePackRefresh({
+    pack,
+    candidates,
+    historyKeys: [],
+    maxPerPack: 160,
+    maxHistory: 400,
+    stamp: 1700000000
+  });
+
+  assert.equal(addedCount, 15);
+  assert.equal(updatedPack.prompts.length, 160);
+  assert.equal(
+    updatedPack.prompts.some((p) => p.cue === "FreshCue15 ______"),
+    true
+  );
+});
+

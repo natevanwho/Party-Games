@@ -109,6 +109,28 @@ export function determineRoomChimeType(prev, next) {
     }
   }
 
+  if (next.gameType === "blank_slate" && next.blankSlate) {
+    const bs = next.blankSlate;
+    const prevKey = prev.blankSlate
+      ? `${prev.blankSlate.roundNumber}_${prev.blankSlate.phase}`
+      : prev.status;
+    const nextKey = `${bs.roundNumber}_${bs.phase}`;
+    if (prevKey === nextKey) return null;
+
+    switch (bs.phase) {
+      case "WRITE_ANSWERS":
+        return "action_ready";
+      case "REVIEW_ANSWERS":
+        return "all_ready";
+      case "ROUND_RESULTS":
+        return "all_ready";
+      case "GAME_OVER":
+        return "round_done";
+      default:
+        return null;
+    }
+  }
+
   return null;
 }
 

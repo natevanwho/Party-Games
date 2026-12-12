@@ -1,6 +1,8 @@
 import { BUILT_IN_PACKS } from "./catalog.js";
 import {
   ACT_YOUR_AGE_HAND_SIZE,
+  BLANK_SLATE_DEFAULT_WIN_TARGET,
+  BLANK_SLATE_MIN_PLAYERS,
   GameMode,
   HERD_DEFAULT_WIN_TARGET,
   HERD_MIN_PLAYERS,
@@ -20,21 +22,26 @@ import {
   applyJustOneScoreStep,
   areJustOneWordsSimilar,
   autoFlagDuplicateClues,
+  buildInitialBlankSlateGroups,
   buildInitialHerdAnswerGroups,
   buildShuffledAgeDeck,
   buildShuffledEmpireList,
   dealMafiaPlayers,
   dealWerewolfGame,
+  evaluateBlankSlateRound,
   evaluateHerdRound,
   evaluateMafiaWinner,
   evaluateWerewolfGameResult,
+  getBlankSlateAnswerValidationError,
   getCanonicalWerewolfNightQueue,
   getPackItemCount,
+  isPackForBlankSlate,
   isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne,
   isSingleWordClueValid,
   maxAllowedMafiaCount,
+  mergeBlankSlateGroups,
   mergeHerdGroups,
   orderByOldestDateBlocksShuffled,
   pickImposterPrompt,
@@ -47,6 +54,7 @@ import {
   resolveMafiaNight,
   scoreActYourAgeTurn,
   shuffleArray,
+  splitBlankSlateMemberFromGroup,
   splitHerdMemberFromGroup,
   validateEmpireFakeNames,
   validateMafiaRoleConfig,
@@ -76,6 +84,11 @@ import {
   extractActYourAgeCards,
   renderActYourAgeScreen
 } from "./views/act-your-age.js";
+import {
+  bindBlankSlateEvents,
+  extractBlankSlateCues,
+  renderBlankSlateScreen
+} from "./views/blank-slate.js";
 import {
   bindHerdMentalityEvents,
   extractHerdMentalityQuestions,
@@ -117,7 +130,7 @@ let pinkCowRandomMooTimerId = null;
 let pinkCowAnimTimerId = null;
 
 const state = {
-  route: "home", // "home" | "packs" | "imposter" | "just-one" | "act-your-age" | "herd-mentality" | "empire" | "mafia" | "room"
+  route: "home", // "home" | "packs" | "imposter" | "just-one" | "act-your-age" | "herd-mentality" | "blank-slate" | "empire" | "mafia" | "room"
   packsFilterTarget: "ALL",
   packsFilterMode: "ALL",
   syncStatus: {
@@ -171,6 +184,8 @@ const state = {
     ayaRecapExpanded: false,
     hmAnswerDraft: "",
     hmSelectedMergeGroupId: null,
+    bsAnswerDraft: "",
+    bsSelectedMergeGroupId: null,
     isMooing: false
   },
   allPacks: [],
@@ -328,6 +343,29 @@ const state = {
     history: [],
     isMooing: false
   },
+  blankSlate: {
+    phase: "SETUP",
+    playStyle: "OWN_DEVICE",
+    hostNameInput: "",
+    circlePlayers: [],
+    playerNameInput: "",
+    selectedPackIds: new Set(),
+    inputError: null,
+    players: [],
+    winTargetOption: BLANK_SLATE_DEFAULT_WIN_TARGET,
+    winTargetPoints: BLANK_SLATE_DEFAULT_WIN_TARGET,
+    deckQueue: [],
+    roundNumber: 1,
+    currentCard: null,
+    handoffIndex: 0,
+    submittedAnswersByPlayerId: {},
+    answerDraft: "",
+    answerGroups: [],
+    selectedMergeGroupId: null,
+    lastRoundResult: null,
+    winnerPlayerId: null,
+    history: []
+  },
   werewolf: {
     phase: "SETUP",
     circlePlayers: [],
@@ -385,6 +423,7 @@ function syncPackSelections() {
     .map((p) => p.id);
   const joIds = state.allPacks.filter((p) => isPackForJustOne(p) && getPackItemCount(p) > 0).map((p) => p.id);
   const hmIds = state.allPacks.filter((p) => isPackForHerdMentality(p) && getPackItemCount(p) > 0).map((p) => p.id);
+  const bsIds = state.allPacks.filter((p) => isPackForBlankSlate(p) && getPackItemCount(p) > 0).map((p) => p.id);
 
   const keepValid = (current, validList) => {
     const validSet = new Set(validList);
@@ -396,6 +435,7 @@ function syncPackSelections() {
   state.imposter.selectedQuestionPackIds = keepValid(state.imposter.selectedQuestionPackIds, impQIds);
   state.justOne.selectedWordPackIds = keepValid(state.justOne.selectedWordPackIds, joIds);
   state.herdMentality.selectedPackIds = keepValid(state.herdMentality.selectedPackIds, hmIds);
+  state.blankSlate.selectedPackIds = keepValid(state.blankSlate.selectedPackIds, bsIds);
 }
 
 function persist() {
@@ -2331,6 +2371,246 @@ const actions = {
     render();
   },
 
+  // ==================== BLANK SLATE ====================
+  bsSetPlayStyle(style) {
+    state.blankSlate.playStyle = style;
+    if (style === "OWN_DEVICE" && !state.blankSlate.hostNameInput.trim()) {
+      state.blankSlate.hostNameInput = state.persisted.recentPlayers?.[0] ?? "";
+    }
+    render();
+  },
+  bsSetWinTarget(points) {
+    if (!Number.isInteger(points) || points < 5) return;
+    state.blankSlate.winTargetOption = points;
+    render();
+  },
+  async bsOpenQrRoom() {
+    const relayUrl = getEffectiveRoomRelayUrl();
+    const hostName = (state.blankSlate.hostNameInput || "").trim();
+    const pool = extractBlankSlateCues(state.allPacks, state.blankSlate.selectedPackIds);
+    if (!relayUrl || !hostName || pool.length < 1 || state.room.isConnecting) return;
+    await hostCreateAndConnectRoom({ gameType: "blank_slate", hostName, relayUrl });
+  },
+  bsSetPlayerInput(val) {
+    state.blankSlate.playerNameInput = val;
+    state.blankSlate.inputError = null;
+  },
+  bsAddPlayerFromInput() {
+    const raw = state.blankSlate.playerNameInput.trim();
+    if (!raw) {
+      state.blankSlate.inputError = "Enter a player name first.";
+      render();
+      return;
+    }
+    actions.bsAddPlayer(raw, true);
+  },
+  bsAddPlayer(name, clearInput = false) {
+    const clean = (name ?? "").trim();
+    if (!clean) return;
+    if (state.blankSlate.circlePlayers.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      state.blankSlate.inputError = `${clean} is already in the circle.`;
+      render();
+      return;
+    }
+    if (state.blankSlate.circlePlayers.length >= 20) {
+      state.blankSlate.inputError = "Maximum 20 players reached.";
+      render();
+      return;
+    }
+    state.blankSlate.circlePlayers = [...state.blankSlate.circlePlayers, clean];
+    if (clearInput) state.blankSlate.playerNameInput = "";
+    state.blankSlate.inputError = null;
+    render();
+  },
+  bsLoadAllRecent() {
+    state.blankSlate.circlePlayers = [...(state.persisted.recentPlayers ?? [])].slice(0, 20);
+    state.blankSlate.inputError = null;
+    render();
+  },
+  bsMovePlayer(index, delta) {
+    const next = index + delta;
+    if (next < 0 || next >= state.blankSlate.circlePlayers.length) return;
+    const copy = [...state.blankSlate.circlePlayers];
+    const [item] = copy.splice(index, 1);
+    copy.splice(next, 0, item);
+    state.blankSlate.circlePlayers = copy;
+    render();
+  },
+  bsRemovePlayer(index) {
+    const copy = [...state.blankSlate.circlePlayers];
+    copy.splice(index, 1);
+    state.blankSlate.circlePlayers = copy;
+    render();
+  },
+  bsClearPlayers() {
+    state.blankSlate.circlePlayers = [];
+    render();
+  },
+  bsTogglePack(id) {
+    if (state.blankSlate.selectedPackIds.has(id)) {
+      state.blankSlate.selectedPackIds.delete(id);
+    } else {
+      state.blankSlate.selectedPackIds.add(id);
+    }
+    render();
+  },
+  bsGetOrderedCues() {
+    const raw = extractBlankSlateCues(state.allPacks, state.blankSlate.selectedPackIds);
+    return orderByOldestDateBlocksShuffled({
+      candidates: raw.map((c) => ({
+        value: c,
+        promptKey: `W:${c.id}`,
+        addedAtMs: resolveItemAddedAtMs(c)
+      })),
+      playedKeys: state.persisted.playedKeys
+    });
+  },
+  bsStartGame() {
+    const bs = state.blankSlate;
+    if (bs.circlePlayers.length < BLANK_SLATE_MIN_PLAYERS) return;
+    const ordered = actions.bsGetOrderedCues();
+    if (!ordered.length) {
+      showToast("Select at least one Blank Slate cue pack.");
+      return;
+    }
+    unlockRoomAudio();
+    recordRecentPlayers(bs.circlePlayers);
+
+    const firstCard = ordered[0];
+    recordPlayedKey(`W:${firstCard.id}`);
+    bs.players = bs.circlePlayers.map((name, idx) => ({
+      id: `bs_p_${idx}`,
+      name,
+      circleIndex: idx,
+      score: 0,
+      exactPairsCount: 0,
+      crowdMatchesCount: 0
+    }));
+    bs.winTargetPoints = bs.winTargetOption || BLANK_SLATE_DEFAULT_WIN_TARGET;
+    bs.deckQueue = ordered.slice(1);
+    bs.roundNumber = 1;
+    bs.currentCard = firstCard;
+    bs.handoffIndex = 0;
+    bs.submittedAnswersByPlayerId = {};
+    bs.answerDraft = "";
+    bs.answerGroups = [];
+    bs.selectedMergeGroupId = null;
+    bs.lastRoundResult = null;
+    bs.winnerPlayerId = null;
+    bs.history = [];
+    bs.phase = "PASS_HANDOFF";
+    render();
+  },
+  bsOpenPassInput() {
+    unlockRoomAudio();
+    state.blankSlate.answerDraft = "";
+    state.blankSlate.phase = "PASS_INPUT";
+    render();
+  },
+  bsSetAnswerDraft(val) {
+    state.blankSlate.answerDraft = val;
+  },
+  bsSubmitPassAnswer() {
+    const bs = state.blankSlate;
+    const active = bs.players[bs.handoffIndex];
+    const cuePrompt = bs.currentCard?.cue ?? "";
+    const err = getBlankSlateAnswerValidationError(bs.answerDraft, cuePrompt);
+    if (!active || err) return;
+    const clean = (bs.answerDraft || "").trim();
+    bs.submittedAnswersByPlayerId = {
+      ...bs.submittedAnswersByPlayerId,
+      [active.id]: clean
+    };
+    bs.answerDraft = "";
+    if (bs.handoffIndex + 1 < bs.players.length) {
+      bs.handoffIndex += 1;
+      bs.phase = "PASS_HANDOFF";
+    } else {
+      const submissions = bs.players.map((p) => ({
+        playerId: p.id,
+        playerName: p.name,
+        rawAnswer: bs.submittedAnswersByPlayerId[p.id] ?? ""
+      }));
+      bs.answerGroups = buildInitialBlankSlateGroups(submissions);
+      bs.selectedMergeGroupId = null;
+      bs.phase = "REVIEW_ANSWERS";
+    }
+    render();
+  },
+  bsSelectMergeGroup(groupId) {
+    const bs = state.blankSlate;
+    if (!bs.selectedMergeGroupId) {
+      bs.selectedMergeGroupId = groupId;
+      render();
+      return;
+    }
+    if (bs.selectedMergeGroupId === groupId) {
+      bs.selectedMergeGroupId = null;
+      render();
+      return;
+    }
+    bs.answerGroups = mergeBlankSlateGroups(bs.answerGroups, bs.selectedMergeGroupId, groupId);
+    bs.selectedMergeGroupId = null;
+    render();
+  },
+  bsSplitGroupMember(groupId, playerId) {
+    const bs = state.blankSlate;
+    bs.answerGroups = splitBlankSlateMemberFromGroup(bs.answerGroups, groupId, playerId);
+    bs.selectedMergeGroupId = null;
+    render();
+  },
+  bsConfirmRound() {
+    const bs = state.blankSlate;
+    unlockRoomAudio();
+    const res = evaluateBlankSlateRound({
+      groups: bs.answerGroups,
+      players: bs.players,
+      winTargetPoints: bs.winTargetPoints
+    });
+    bs.players = bs.players.map((p) => {
+      const pts = res.playerPointsAwarded[p.id] ?? 0;
+      return {
+        ...p,
+        score: p.score + pts,
+        exactPairsCount: p.exactPairsCount + (pts === 3 ? 1 : 0),
+        crowdMatchesCount: p.crowdMatchesCount + (pts === 1 ? 1 : 0)
+      };
+    });
+    bs.winTargetPoints = res.nextWinTargetPoints;
+    bs.winnerPlayerId = res.winnerPlayerId;
+    bs.lastRoundResult = {
+      ...res,
+      roundNumber: bs.roundNumber,
+      winTargetAfter: res.nextWinTargetPoints
+    };
+    bs.history = [...bs.history, bs.lastRoundResult];
+    bs.phase = res.winnerPlayerId ? "GAME_OVER" : "ROUND_RESULTS";
+    render();
+  },
+  bsNextRound() {
+    const bs = state.blankSlate;
+    if (bs.deckQueue.length === 0) {
+      bs.deckQueue = actions.bsGetOrderedCues();
+    }
+    const nextCard = bs.deckQueue[0];
+    bs.deckQueue = bs.deckQueue.slice(1);
+    if (nextCard) recordPlayedKey(`W:${nextCard.id}`);
+    bs.roundNumber += 1;
+    bs.currentCard = nextCard;
+    bs.handoffIndex = 0;
+    bs.submittedAnswersByPlayerId = {};
+    bs.answerDraft = "";
+    bs.answerGroups = [];
+    bs.selectedMergeGroupId = null;
+    bs.lastRoundResult = null;
+    bs.phase = "PASS_HANDOFF";
+    render();
+  },
+  bsResetToSetup() {
+    state.blankSlate.phase = "SETUP";
+    render();
+  },
+
   // ==================== ONE NIGHT ULTIMATE WEREWOLF ====================
   onuwSetPlayerInput(val) {
     state.werewolf.playerNameInput = val;
@@ -2870,7 +3150,7 @@ const actions = {
   // ==================== PACKS & GITHUB SYNC ====================
   packsSetFilterTarget(target) {
     state.packsFilterTarget = target;
-    if (target === "ACT_YOUR_AGE" || target === "HERD_MENTALITY") {
+    if (target === "ACT_YOUR_AGE" || target === "HERD_MENTALITY" || target === "BLANK_SLATE") {
       state.packsFilterMode = "ALL";
     }
     render();
@@ -3072,6 +3352,25 @@ const actions = {
       targetGroupId: groupId
     });
   },
+  roomSelectBsMergeGroup(groupId) {
+    const prev = state.room.bsSelectedMergeGroupId;
+    if (!prev) {
+      state.room.bsSelectedMergeGroupId = groupId;
+      render();
+      return;
+    }
+    if (prev === groupId) {
+      state.room.bsSelectedMergeGroupId = null;
+      render();
+      return;
+    }
+    state.room.bsSelectedMergeGroupId = null;
+    actions.roomSend({
+      type: "BS_MERGE_GROUPS",
+      sourceGroupId: prev,
+      targetGroupId: groupId
+    });
+  },
   roomRerender() {
     render();
   },
@@ -3152,6 +3451,18 @@ const actions = {
         type: "START_HERD_MENTALITY",
         questions
       });
+    } else if (rs.gameType === "blank_slate") {
+      const cues = actions.bsGetOrderedCues().map((c) => ({
+        id: c.id,
+        category: c.category,
+        cue: c.cue,
+        addedAtMs: c.addedAtMs
+      }));
+      actions.roomSend({
+        type: "START_BLANK_SLATE",
+        winTargetPoints: state.blankSlate.winTargetOption || BLANK_SLATE_DEFAULT_WIN_TARGET,
+        cues
+      });
     }
   },
   roomLeave(asHostEnd = false) {
@@ -3191,6 +3502,8 @@ function resetRoomClientState(clearSavedSession = false) {
   state.room.ayaRecapExpanded = false;
   state.room.hmAnswerDraft = "";
   state.room.hmSelectedMergeGroupId = null;
+  state.room.bsAnswerDraft = "";
+  state.room.bsSelectedMergeGroupId = null;
   lastRoomTurnKey = "";
 }
 
@@ -3250,6 +3563,8 @@ function ensureRoomClient() {
         ? `aya_${rs.actYourAge.turnNumber}_${rs.actYourAge.phase}`
         : rs?.herdMentality
         ? `hm_${rs.herdMentality.roundNumber}_${rs.herdMentality.phase}`
+        : rs?.blankSlate
+        ? `bs_${rs.blankSlate.roundNumber}_${rs.blankSlate.phase}`
         : rs?.status || "";
       if (turnKey && turnKey !== lastRoomTurnKey) {
         lastRoomTurnKey = turnKey;
@@ -3260,6 +3575,8 @@ function ensureRoomClient() {
         state.room.ayaRecapExpanded = false;
         state.room.hmAnswerDraft = rs?.herdMentality?.mySubmittedAnswer ?? "";
         state.room.hmSelectedMergeGroupId = null;
+        state.room.bsAnswerDraft = rs?.blankSlate?.mySubmittedAnswer ?? "";
+        state.room.bsSelectedMergeGroupId = null;
       }
 
       const wasPinkHolder = Boolean(prevRs?.herdMentality?.isMePinkCowHolder);
@@ -3339,6 +3656,7 @@ function render() {
   else if (state.route === "mafia") html = renderMafiaScreen(state);
   else if (state.route === "act-your-age") html = renderActYourAgeScreen(state);
   else if (state.route === "herd-mentality") html = renderHerdMentalityScreen(state);
+  else if (state.route === "blank-slate") html = renderBlankSlateScreen(state);
   else if (state.route === "werewolf") html = renderWerewolfScreen(state);
   else if (state.route === "room") html = renderRoomScreen(state);
 
@@ -3357,6 +3675,7 @@ function render() {
   else if (state.route === "mafia") bindMafiaEvents(appRoot, state, actions);
   else if (state.route === "act-your-age") bindActYourAgeEvents(appRoot, state, actions);
   else if (state.route === "herd-mentality") bindHerdMentalityEvents(appRoot, state, actions);
+  else if (state.route === "blank-slate") bindBlankSlateEvents(appRoot, state, actions);
   else if (state.route === "werewolf") bindWerewolfEvents(appRoot, state, actions);
   else if (state.route === "room") bindRoomEvents(appRoot, state, actions);
 

@@ -19,7 +19,7 @@ const MODEL_CANDIDATES = [
 ].filter(Boolean);
 
 const SYSTEM_INSTRUCTION = [
-  "You create clean, clever, all-ages prompts for a social party game hub called Party Games (Imposter, Just One, Act Your Age & Herd Mentality).",
+  "You create clean, clever, all-ages prompts for a social party game hub called Party Games (Imposter, Just One, Act Your Age, Herd Mentality & Blank Slate).",
   "STRICT CONTENT RULES:",
   "- Everything MUST be 100% clean, PG, and suitable for friends, families, teens, and classrooms.",
   "- ZERO profanity, crude humor, adult themes, dating/romance innuendo, alcohol/drugs, politics, or dark/violent topics.",
@@ -285,13 +285,38 @@ function buildHerdQuestionsPrompt(packs, countPerPack, historyMap) {
   ].join("\n");
 }
 
+function buildBlankSlateCuesPrompt(packs, countPerPack, historyMap) {
+  const specs = packs
+    .map((pack) => {
+      const currentAvoid = (pack.prompts ?? [])
+        .slice(-50)
+        .map((p) => p.cue ?? p.question ?? p.word ?? "");
+      const historyAvoid = (historyMap[pack.id] ?? []).slice(-70);
+      const avoidList = Array.from(new Set([...currentAvoid, ...historyAvoid]))
+        .slice(-90)
+        .join(" | ");
+      return `- packId="${pack.id}", theme="${pack.title}" (${pack.description}), avoid=[${avoidList}]`;
+    })
+    .join("\n");
+
+  return [
+    `Generate ${countPerPack} fresh, clean Word Cue cards for the party game Blank Slate for EACH of the following pack(s).`,
+    "HOW THE GAME WORKS: Everyone sees a two-part phrase with one blank (like 'Cream ______' or '______ Out') and secretly writes 1 word to complete it. Matching 1 other player scores +3; matching 2+ scores +1.",
+    "RULES FOR EVERY CUE CARD:",
+    "1. Format strictly as '<Word> ______' OR '______ <Word>' (using 6 underscores ______ for the blank). Mix both front-blank and back-blank styles.",
+    "2. Pick fun, everyday phrases/compounds with 2 to 6 obvious completions (like 'Peanut ______', 'Night ______', '______ Box', '______ Party') so players get exciting near-matches!",
+    "3. Keep every cue concise (6-40 chars), 100% clean PG/all-ages, and completely distinct from the avoid list:",
+    specs
+  ].join("\n");
+}
+
 async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap, crossGameWords }) {
   const prompt = whenPrompt(mode, packs, countPerPack, historyMap, crossGameWords);
 
   const schema =
     mode === "WORDS"
       ? GROUPED_WORDS_SCHEMA
-      : mode === "AGE_QUESTIONS" || mode === "HERD_QUESTIONS"
+      : mode === "AGE_QUESTIONS" || mode === "HERD_QUESTIONS" || mode === "BLANK_SLATE_CUES"
         ? GROUPED_AGE_QUESTIONS_SCHEMA
         : GROUPED_QUESTIONS_SCHEMA;
   const parsed = await callGemini({ apiKey, prompt, responseSchema: schema });
@@ -304,7 +329,7 @@ async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap,
     const candidates =
       mode === "WORDS"
         ? group?.words
-        : mode === "AGE_QUESTIONS" || mode === "HERD_QUESTIONS"
+        : mode === "AGE_QUESTIONS" || mode === "HERD_QUESTIONS" || mode === "BLANK_SLATE_CUES"
           ? group?.questions
           : group?.pairs;
     if (Array.isArray(candidates) && candidates.length > 0) {
@@ -318,6 +343,7 @@ function whenPrompt(mode, packs, countPerPack, historyMap, crossGameWords) {
   if (mode === "WORDS") return buildWordsPrompt(packs, countPerPack, historyMap, crossGameWords);
   if (mode === "AGE_QUESTIONS") return buildAgeQuestionsPrompt(packs, countPerPack, historyMap);
   if (mode === "HERD_QUESTIONS") return buildHerdQuestionsPrompt(packs, countPerPack, historyMap);
+  if (mode === "BLANK_SLATE_CUES") return buildBlankSlateCuesPrompt(packs, countPerPack, historyMap);
   return buildQuestionsPrompt(packs, countPerPack, historyMap);
 }
 
@@ -364,13 +390,13 @@ async function main() {
     const batchMaxPerPack =
       batch.mode === "AGE_QUESTIONS"
         ? Math.max(options.maxPerPack, 250)
-        : batch.mode === "HERD_QUESTIONS"
+        : batch.mode === "HERD_QUESTIONS" || batch.mode === "BLANK_SLATE_CUES"
           ? Math.max(options.maxPerPack, 150)
           : options.maxPerPack;
     const batchMaxHistory =
       batch.mode === "AGE_QUESTIONS"
         ? 500
-        : batch.mode === "HERD_QUESTIONS"
+        : batch.mode === "HERD_QUESTIONS" || batch.mode === "BLANK_SLATE_CUES"
           ? 400
           : 360;
 
@@ -424,7 +450,7 @@ async function main() {
         const poolLen =
           batch.mode === "WORDS"
             ? merged.updatedPack.words.length
-            : batch.mode === "AGE_QUESTIONS" || batch.mode === "HERD_QUESTIONS"
+            : batch.mode === "AGE_QUESTIONS" || batch.mode === "HERD_QUESTIONS" || batch.mode === "BLANK_SLATE_CUES"
               ? merged.updatedPack.prompts.length
               : merged.updatedPack.questions.length;
         console.log(`  -> ${pack.title}: +${merged.addedCount} accepted (pool size ${poolLen}/${batchMaxPerPack})`);

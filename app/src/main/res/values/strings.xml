@@ -62,4 +62,7 @@
     <string name="herd_mentality_title">Herd Mentality</string>
     <string name="herd_mentality_subtitle">Think like the herd · 8 cows wins · Dodge the Pink Cow</string>
     <string name="herd_mentality_start">Start Herd Mentality</string>
+    <string name="blank_slate_title">Blank Slate</string>
+    <string name="blank_slate_subtitle">Match 1 word · +3 exact pair, +1 crowd · 25 pts wins</string>
+    <string name="blank_slate_start">Start Blank Slate</string>
 </resources>

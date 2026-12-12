@@ -245,7 +245,8 @@ class GameViewModel(
                     state.copy(selectedQuestionPackIds = updated)
                 }
                 GameMode.AGE_QUESTIONS,
-                GameMode.HERD_QUESTIONS -> state
+                GameMode.HERD_QUESTIONS,
+                GameMode.BLANK_SLATE_CUES -> state
             }
         }
     }
@@ -265,7 +266,8 @@ class GameViewModel(
                         .map { it.id }.toSet()
                 )
                 GameMode.AGE_QUESTIONS,
-                GameMode.HERD_QUESTIONS -> state
+                GameMode.HERD_QUESTIONS,
+                GameMode.BLANK_SLATE_CUES -> state
             }
         }
     }
@@ -276,7 +278,8 @@ class GameViewModel(
                 GameMode.WORDS -> state.copy(selectedWordPackIds = emptySet())
                 GameMode.QUESTIONS -> state.copy(selectedQuestionPackIds = emptySet())
                 GameMode.AGE_QUESTIONS,
-                GameMode.HERD_QUESTIONS -> state
+                GameMode.HERD_QUESTIONS,
+                GameMode.BLANK_SLATE_CUES -> state
             }
         }
     }
@@ -425,7 +428,8 @@ class GameViewModel(
                 )
             }
             GameMode.AGE_QUESTIONS,
-            GameMode.HERD_QUESTIONS -> null
+            GameMode.HERD_QUESTIONS,
+            GameMode.BLANK_SLATE_CUES -> null
         }
     }
 

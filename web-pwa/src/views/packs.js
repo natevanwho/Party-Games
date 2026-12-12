@@ -5,8 +5,10 @@ import {
   getPackItemCount,
   getPackUnplayedCount,
   isActYourAgeQuestionValid,
+  isBlankSlateCueValid,
   isHerdMentalityQuestionValid,
   isPackForActYourAge,
+  isPackForBlankSlate,
   isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne
@@ -42,7 +44,8 @@ export function renderPacksScreen(state) {
       (filterTarget === "IMPOSTER" && isPackForImposter(p)) ||
       (filterTarget === "JUST_ONE" && isPackForJustOne(p)) ||
       (filterTarget === "ACT_YOUR_AGE" && isPackForActYourAge(p)) ||
-      (filterTarget === "HERD_MENTALITY" && isPackForHerdMentality(p));
+      (filterTarget === "HERD_MENTALITY" && isPackForHerdMentality(p)) ||
+      (filterTarget === "BLANK_SLATE" && isPackForBlankSlate(p));
     const modeMatch =
       filterMode === "ALL" ||
       (filterMode === "WORDS" && p.mode === GameMode.WORDS) ||
@@ -132,6 +135,7 @@ export function renderPacksScreen(state) {
               <button type="button" class="chip ${filterTarget === "JUST_ONE" ? "selected-secondary" : ""}" data-packs-target="JUST_ONE">Just One</button>
               <button type="button" class="chip ${filterTarget === "ACT_YOUR_AGE" ? "selected-secondary" : ""}" data-packs-target="ACT_YOUR_AGE">Act Your Age</button>
               <button type="button" class="chip ${filterTarget === "HERD_MENTALITY" ? "selected-pink" : ""}" data-packs-target="HERD_MENTALITY">Herd Mentality</button>
+              <button type="button" class="chip ${filterTarget === "BLANK_SLATE" ? "selected-secondary" : ""}" data-packs-target="BLANK_SLATE">Blank Slate</button>
             </div>
             ${
               state.persisted.playedKeys.length > 0
@@ -141,7 +145,7 @@ export function renderPacksScreen(state) {
           </div>
 
           ${
-            filterTarget !== "ACT_YOUR_AGE" && filterTarget !== "HERD_MENTALITY"
+            filterTarget !== "ACT_YOUR_AGE" && filterTarget !== "HERD_MENTALITY" && filterTarget !== "BLANK_SLATE"
               ? `
             <div class="flow-row">
               <button type="button" class="chip ${filterMode === "WORDS" ? "selected" : ""}" data-packs-mode="WORDS">Words</button>
@@ -159,8 +163,11 @@ export function renderPacksScreen(state) {
               const unplayed = getPackUnplayedCount(pack, playedSet);
               const isAgeDeck = isPackForActYourAge(pack);
               const isHerdDeck = isPackForHerdMentality(pack);
+              const isBlankSlateDeck = isPackForBlankSlate(pack);
               const isShared = pack.targetGame === PackTargetGame.SHARED;
-              const targetLabel = isHerdDeck
+              const targetLabel = isBlankSlateDeck
+                ? "Blank Slate"
+                : isHerdDeck
                 ? "Herd Mentality"
                 : isAgeDeck
                 ? "Act Your Age"
@@ -171,12 +178,14 @@ export function renderPacksScreen(state) {
                 : "Imposter";
               const targetPillClass = isHerdDeck
                 ? "pink-cow"
-                : isAgeDeck || isPackForJustOne(pack)
+                : isBlankSlateDeck || isAgeDeck || isPackForJustOne(pack)
                 ? "secondary"
                 : isShared
                 ? "buttercream"
                 : "primary";
-              const modeLabel = isHerdDeck
+              const modeLabel = isBlankSlateDeck
+                ? "Word Cues"
+                : isHerdDeck
                 ? "Herd Prompts"
                 : pack.mode === GameMode.AGE_QUESTIONS
                 ? "Age Deck"
@@ -336,6 +345,8 @@ function openPackDetailModal(pack, state, actions) {
   const playedSet = new Set(state.persisted.playedKeys);
   const isAgeDeck = isPackForActYourAge(pack);
   const isHerdDeck = isPackForHerdMentality(pack);
+  const isBlankSlateDeck = isPackForBlankSlate(pack);
+  const isListDeck = isAgeDeck || isHerdDeck || isBlankSlateDeck;
 
   let itemsHtml = "";
   if (pack.mode === GameMode.QUESTIONS) {
@@ -349,11 +360,11 @@ function openPackDetailModal(pack, state, actions) {
         `
       )
       .join("");
-  } else if (isAgeDeck || isHerdDeck) {
+  } else if (isListDeck) {
     itemsHtml = pack.wordItems
       .map(
         (w, idx) => {
-          const played = isHerdDeck && playedSet.has(`W:${w.id}`);
+          const played = (isHerdDeck || isBlankSlateDeck) && playedSet.has(`W:${w.id}`);
           return `
           <div class="card low" style="padding:10px 12px; gap:4px; ${played ? "opacity:0.6;" : ""}">
             <div class="row-gap" style="gap:8px; align-items:flex-start;">
@@ -377,11 +388,11 @@ function openPackDetailModal(pack, state, actions) {
 
   showModal({
     title: pack.title,
-    badgeHtml: `<span class="pill ${isHerdDeck ? "pink-cow" : isAgeDeck || isPackForJustOne(pack) ? "secondary" : "primary"}">${getPackItemCount(pack)} items</span>`,
+    badgeHtml: `<span class="pill ${isHerdDeck ? "pink-cow" : isBlankSlateDeck || isAgeDeck || isPackForJustOne(pack) ? "secondary" : "primary"}">${getPackItemCount(pack)} items</span>`,
     bodyHtml: `
       <div style="display:flex; flex-direction:column; gap:12px;">
         <div class="muted-text">${escapeHtml(pack.description)}</div>
-        <div class="${pack.mode === GameMode.WORDS && !isAgeDeck && !isHerdDeck ? "flow-row" : ""}" style="${pack.mode !== GameMode.WORDS || isAgeDeck || isHerdDeck ? "display:flex; flex-direction:column; gap:8px;" : ""}">
+        <div class="${pack.mode === GameMode.WORDS && !isListDeck ? "flow-row" : ""}" style="${pack.mode !== GameMode.WORDS || isListDeck ? "display:flex; flex-direction:column; gap:8px;" : ""}">
           ${itemsHtml}
         </div>
       </div>
@@ -417,6 +428,7 @@ function openPackEditorModal(existingPack, actions) {
   const render = () => {
     const isAgeTarget = targetGame === PackTargetGame.ACT_YOUR_AGE;
     const isHerdTarget = targetGame === PackTargetGame.HERD_MENTALITY;
+    const isBlankSlateTarget = targetGame === PackTargetGame.BLANK_SLATE;
     const isJustOneTarget = targetGame === PackTargetGame.JUST_ONE;
     const isSharedTarget = targetGame === PackTargetGame.SHARED;
 
@@ -444,6 +456,7 @@ function openPackEditorModal(existingPack, actions) {
               <button type="button" class="chip ${isSharedTarget ? "selected" : ""}" data-ed-tg="SHARED">Both Games</button>
               <button type="button" class="chip ${isAgeTarget ? "selected-secondary" : ""}" data-ed-tg="ACT_YOUR_AGE">Act Your Age</button>
               <button type="button" class="chip ${isHerdTarget ? "selected-pink" : ""}" data-ed-tg="HERD_MENTALITY">Herd Mentality</button>
+              <button type="button" class="chip ${isBlankSlateTarget ? "selected-secondary" : ""}" data-ed-tg="BLANK_SLATE">Blank Slate</button>
             </div>
           </div>
           ${
@@ -481,6 +494,13 @@ function openPackEditorModal(existingPack, actions) {
               <textarea id="ed-words" class="field textarea-field" placeholder="Name a food people eat with ketchup.&#10;What is the best movie snack?">${escapeHtml(wordLines)}</textarea>
             </div>
           `
+              : isBlankSlateTarget
+              ? `
+            <div>
+              <label class="field-label" for="ed-words">Blank Slate Word Cues (include ______ blank, one per line)</label>
+              <textarea id="ed-words" class="field textarea-field" placeholder="Cream ______&#10;______ Out">${escapeHtml(wordLines)}</textarea>
+            </div>
+          `
               : `
             <div>
               <label class="field-label" for="ed-words">Words (one per line)</label>
@@ -516,7 +536,13 @@ function openPackEditorModal(existingPack, actions) {
               mode = GameMode.AGE_QUESTIONS;
             } else if (targetGame === PackTargetGame.HERD_MENTALITY) {
               mode = GameMode.HERD_QUESTIONS;
-            } else if (mode === GameMode.AGE_QUESTIONS || mode === GameMode.HERD_QUESTIONS) {
+            } else if (targetGame === PackTargetGame.BLANK_SLATE) {
+              mode = GameMode.BLANK_SLATE_CUES;
+            } else if (
+              mode === GameMode.AGE_QUESTIONS ||
+              mode === GameMode.HERD_QUESTIONS ||
+              mode === GameMode.BLANK_SLATE_CUES
+            ) {
               mode = GameMode.WORDS;
             }
             render();
@@ -576,6 +602,8 @@ function openPackEditorModal(existingPack, actions) {
                 ? rawLines.filter(isActYourAgeQuestionValid)
                 : mode === GameMode.HERD_QUESTIONS
                 ? rawLines.filter(isHerdMentalityQuestionValid)
+                : mode === GameMode.BLANK_SLATE_CUES
+                ? rawLines.filter(isBlankSlateCueValid)
                 : rawLines;
             if (!filtered.length) {
               errEl.textContent =
@@ -583,6 +611,8 @@ function openPackEditorModal(existingPack, actions) {
                   ? "Add valid non-giveaway Act Your Age questions (10–150 characters)."
                   : mode === GameMode.HERD_QUESTIONS
                   ? "Add valid Herd Mentality prompts (10–150 characters)."
+                  : mode === GameMode.BLANK_SLATE_CUES
+                  ? "Add valid Blank Slate cues with ___ blanks (e.g. \"Cream ______\")."
                   : "Add at least one word.";
               return;
             }
@@ -591,6 +621,8 @@ function openPackEditorModal(existingPack, actions) {
                 ? "ca"
                 : mode === GameMode.HERD_QUESTIONS
                 ? "chm"
+                : mode === GameMode.BLANK_SLATE_CUES
+                ? "cbs"
                 : "cw";
             const packObj = {
               id: existingPack?.id ?? `custom_${stamp}`,
@@ -601,6 +633,8 @@ function openPackEditorModal(existingPack, actions) {
                   ? `Custom ${cleanTitle} age deck.`
                   : mode === GameMode.HERD_QUESTIONS
                   ? `Custom ${cleanTitle} herd prompts.`
+                  : mode === GameMode.BLANK_SLATE_CUES
+                  ? `Custom ${cleanTitle} word cues.`
                   : `Custom ${cleanTitle} pack.`),
               mode,
               targetGame,

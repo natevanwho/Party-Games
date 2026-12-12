@@ -1159,6 +1159,7 @@ object BuiltInContentCatalog {
                 )
             }
         ),
-        HERD_MENTALITY_CLASSIC_PACK
+        HERD_MENTALITY_CLASSIC_PACK,
+        BLANK_SLATE_CLASSIC_PACK
     )
 }

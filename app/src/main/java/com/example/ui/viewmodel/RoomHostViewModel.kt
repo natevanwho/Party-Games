@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
 import com.example.data.local.DEFAULT_ROOM_RELAY_URL
 import com.example.data.model.ActYourAgeQuestionCard
+import com.example.data.model.BLANK_SLATE_DEFAULT_WIN_TARGET
+import com.example.data.model.BlankSlateCueCard
 import com.example.data.model.HerdMentalityPromptCard
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.WordItem
@@ -167,6 +169,22 @@ class RoomHostViewModel(
         )
     }
 
+    suspend fun openBlankSlateRoom(
+        hostName: String,
+        cues: List<BlankSlateCueCard>,
+        winTargetPoints: Int = BLANK_SLATE_DEFAULT_WIN_TARGET
+    ): Boolean {
+        val cleanHost = hostName.trim().ifEmpty { "Host" }
+        return openRoomInternal(
+            hostName = cleanHost,
+            deck = PendingRoomDeckConfig(
+                gameType = RoomGameType.BLANK_SLATE,
+                blankSlateCues = cues,
+                blankSlateWinTarget = winTargetPoints.coerceIn(5, 100)
+            )
+        )
+    }
+
     private suspend fun openRoomInternal(
         hostName: String,
         deck: PendingRoomDeckConfig
@@ -293,6 +311,24 @@ class RoomHostViewModel(
                     JSONObject()
                         .put("type", "START_HERD_MENTALITY")
                         .put("questions", questionsArray)
+                )
+            }
+            RoomGameType.BLANK_SLATE -> {
+                val cuesArray = JSONArray()
+                deck.blankSlateCues.forEach { c ->
+                    cuesArray.put(
+                        JSONObject()
+                            .put("id", c.id)
+                            .put("category", c.category)
+                            .put("cue", c.cue)
+                            .put("addedAtMs", c.addedAtMs)
+                    )
+                }
+                socketClient.sendCommand(
+                    JSONObject()
+                        .put("type", "START_BLANK_SLATE")
+                        .put("winTargetPoints", deck.blankSlateWinTarget)
+                        .put("cues", cuesArray)
                 )
             }
         }
@@ -426,6 +462,44 @@ class RoomHostViewModel(
 
     fun hmNextRound() {
         socketClient.sendCommand(JSONObject().put("type", "HM_NEXT_ROUND"))
+    }
+
+    // ==================== BLANK SLATE COMMANDS ====================
+
+    fun bsSubmitAnswer(answer: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "BS_SUBMIT_ANSWER").put("answer", answer.trim())
+        )
+    }
+
+    fun bsForceToReview() {
+        socketClient.sendCommand(JSONObject().put("type", "BS_FORCE_TO_REVIEW"))
+    }
+
+    fun bsMergeGroups(sourceGroupId: String, targetGroupId: String) {
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "BS_MERGE_GROUPS")
+                .put("sourceGroupId", sourceGroupId)
+                .put("targetGroupId", targetGroupId)
+        )
+    }
+
+    fun bsSplitAnswer(groupId: String, playerId: String) {
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "BS_SPLIT_ANSWER")
+                .put("groupId", groupId)
+                .put("playerId", playerId)
+        )
+    }
+
+    fun bsConfirmRound() {
+        socketClient.sendCommand(JSONObject().put("type", "BS_CONFIRM_ROUND"))
+    }
+
+    fun bsNextRound() {
+        socketClient.sendCommand(JSONObject().put("type", "BS_NEXT_ROUND"))
     }
 
     fun endRoomAndLeave() {

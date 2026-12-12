@@ -278,6 +278,38 @@ export function showGuideModal(game) {
         ]
       ]
     },
+    blank_slate: {
+      title: "Blank Slate · How to Play",
+      badge: "3–20 Players",
+      overviewTitle: "What Is Blank Slate? (Game Overview)",
+      introText:
+        "The snappy mind-reading party game! Each round reveals a two-part word cue with a blank space—like \"Cream ______\" or \"______ Out\". Secretly write ONE word to complete the phrase and hope you match just ONE other player!",
+      goalText:
+        "Goal & Official Rules: You earn +3 POINTS if you match with EXACTLY ONE other player (a duo!), +1 POINT if 3 or more players write the same word, and 0 POINTS for a unique word. First player to 25 points (with sudden-death tiebreakers if tied) wins!",
+      flowSummary: "Reveal Cue → Secret 1-Word Slate → Auto-Group & Merge → +3 Pair / +1 Crowd / 0 Solo → First to 25 Wins",
+      rows: [
+        [
+          svg.edit,
+          "1. Secret 1-Word Completion",
+          "Write ONE single word (no spaces, not a single letter, and don't repeat a word already on the cue card) to fill the blank on your own phone via QR Room or Pass & Play."
+        ],
+        [
+          svg.sparkle,
+          "2. Auto-Match & Host Merge",
+          "Close variations like plurals or minor spelling typos auto-group together. During Review, the Host can tap any 2 groups to merge them—or tap a split icon on any chip to separate them."
+        ],
+        [
+          svg.forum,
+          "3. Exact Pair (+3) vs. Crowd (+1)",
+          "Pair of 2 matching players: +3 points each! Group of 3+ matching players: +1 point each. Solo unique word: 0 points. Reading the table for an exact pair is the fastest way to win!"
+        ],
+        [
+          svg.howToVote,
+          "4. Reaching 25 Points & Tiebreaker",
+          "Play continues until someone reaches the target score (25 points default). If two or more players tie at the top >= target, play a sudden-death round (target bumps by +1) until one champion stands alone!"
+        ]
+      ]
+    },
     werewolf: {
       title: "One Night Ultimate Werewolf · How to Play",
       badge: "3–10 Players · Male Voice Host",

@@ -33,6 +33,8 @@ import com.example.ui.screens.ActYourAgeGameOverScreen
 import com.example.ui.screens.ActYourAgePlayScreen
 import com.example.ui.screens.ActYourAgeSetupScreen
 import com.example.ui.screens.ActYourAgeTurnResultsScreen
+import com.example.ui.screens.BlankSlatePlayScreen
+import com.example.ui.screens.BlankSlateSetupScreen
 import com.example.ui.screens.EmpireScreen
 import com.example.ui.screens.HerdMentalityPlayScreen
 import com.example.ui.screens.HerdMentalitySetupScreen
@@ -57,6 +59,7 @@ import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SpeakingOrderScreen
 import com.example.ui.screens.VotingScreen
 import com.example.ui.viewmodel.ActYourAgeViewModel
+import com.example.ui.viewmodel.BlankSlateViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.HerdMentalityViewModel
@@ -95,6 +98,9 @@ object AppRoutes {
     const val HERD_MENTALITY_SETUP = "herd_mentality_setup"
     const val HERD_MENTALITY_PLAY = "herd_mentality_play"
 
+    const val BLANK_SLATE_SETUP = "blank_slate_setup"
+    const val BLANK_SLATE_PLAY = "blank_slate_play"
+
     const val WEREWOLF_SETUP = "werewolf_setup"
     const val WEREWOLF_PLAY = "werewolf_play"
 
@@ -113,6 +119,7 @@ fun ImposterPartyApp(
     mafiaViewModel: MafiaViewModel,
     actYourAgeViewModel: ActYourAgeViewModel,
     herdMentalityViewModel: HerdMentalityViewModel,
+    blankSlateViewModel: BlankSlateViewModel,
     oneNightWerewolfViewModel: OneNightWerewolfViewModel,
     packsViewModel: PacksViewModel,
     roomHostViewModel: RoomHostViewModel
@@ -148,6 +155,11 @@ fun ImposterPartyApp(
     val herdRoundState by herdMentalityViewModel.roundState.collectAsStateWithLifecycle()
     val herdPacks by herdMentalityViewModel.herdPacks.collectAsStateWithLifecycle()
     val herdRecentPlayers by herdMentalityViewModel.recentPlayers.collectAsStateWithLifecycle()
+
+    val blankSlateSetupState by blankSlateViewModel.setupState.collectAsStateWithLifecycle()
+    val blankSlateRoundState by blankSlateViewModel.roundState.collectAsStateWithLifecycle()
+    val blankSlatePacks by blankSlateViewModel.blankSlatePacks.collectAsStateWithLifecycle()
+    val blankSlateRecentPlayers by blankSlateViewModel.recentPlayers.collectAsStateWithLifecycle()
 
     val werewolfSetupState by oneNightWerewolfViewModel.setupState.collectAsStateWithLifecycle()
     val werewolfRoundState by oneNightWerewolfViewModel.roundState.collectAsStateWithLifecycle()
@@ -252,6 +264,9 @@ fun ImposterPartyApp(
                     },
                     onOpenHerdMentality = {
                         navController.navigate(AppRoutes.HERD_MENTALITY_SETUP)
+                    },
+                    onOpenBlankSlate = {
+                        navController.navigate(AppRoutes.BLANK_SLATE_SETUP)
                     },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
@@ -951,6 +966,85 @@ fun ImposterPartyApp(
                     },
                     onBackToHub = {
                         herdMentalityViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
+            }
+
+            // ==================== BLANK SLATE ROUTES ====================
+
+            composable(AppRoutes.BLANK_SLATE_SETUP) {
+                BlankSlateSetupScreen(
+                    setupState = blankSlateSetupState,
+                    blankSlatePacks = blankSlatePacks,
+                    recentPlayers = blankSlateRecentPlayers,
+                    onNameInputChange = blankSlateViewModel::updatePlayerNameInput,
+                    onAddPlayerFromInput = blankSlateViewModel::addPlayerFromInput,
+                    onAddQuickPlayer = { name -> blankSlateViewModel.addPlayerName(name) },
+                    onRemoveRecentPlayer = gameViewModel::removeRecentPlayer,
+                    onClearRecentPlayers = gameViewModel::clearRecentPlayers,
+                    onUseRecentCircle = { blankSlateViewModel.loadRecentCircleIfEmpty(blankSlateRecentPlayers) },
+                    onRemovePlayerAt = blankSlateViewModel::removePlayerAt,
+                    onMovePlayerUp = blankSlateViewModel::movePlayerUp,
+                    onMovePlayerDown = blankSlateViewModel::movePlayerDown,
+                    onClearPlayers = blankSlateViewModel::clearPlayers,
+                    onSelectWinTarget = blankSlateViewModel::setWinTargetPoints,
+                    onTogglePack = blankSlateViewModel::togglePackSelection,
+                    onSelectAllPacks = blankSlateViewModel::selectAllPacks,
+                    onClearPacks = blankSlateViewModel::clearPackSelection,
+                    onStartPassAndPlay = {
+                        if (blankSlateViewModel.startPassAndPlayGame()) {
+                            navController.navigate(AppRoutes.BLANK_SLATE_PLAY)
+                        }
+                    },
+                    onBackToHub = {
+                        navController.popBackStack()
+                    },
+                    roomHostName = roomHostUiState.hostNameDraft,
+                    onRoomHostNameChange = roomHostViewModel::updateHostNameDraft,
+                    roomRelayUrl = roomHostUiState.relayUrl,
+                    roomGuestBaseUrl = roomHostUiState.guestBaseUrl,
+                    roomError = roomHostUiState.errorMessage,
+                    isOpeningRoom = roomHostUiState.isCreatingRoom,
+                    onSaveRelayConfig = roomHostViewModel::saveRelayConfig,
+                    onPrefillHostName = { roomHostViewModel.prefillHostNameIfBlank(blankSlateRecentPlayers) },
+                    onOpenQrRoom = {
+                        val hostName = roomHostUiState.hostNameDraft.trim()
+                            .ifEmpty { blankSlateRecentPlayers.firstOrNull().orEmpty() }
+                            .ifEmpty { "Host" }
+                        val cues = blankSlateViewModel.getSelectedCueDeckSnapshot()
+                        coroutineScope.launch {
+                            val opened = roomHostViewModel.openBlankSlateRoom(
+                                hostName = hostName,
+                                cues = cues,
+                                winTargetPoints = blankSlateSetupState.winTargetPoints
+                            )
+                            if (opened) {
+                                navController.navigate(AppRoutes.ROOM_HOST)
+                            }
+                        }
+                    }
+                )
+            }
+
+            composable(AppRoutes.BLANK_SLATE_PLAY) {
+                BlankSlatePlayScreen(
+                    roundState = blankSlateRoundState,
+                    onOpenAnswerInput = blankSlateViewModel::openActivePlayerAnswerInput,
+                    onDraftAnswerChange = blankSlateViewModel::updateDraftAnswerInput,
+                    onSubmitAnswer = blankSlateViewModel::submitActivePlayerAnswer,
+                    onTapGroupForMerge = blankSlateViewModel::tapGroupForMerge,
+                    onClearMergeSelection = blankSlateViewModel::clearMergeSelection,
+                    onSplitMember = blankSlateViewModel::splitMemberFromGroup,
+                    onLockInRound = blankSlateViewModel::lockInRoundResults,
+                    onNextRound = blankSlateViewModel::nextRound,
+                    onPlayAgain = blankSlateViewModel::playAgainSameCircle,
+                    onEditSetup = {
+                        blankSlateViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.BLANK_SLATE_SETUP, inclusive = false)
+                    },
+                    onBackToHub = {
+                        blankSlateViewModel.resetToSetup()
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
                     }
                 )

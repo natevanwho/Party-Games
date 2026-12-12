@@ -16,6 +16,7 @@ import com.example.data.sync.GitHubCatalogClient
 import com.example.ui.ImposterPartyApp
 import com.example.ui.theme.ImposterPartyTheme
 import com.example.ui.viewmodel.ActYourAgeViewModel
+import com.example.ui.viewmodel.BlankSlateViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.HerdMentalityViewModel
@@ -57,6 +58,9 @@ class MainActivity : ComponentActivity() {
                 val herdMentalityViewModel: HerdMentalityViewModel = viewModel(
                     factory = HerdMentalityViewModel.Factory(repository)
                 )
+                val blankSlateViewModel: BlankSlateViewModel = viewModel(
+                    factory = BlankSlateViewModel.Factory(repository)
+                )
                 val oneNightWerewolfViewModel: OneNightWerewolfViewModel = viewModel(
                     factory = OneNightWerewolfViewModel.Factory(application, repository)
                 )
@@ -85,6 +89,7 @@ class MainActivity : ComponentActivity() {
                     mafiaViewModel = mafiaViewModel,
                     actYourAgeViewModel = actYourAgeViewModel,
                     herdMentalityViewModel = herdMentalityViewModel,
+                    blankSlateViewModel = blankSlateViewModel,
                     oneNightWerewolfViewModel = oneNightWerewolfViewModel,
                     packsViewModel = packsViewModel,
                     roomHostViewModel = roomHostViewModel

@@ -4,7 +4,8 @@ enum class GameMode {
     WORDS,
     QUESTIONS,
     AGE_QUESTIONS,
-    HERD_QUESTIONS
+    HERD_QUESTIONS,
+    BLANK_SLATE_CUES
 }
 
 enum class PackTargetGame {
@@ -12,6 +13,7 @@ enum class PackTargetGame {
     JUST_ONE,
     ACT_YOUR_AGE,
     HERD_MENTALITY,
+    BLANK_SLATE,
     SHARED
 }
 
@@ -50,6 +52,7 @@ data class ContentPack(
     fun isForImposter(): Boolean =
         mode != GameMode.AGE_QUESTIONS &&
             mode != GameMode.HERD_QUESTIONS &&
+            mode != GameMode.BLANK_SLATE_CUES &&
             (targetGame == PackTargetGame.IMPOSTER || targetGame == PackTargetGame.SHARED)
 
     fun isForJustOne(): Boolean =
@@ -61,6 +64,9 @@ data class ContentPack(
 
     fun isForHerdMentality(): Boolean =
         mode == GameMode.HERD_QUESTIONS || targetGame == PackTargetGame.HERD_MENTALITY
+
+    fun isForBlankSlate(): Boolean =
+        mode == GameMode.BLANK_SLATE_CUES || targetGame == PackTargetGame.BLANK_SLATE
 }
 
 data class PlayerRole(
@@ -121,5 +127,12 @@ fun isActYourAgeQuestionValid(question: String): Boolean {
 fun isHerdMentalityQuestionValid(question: String): Boolean {
     val trimmed = question.trim()
     return trimmed.length in 8..160
+}
+
+fun isBlankSlateCueValid(cue: String): Boolean {
+    val trimmed = cue.trim()
+    if (trimmed.length !in 4..80) return false
+    if (!trimmed.contains("___")) return false
+    return trimmed.replace("_", "").any { it.isLetterOrDigit() }
 }
 

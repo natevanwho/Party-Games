@@ -100,6 +100,20 @@ export function badgeHerdMentality(small = false) {
   `;
 }
 
+export function badgeBlankSlate(small = false) {
+  return `
+    <div class="game-badge blank-slate ${small ? "sm" : ""}" aria-hidden="true">
+      <div class="game-badge-back"></div>
+      <div class="game-badge-front">
+        <div class="bs-badge-glyph">
+          <span>Aa</span>
+          <span class="bs-badge-line"></span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function sillyPinkCowSvg(isMooing = false) {
   return `
     <svg width="64" height="58" viewBox="0 0 64 58" fill="none" aria-hidden="true" class="silly-pink-cow-svg">

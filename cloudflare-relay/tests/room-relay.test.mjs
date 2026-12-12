@@ -318,3 +318,119 @@ test("Herd Mentality room handles grouping, host merge/split, Pink Cow transfer,
   assert.equal(room.herdMentality.winnerPlayerId, room.hostPlayerId);
 });
 
+test("Blank Slate room enforces 1-word rules, supports merge/split, awards +3/+1/0, and handles tiebreaker", () => {
+  const room = createInitialRoomState({
+    roomCode: "SLTE",
+    gameType: "blank_slate",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+  const dan = joinOrReconnectSeat(room, { name: "Dan" }).seat;
+
+  const cues = Array.from({ length: 8 }, (_, i) => ({
+    id: `bs_${i}`,
+    category: "Blank Slate",
+    cue: `Morning ______ #${i + 1}`
+  }));
+
+  applyRoomCommand(room, hostToken, {
+    type: "START_BLANK_SLATE",
+    winTargetPoints: 25,
+    cues
+  });
+  assert.equal(room.blankSlate.phase, "WRITE_ANSWERS");
+  assert.equal(room.blankSlate.roundNumber, 1);
+  assert.equal(room.blankSlate.winTargetPoints, 25);
+
+  // Rejects multi-word, single letter, and repeating cue word
+  assert.throws(
+    () => applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "two words" }),
+    /1 word/i
+  );
+  assert.throws(
+    () => applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "A" }),
+    /single letter/i
+  );
+  assert.throws(
+    () => applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "Morning" }),
+    /cue card/i
+  );
+
+  // Force to review requires >= 2 submitted answers
+  applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "Coffee" });
+  assert.throws(
+    () => applyRoomCommand(room, hostToken, { type: "BS_FORCE_TO_REVIEW" }),
+    /at least 2 players/i
+  );
+
+  applyRoomCommand(room, bob.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "coffees" });
+  applyRoomCommand(room, carol.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Espresso" });
+  applyRoomCommand(room, dan.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Toast" });
+  assert.equal(room.blankSlate.phase, "REVIEW_ANSWERS");
+
+  // Coffee/coffees auto-grouped into exact pair (+3), Espresso & Toast solo (0)
+  const reviewHost = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(reviewHost.blankSlate.answerGroups.length, 3);
+  const coffeeGroup = reviewHost.blankSlate.answerGroups.find((g) => g.members.length === 2);
+  assert.equal(coffeeGroup.pointsEach, 3);
+
+  // Host merges Espresso with Coffee -> becomes crowd of 3 (+1)
+  const espressoGroup = reviewHost.blankSlate.answerGroups.find((g) =>
+    g.members.some((m) => m.playerId === carol.playerId)
+  );
+  applyRoomCommand(room, hostToken, {
+    type: "BS_MERGE_GROUPS",
+    sourceGroupId: espressoGroup.groupId,
+    targetGroupId: coffeeGroup.groupId
+  });
+  const afterMerge = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(afterMerge.blankSlate.answerGroups.length, 2);
+  const crowdGroup = afterMerge.blankSlate.answerGroups.find((g) => g.members.length === 3);
+  assert.equal(crowdGroup.pointsEach, 1);
+
+  // Host splits Carol back out -> Coffee/coffees returns to exact pair (+3)
+  applyRoomCommand(room, hostToken, {
+    type: "BS_SPLIT_ANSWER",
+    groupId: crowdGroup.groupId,
+    playerId: carol.playerId
+  });
+  applyRoomCommand(room, hostToken, { type: "BS_CONFIRM_ROUND" });
+  assert.equal(room.blankSlate.phase, "ROUND_RESULTS");
+  const scoresAfterR1 = Object.fromEntries(
+    projectRoomForSeat(room, room.hostPlayerId).blankSlate.players.map((p) => [p.name, p.score])
+  );
+  assert.equal(scoresAfterR1.Alice, 3);
+  assert.equal(scoresAfterR1.Bob, 3);
+  assert.equal(scoresAfterR1.Carol, 0);
+  assert.equal(scoresAfterR1.Dan, 0);
+
+  // Next round + sudden death tiebreaker at 25+
+  applyRoomCommand(room, hostToken, { type: "BS_NEXT_ROUND" });
+  assert.equal(room.blankSlate.phase, "WRITE_ANSWERS");
+  assert.equal(room.blankSlate.roundNumber, 2);
+  room.blankSlate.players = room.blankSlate.players.map((p) =>
+    p.id === room.hostPlayerId || p.id === bob.playerId ? { ...p, score: 22 } : p
+  );
+  applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "Cream" });
+  applyRoomCommand(room, bob.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Cream" });
+  applyRoomCommand(room, carol.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Sugar" });
+  applyRoomCommand(room, dan.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Bread" });
+  applyRoomCommand(room, hostToken, { type: "BS_CONFIRM_ROUND" });
+  assert.equal(room.blankSlate.phase, "ROUND_RESULTS");
+  assert.equal(room.blankSlate.winTargetPoints, 26);
+
+  // Round 3: Alice pairs with Carol -> Alice hits 28 and wins outright!
+  applyRoomCommand(room, hostToken, { type: "BS_NEXT_ROUND" });
+  applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "Butter" });
+  applyRoomCommand(room, carol.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Butter" });
+  applyRoomCommand(room, bob.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Jam" });
+  applyRoomCommand(room, dan.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Honey" });
+  applyRoomCommand(room, hostToken, { type: "BS_CONFIRM_ROUND" });
+  assert.equal(room.blankSlate.phase, "GAME_OVER");
+  assert.equal(room.blankSlate.winnerPlayerId, room.hostPlayerId);
+});
+
+

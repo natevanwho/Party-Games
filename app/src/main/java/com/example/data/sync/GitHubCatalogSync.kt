@@ -7,6 +7,7 @@ import com.example.data.model.QuestionItem
 import com.example.data.model.WordItem
 import com.example.data.model.clueStemKey
 import com.example.data.model.isActYourAgeQuestionValid
+import com.example.data.model.isBlankSlateCueValid
 import com.example.data.model.isHerdMentalityQuestionValid
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
@@ -113,6 +114,7 @@ fun parseCatalogPayload(jsonText: String): RemoteCatalogPayload {
                 GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
                 GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
                 GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
+                GameMode.BLANK_SLATE_CUES -> PackTargetGame.BLANK_SLATE
                 GameMode.WORDS -> parsedTarget
             }
             val category = obj.optString("category", title).trim().ifEmpty { title }
@@ -232,6 +234,44 @@ fun parseCatalogPayload(jsonText: String): RemoteCatalogPayload {
                                 targetGame = targetGame,
                                 category = category,
                                 words = prompts
+                            )
+                        )
+                    }
+                }
+                GameMode.BLANK_SLATE_CUES -> {
+                    val promptArray = obj.optJSONArray("prompts") ?: obj.optJSONArray("words") ?: continue
+                    val seenKeys = mutableSetOf<String>()
+                    val cues = buildList {
+                        for (pIdx in 0 until promptArray.length()) {
+                            val pObj = promptArray.optJSONObject(pIdx)
+                            val pId = pObj?.optString("id", "")?.trim().orEmpty()
+                            val rawText = pObj?.optString("cue", "")?.trim()
+                                ?.ifEmpty { pObj.optString("question", "").trim() }
+                                ?.ifEmpty { pObj.optString("word", "").trim() }
+                                ?: promptArray.optString(pIdx, "").trim()
+                            if (!isBlankSlateCueValid(rawText)) continue
+                            val key = normalizePromptKey(rawText)
+                            if (key.isNotEmpty() && seenKeys.add(key)) {
+                                add(
+                                    WordItem(
+                                        id = pId.ifEmpty { "gh_bs_${id}_$pIdx" },
+                                        category = category,
+                                        word = rawText
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (cues.isNotEmpty()) {
+                        add(
+                            RemoteCatalogPack(
+                                id = id,
+                                title = title,
+                                description = description,
+                                mode = mode,
+                                targetGame = targetGame,
+                                category = category,
+                                words = cues
                             )
                         )
                     }

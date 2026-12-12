@@ -1,5 +1,6 @@
 import {
   badgeActYourAge,
+  badgeBlankSlate,
   badgeEmpire,
   badgeHerdMentality,
   badgeImposter,
@@ -11,6 +12,7 @@ import {
   getPackItemCount,
   getPackUnplayedCount,
   isPackForActYourAge,
+  isPackForBlankSlate,
   isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne
@@ -42,6 +44,9 @@ export function renderHomeScreen(state) {
     .reduce((sum, p) => sum + getPackItemCount(p), 0);
   const freshHerdMentality = state.allPacks
     .filter(isPackForHerdMentality)
+    .reduce((sum, p) => sum + getPackUnplayedCount(p, playedSet), 0);
+  const freshBlankSlate = state.allPacks
+    .filter(isPackForBlankSlate)
     .reduce((sum, p) => sum + getPackUnplayedCount(p, playedSet), 0);
 
   const recent = state.persisted.recentPlayers ?? [];
@@ -82,7 +87,7 @@ export function renderHomeScreen(state) {
             <div class="order-badge" style="width:42px; height:42px; border-radius:14px;">${svg.qrCode}</div>
             <div style="flex:1;">
               <div style="font-weight:800; font-size:16px;">Own-Device QR Room</div>
-              <div class="muted-text" style="font-size:13px;">Join a Just One, Act Your Age, or Herd Mentality room hosted on another phone.</div>
+              <div class="muted-text" style="font-size:13px;">Join a Just One, Act Your Age, Herd Mentality, or Blank Slate room hosted on another phone.</div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="home-join-qr-room">Join</button>
           </div>
@@ -172,6 +177,28 @@ export function renderHomeScreen(state) {
           </div>
           <button type="button" class="btn btn-pink-cow full" data-open-game="herd-mentality">
             ${svg.play} <span>Play Herd Mentality</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="blank-slate">
+          <div class="row-gap">
+            ${badgeBlankSlate()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Blank Slate</div>
+              <div class="muted-text" style="font-weight:600;">Predict the Match · Complete the Phrase</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Secretly write 1 word to fill in the blank—score +3 for matching just one player or +1 for matching the crowd! First to 25 wins.
+          </div>
+          <div class="flow-row">
+            <span class="pill">3–20 Players</span>
+            <span class="pill">QR Room + Pass</span>
+            <span class="pill">+3 Pair / +1 Crowd</span>
+            <span class="pill">${freshBlankSlate} fresh cues</span>
+          </div>
+          <button type="button" class="btn btn-secondary full" data-open-game="blank-slate">
+            ${svg.play} <span>Play Blank Slate</span>
           </button>
         </div>
 

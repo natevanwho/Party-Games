@@ -262,6 +262,7 @@ class PartyRoomSocketClient(
         val joObj = obj.optJSONObject("justOne")
         val ayaObj = obj.optJSONObject("actYourAge")
         val hmObj = obj.optJSONObject("herdMentality")
+        val bsObj = obj.optJSONObject("blankSlate")
 
         return RoomStateProjection(
             roomCode = obj.optString("roomCode"),
@@ -274,7 +275,8 @@ class PartyRoomSocketClient(
             seats = seats,
             justOne = joObj?.let { parseJustOne(it) },
             actYourAge = ayaObj?.let { parseActYourAge(it) },
-            herdMentality = hmObj?.let { parseHerdMentality(it) }
+            herdMentality = hmObj?.let { parseHerdMentality(it) },
+            blankSlate = bsObj?.let { parseBlankSlate(it) }
         )
     }
 
@@ -520,6 +522,91 @@ class PartyRoomSocketClient(
             pinkCowHolderNameAfter = obj.optNullableString("pinkCowHolderNameAfter"),
             tiebreakerTriggered = obj.optBoolean("tiebreakerTriggered"),
             winTargetAfter = obj.optInt("winTargetAfter", 8),
+            groupsSummary = obj.optJSONArray("groupsSummary").toStringList()
+        )
+    }
+
+    private fun parseBlankSlate(obj: JSONObject): BlankSlateRoomProjection {
+        val evalObj = obj.optJSONObject("liveEvaluation")
+        val lastRoundObj = obj.optJSONObject("lastRoundResult")
+        return BlankSlateRoomProjection(
+            phase = obj.optString("phase", "WRITE_ANSWERS"),
+            roundNumber = obj.optInt("roundNumber", 1),
+            winTargetPoints = obj.optInt("winTargetPoints", 25),
+            cueId = obj.optString("cueId"),
+            cueCategory = obj.optString("cueCategory", "Blank Slate"),
+            cue = obj.optString("cue"),
+            players = obj.optJSONArray("players").toObjectList().map { p ->
+                BlankSlateRoomPlayer(
+                    id = p.optString("id"),
+                    name = p.optString("name"),
+                    circleIndex = p.optInt("circleIndex"),
+                    score = p.optInt("score"),
+                    exactPairsCount = p.optInt("exactPairsCount"),
+                    crowdMatchesCount = p.optInt("crowdMatchesCount")
+                )
+            },
+            submissionStatuses = obj.optJSONArray("submissionStatuses").toObjectList().map { s ->
+                BlankSlateRoomSubmissionStatus(
+                    playerId = s.optString("playerId"),
+                    name = s.optString("name"),
+                    submitted = s.optBoolean("submitted")
+                )
+            },
+            hasSubmitted = obj.optBoolean("hasSubmitted"),
+            mySubmittedAnswer = obj.optNullableString("mySubmittedAnswer"),
+            answerGroups = obj.optJSONArray("answerGroups").toObjectList().map { g ->
+                BlankSlateRoomAnswerGroup(
+                    groupId = g.optString("groupId"),
+                    displayLabel = g.optString("displayLabel"),
+                    pointsEach = g.optInt("pointsEach"),
+                    members = g.optJSONArray("members").toObjectList().map { m ->
+                        BlankSlateRoomAnswerMember(
+                            playerId = m.optString("playerId"),
+                            playerName = m.optString("playerName"),
+                            rawAnswer = m.optString("rawAnswer")
+                        )
+                    }
+                )
+            },
+            liveEvaluation = evalObj?.let { ev ->
+                val ptsObj = ev.optJSONObject("playerPointsAwarded")
+                val ptsMap = buildMap {
+                    if (ptsObj != null) {
+                        val keys = ptsObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            put(k, ptsObj.optInt(k, 0))
+                        }
+                    }
+                }
+                BlankSlateRoomLiveEval(
+                    pairGroupIds = ev.optJSONArray("pairGroupIds").toStringList(),
+                    crowdGroupIds = ev.optJSONArray("crowdGroupIds").toStringList(),
+                    playerPointsAwarded = ptsMap,
+                    winnerPlayerId = ev.optNullableString("winnerPlayerId"),
+                    winnerName = ev.optNullableString("winnerName"),
+                    nextWinTargetPoints = ev.optInt("nextWinTargetPoints", 25),
+                    tiebreakerTriggered = ev.optBoolean("tiebreakerTriggered")
+                )
+            },
+            lastRoundResult = lastRoundObj?.let { parseBlankSlateRoundRecord(it) },
+            winnerPlayerId = obj.optNullableString("winnerPlayerId"),
+            winnerName = obj.optNullableString("winnerName"),
+            history = obj.optJSONArray("history").toObjectList().map { parseBlankSlateRoundRecord(it) }
+        )
+    }
+
+    private fun parseBlankSlateRoundRecord(obj: JSONObject): BlankSlateRoomRoundRecord {
+        return BlankSlateRoomRoundRecord(
+            roundNumber = obj.optInt("roundNumber"),
+            cue = obj.optString("cue"),
+            pairLabels = obj.optJSONArray("pairLabels").toStringList(),
+            crowdLabels = obj.optJSONArray("crowdLabels").toStringList(),
+            pairWinnerNames = obj.optJSONArray("pairWinnerNames").toStringList(),
+            crowdWinnerNames = obj.optJSONArray("crowdWinnerNames").toStringList(),
+            tiebreakerTriggered = obj.optBoolean("tiebreakerTriggered"),
+            winTargetAfter = obj.optInt("winTargetAfter", 25),
             groupsSummary = obj.optJSONArray("groupsSummary").toStringList()
         )
     }

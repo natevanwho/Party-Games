@@ -1457,3 +1457,114 @@ button.herd-member-chip:active {
   border-color: var(--primary);
 }
 
+/* Blank Slate */
+.game-badge.blank-slate .game-badge-back {
+  background: var(--secondary-container);
+  border: 1px solid color-mix(in srgb, var(--secondary) 35%, transparent);
+  transform: translateX(-7px) rotate(-9deg);
+}
+.game-badge.blank-slate .game-badge-front {
+  background: var(--secondary);
+  color: var(--on-secondary);
+  transform: translateX(3px) rotate(6deg);
+}
+.bs-badge-glyph {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 16px;
+  font-weight: 850;
+  line-height: 1;
+}
+.game-badge.blank-slate.sm .bs-badge-glyph {
+  font-size: 13px;
+}
+.bs-badge-line {
+  display: block;
+  width: 22px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.game-badge.blank-slate.sm .bs-badge-line {
+  width: 17px;
+  height: 3px;
+}
+
+.bs-cue-card {
+  background: color-mix(in srgb, var(--secondary-container) 55%, var(--surface));
+  border: 1.5px solid color-mix(in srgb, var(--secondary) 45%, var(--outline-variant));
+  border-radius: var(--radius-xl);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bs-cue-phrase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 26px;
+  font-weight: 850;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bs-cue-blank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 2px solid var(--secondary);
+  color: var(--secondary);
+  font-size: 21px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+
+.bs-scoreboard-hud {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.bs-group-card {
+  background: var(--surface);
+  border: 1.5px solid var(--outline-variant);
+  border-radius: 18px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bs-group-card.pair {
+  background: color-mix(in srgb, var(--primary-container) 58%, var(--surface));
+  border-color: var(--primary);
+}
+
+.bs-group-card.crowd {
+  background: color-mix(in srgb, var(--secondary-container) 55%, var(--surface));
+  border-color: var(--secondary);
+}
+
+.bs-group-card.merge-selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+

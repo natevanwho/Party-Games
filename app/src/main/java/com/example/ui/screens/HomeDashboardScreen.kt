@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.ContentPack
 import com.example.ui.components.ActYourAgeGameBadge
+import com.example.ui.components.BlankSlateGameBadge
 import com.example.ui.components.EmpireGameBadge
 import com.example.ui.components.HerdMentalityGameBadge
 import com.example.ui.components.ImposterGameBadge
@@ -64,6 +65,7 @@ fun HomeDashboardScreen(
     onOpenMafia: () -> Unit,
     onOpenActYourAge: () -> Unit,
     onOpenHerdMentality: () -> Unit,
+    onOpenBlankSlate: () -> Unit,
     onOpenPacks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -78,6 +80,9 @@ fun HomeDashboardScreen(
     }
     val totalFreshHerdQuestions = remember(allPacks) {
         allPacks.filter { it.isForHerdMentality() }.sumOf { it.unplayedCount }
+    }
+    val totalFreshBlankSlateCues = remember(allPacks) {
+        allPacks.filter { it.isForBlankSlate() }.sumOf { it.unplayedCount }
     }
 
     Box(
@@ -221,7 +226,29 @@ fun HomeDashboardScreen(
                 )
             }
 
-            // Game 5: Empire
+            // Game 5: Blank Slate
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.blank_slate_title),
+                    tagline = stringResource(R.string.blank_slate_subtitle),
+                    description = "Secretly write 1 word to complete a cue phrase—score +3 points if you match just ONE player, +1 point with a crowd of 3+, and race to 25!",
+                    badges = listOf(
+                        "3–20 Players",
+                        "QR Room Primary",
+                        "+3 Exact Pair",
+                        "$totalFreshBlankSlateCues fresh cues"
+                    ),
+                    buttonLabel = stringResource(R.string.blank_slate_start),
+                    badgeIcon = { BlankSlateGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.secondary,
+                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    onClick = onOpenBlankSlate,
+                    testTag = "dashboard_blank_slate_card"
+                )
+            }
+
+            // Game 6: Empire
             item {
                 DashboardGameCard(
                     title = stringResource(R.string.empire_title),
@@ -236,14 +263,14 @@ fun HomeDashboardScreen(
                     buttonLabel = "Play Empire",
                     badgeIcon = { EmpireGameBadge(size = 58.dp) },
                     containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.secondary,
-                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    buttonColor = MaterialTheme.colorScheme.tertiary,
+                    buttonContentColor = MaterialTheme.colorScheme.onTertiary,
                     onClick = onOpenEmpire,
                     testTag = "dashboard_empire_card"
                 )
             }
 
-            // Game 6: Mafia
+            // Game 7: Mafia
             item {
                 DashboardGameCard(
                     title = stringResource(R.string.mafia_title),
@@ -258,8 +285,8 @@ fun HomeDashboardScreen(
                     buttonLabel = "Play Mafia",
                     badgeIcon = { MafiaGameBadge(size = 58.dp) },
                     containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.tertiary,
-                    buttonContentColor = MaterialTheme.colorScheme.onTertiary,
+                    buttonColor = MaterialTheme.colorScheme.primary,
+                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
                     onClick = onOpenMafia,
                     testTag = "dashboard_mafia_card"
                 )

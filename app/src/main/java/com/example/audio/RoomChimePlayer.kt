@@ -121,6 +121,21 @@ fun determineRoomChimeType(
         }
     }
 
+    if (next.gameType == RoomGameType.BLANK_SLATE && next.blankSlate != null) {
+        val bs = next.blankSlate
+        val prevKey = prev.blankSlate?.let { "${it.roundNumber}_${it.phase}" } ?: prev.status
+        val nextKey = "${bs.roundNumber}_${bs.phase}"
+        if (prevKey == nextKey) return null
+
+        return when (bs.phase) {
+            "WRITE_ANSWERS" -> RoomChimeType.ACTION_READY
+            "REVIEW_ANSWERS" -> RoomChimeType.ALL_READY
+            "ROUND_RESULTS" -> RoomChimeType.ALL_READY
+            "GAME_OVER" -> RoomChimeType.ROUND_DONE
+            else -> null
+        }
+    }
+
     return null
 }
 

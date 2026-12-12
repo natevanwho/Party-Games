@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.catalog.BLANK_SLATE_STARTER_CUES
 import com.example.data.catalog.BuiltInContentCatalog
 import com.example.data.catalog.HERD_MENTALITY_STARTER_PROMPTS
 import com.example.data.local.ImposterDao
@@ -8,6 +9,9 @@ import com.example.data.model.ACT_YOUR_AGE_HAND_SIZE
 import com.example.data.model.ActYourAgePhase
 import com.example.data.model.ActYourAgePlayer
 import com.example.data.model.ActYourAgeQuestionCard
+import com.example.data.model.BLANK_SLATE_DEFAULT_WIN_TARGET
+import com.example.data.model.BlankSlateAnswerEntry
+import com.example.data.model.BlankSlatePlayer
 import com.example.data.model.ContentPack
 import com.example.data.model.DatedCandidate
 import com.example.data.model.EmpireBoardFilter
@@ -41,20 +45,26 @@ import com.example.data.model.WerewolfWinningSide
 import com.example.data.model.applyDrunkSwap
 import com.example.data.model.applyRobberSwap
 import com.example.data.model.applyTroublemakerSwap
+import com.example.data.model.areBlankSlateAnswersSimilar
 import com.example.data.model.areHerdAnswersSimilar
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.autoFlagDuplicateClues
+import com.example.data.model.buildInitialBlankSlateGroups
 import com.example.data.model.buildInitialHerdAnswerGroups
 import com.example.data.model.buildShuffledEmpireList
 import com.example.data.model.clueStemKey
 import com.example.data.model.cluesMatchMysteryWord
 import com.example.data.model.dealWerewolfGame
+import com.example.data.model.evaluateBlankSlateRound
 import com.example.data.model.evaluateHerdRound
 import com.example.data.model.evaluateWerewolfGameResult
+import com.example.data.model.getBlankSlateAnswerValidationError
 import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isActYourAgeQuestionValid
+import com.example.data.model.isBlankSlateCueValid
 import com.example.data.model.isHerdMentalityQuestionValid
 import com.example.data.model.isHyphenatedJustOneClue
+import com.example.data.model.mergeBlankSlateGroups
 import com.example.data.model.mergeHerdGroups
 import com.example.data.model.orderByOldestDateBlocksShuffled
 import com.example.data.model.orderEmpireEntriesForBoard
@@ -67,11 +77,13 @@ import com.example.data.model.recommendedWerewolfCounts
 import com.example.data.model.resolveCanonicalNightSwaps
 import com.example.data.model.resolveJustOneDeckSize
 import com.example.data.model.scoreActYourAgeTurn
+import com.example.data.model.splitBlankSlateMemberFromGroup
 import com.example.data.model.splitHerdMemberFromGroup
 import com.example.data.model.validateEmpireFakeNames
 import com.example.data.model.validateWerewolfSetup
 import com.example.data.repository.GameRepository
 import com.example.data.repository.filterUnseenRemoteAgeQuestions
+import com.example.data.repository.filterUnseenRemoteBlankSlateCues
 import com.example.data.repository.filterUnseenRemoteHerdQuestions
 import com.example.data.repository.filterUnseenRemoteQuestions
 import com.example.data.repository.filterUnseenRemoteWords
@@ -1260,5 +1272,125 @@ class GameLogicTest {
         assertNull(suddenDeathRound.winnerPlayerId)
         assertTrue(suddenDeathRound.tiebreakerTriggered)
         assertEquals(9, suddenDeathRound.nextWinTargetCows)
+    }
+
+    @Test
+    fun `blank slate starter pack has 160 unique valid cues isolated from other games and remote dedup works`() {
+        val bsPacks = BuiltInContentCatalog.builtInPacks.filter { it.isForBlankSlate() }
+        assertEquals(1, bsPacks.size)
+        val classicPack = bsPacks.first()
+        assertEquals("builtin_blank_slate_classic", classicPack.id)
+        assertEquals(GameMode.BLANK_SLATE_CUES, classicPack.mode)
+        assertEquals(PackTargetGame.BLANK_SLATE, classicPack.targetGame)
+        assertFalse(classicPack.isForImposter())
+        assertFalse(classicPack.isForJustOne())
+        assertFalse(classicPack.isForActYourAge())
+        assertFalse(classicPack.isForHerdMentality())
+
+        assertEquals(160, BLANK_SLATE_STARTER_CUES.size)
+        assertEquals(160, classicPack.wordItems.size)
+        assertEquals(
+            classicPack.wordItems.size,
+            classicPack.wordItems.map { it.word.trim().lowercase() }.distinct().size
+        )
+        assertTrue(classicPack.wordItems.all { isBlankSlateCueValid(it.word) })
+
+        val filtered = filterUnseenRemoteBlankSlateCues(
+            existingPack = classicPack,
+            remoteCues = listOf(
+                WordItem("r_dup", "Blank Slate", BLANK_SLATE_STARTER_CUES.first()),
+                WordItem("r_no_blank", "Blank Slate", "No Blank Here"),
+                WordItem("r_new", "Blank Slate", "Roller ______")
+            )
+        )
+        assertEquals(listOf("Roller ______"), filtered.map { it.word })
+    }
+
+    @Test
+    fun `blank slate validates single word answers and groups plurals and slight typos cleanly`() {
+        assertNull(getBlankSlateAnswerValidationError("Coffee", "Morning ______"))
+        assertNotNull(getBlankSlateAnswerValidationError("", "Morning ______"))
+        assertNotNull(getBlankSlateAnswerValidationError("Ice cream", "Cream ______"))
+        assertNotNull(getBlankSlateAnswerValidationError("A", "Letter ______"))
+        assertNotNull(getBlankSlateAnswerValidationError("Morning", "Morning ______"))
+
+        assertTrue(areBlankSlateAnswersSimilar("Coffee", "coffees"))
+        assertTrue(areBlankSlateAnswersSimilar("Restuarant", "Restaurant"))
+        assertFalse(areBlankSlateAnswersSimilar("Bat", "Cat"))
+        assertFalse(areBlankSlateAnswersSimilar("Boat", "Coat"))
+
+        val initialGroups = buildInitialBlankSlateGroups(
+            listOf(
+                BlankSlateAnswerEntry("p1", "Alice", "Soda"),
+                BlankSlateAnswerEntry("p2", "Bob", "sodas"),
+                BlankSlateAnswerEntry("p3", "Cara", "Pop"),
+                BlankSlateAnswerEntry("p4", "Dan", "Juice")
+            )
+        )
+        assertEquals(3, initialGroups.size)
+
+        val sodaGroup = initialGroups.first { it.members.any { m -> m.playerId == "p1" } }
+        val popGroup = initialGroups.first { it.members.any { m -> m.playerId == "p3" } }
+        assertEquals(2, sodaGroup.size)
+
+        val merged = mergeBlankSlateGroups(initialGroups, popGroup.groupId, sodaGroup.groupId)
+        assertEquals(2, merged.size)
+        val combined = merged.first { it.groupId == sodaGroup.groupId }
+        assertEquals(3, combined.size)
+
+        val split = splitBlankSlateMemberFromGroup(merged, combined.groupId, "p3")
+        assertEquals(3, split.size)
+    }
+
+    @Test
+    fun `blank slate scoring awards 3 for pairs, 1 for crowds, 0 for solo, and triggers tiebreaker`() {
+        val alice = BlankSlatePlayer("p1", "Alice", 0)
+        val bob = BlankSlatePlayer("p2", "Bob", 1)
+        val cara = BlankSlatePlayer("p3", "Cara", 2)
+        val dan = BlankSlatePlayer("p4", "Dan", 3)
+        val eli = BlankSlatePlayer("p5", "Eli", 4)
+        val fay = BlankSlatePlayer("p6", "Fay", 5)
+
+        val eval = evaluateBlankSlateRound(
+            groups = buildInitialBlankSlateGroups(
+                listOf(
+                    BlankSlateAnswerEntry("p1", "Alice", "Soda"),
+                    BlankSlateAnswerEntry("p2", "Bob", "Soda"), // pair -> +3
+                    BlankSlateAnswerEntry("p3", "Cara", "Cone"),
+                    BlankSlateAnswerEntry("p4", "Dan", "Cone"),
+                    BlankSlateAnswerEntry("p5", "Eli", "Cone"), // crowd (3) -> +1
+                    BlankSlateAnswerEntry("p6", "Fay", "Cheese") // solo -> 0
+                )
+            ),
+            players = listOf(alice, bob, cara, dan, eli, fay),
+            winTargetPoints = BLANK_SLATE_DEFAULT_WIN_TARGET
+        )
+        assertEquals(3, eval.playerPointsAwarded["p1"])
+        assertEquals(3, eval.playerPointsAwarded["p2"])
+        assertEquals(1, eval.playerPointsAwarded["p3"])
+        assertEquals(1, eval.playerPointsAwarded["p4"])
+        assertEquals(1, eval.playerPointsAwarded["p5"])
+        assertEquals(0, eval.playerPointsAwarded["p6"])
+        assertNull(eval.winnerPlayerId)
+
+        // Two players tie at 25+ -> sudden-death target bumps to highest + 1
+        val tieEval = evaluateBlankSlateRound(
+            groups = buildInitialBlankSlateGroups(
+                listOf(
+                    BlankSlateAnswerEntry("p1", "Alice", "Cone"),
+                    BlankSlateAnswerEntry("p2", "Bob", "Cone"),
+                    BlankSlateAnswerEntry("p3", "Cara", "Tea")
+                )
+            ),
+            players = listOf(
+                alice.copy(score = 22),
+                bob.copy(score = 22),
+                cara.copy(score = 10)
+            ),
+            winTargetPoints = 25
+        )
+        assertNull(tieEval.winnerPlayerId)
+        assertTrue(tieEval.tiebreakerTriggered)
+        assertEquals(26, tieEval.nextWinTargetPoints)
     }
 }

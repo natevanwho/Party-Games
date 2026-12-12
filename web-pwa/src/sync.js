@@ -3,6 +3,7 @@ import {
   PackTargetGame,
   clueStemKey,
   isActYourAgeQuestionValid,
+  isBlankSlateCueValid,
   isHerdMentalityQuestionValid,
   isPackForImposter,
   isPackForJustOne,
@@ -126,12 +127,14 @@ export function mergeRemoteCatalogIntoOverlays(
         builtIn.mode === GameMode.AGE_QUESTIONS || builtIn.targetGame === PackTargetGame.ACT_YOUR_AGE;
       const isHerdDeck =
         builtIn.mode === GameMode.HERD_QUESTIONS || builtIn.targetGame === PackTargetGame.HERD_MENTALITY;
-      const rawRemote = isAgeDeck || isHerdDeck
+      const isBlankSlateDeck =
+        builtIn.mode === GameMode.BLANK_SLATE_CUES || builtIn.targetGame === PackTargetGame.BLANK_SLATE;
+      const rawRemote = isAgeDeck || isHerdDeck || isBlankSlateDeck
         ? (remotePack.prompts ?? remotePack.words ?? [])
         : (remotePack.words ?? []);
       const activeRemoteNorms = new Set(
         rawRemote
-          .map((r) => normalizePromptKey(typeof r === "string" ? r : r?.question ?? r?.word))
+          .map((r) => normalizePromptKey(typeof r === "string" ? r : r?.cue ?? r?.question ?? r?.word))
           .filter(Boolean)
       );
       if (activeRemoteNorms.size > 0 && overlay.wordItems.length > 0) {
@@ -235,7 +238,9 @@ export function mergeRemoteCatalogIntoOverlays(
         builtIn.mode === GameMode.AGE_QUESTIONS || builtIn.targetGame === PackTargetGame.ACT_YOUR_AGE;
       const isHerdDeck =
         builtIn.mode === GameMode.HERD_QUESTIONS || builtIn.targetGame === PackTargetGame.HERD_MENTALITY;
-      const isPromptList = isAgeDeck || isHerdDeck;
+      const isBlankSlateDeck =
+        builtIn.mode === GameMode.BLANK_SLATE_CUES || builtIn.targetGame === PackTargetGame.BLANK_SLATE;
+      const isPromptList = isAgeDeck || isHerdDeck || isBlankSlateDeck;
       const isImposterOnlyWords =
         builtIn.mode === GameMode.WORDS && builtIn.targetGame === PackTargetGame.IMPOSTER;
 
@@ -249,10 +254,10 @@ export function mergeRemoteCatalogIntoOverlays(
         const isString = typeof rawEntry === "string";
         const word = isString
           ? rawEntry.trim()
-          : String(rawEntry?.question ?? rawEntry?.word ?? "").trim();
+          : String(rawEntry?.cue ?? rawEntry?.question ?? rawEntry?.word ?? "").trim();
         const id =
           (!isString && String(rawEntry?.id ?? "").trim()) ||
-          `${isAgeDeck ? "gh_aya" : isHerdDeck ? "gh_hm" : "gh_w"}_${builtIn.id}_${idx}`;
+          `${isAgeDeck ? "gh_aya" : isHerdDeck ? "gh_hm" : isBlankSlateDeck ? "gh_bs" : "gh_w"}_${builtIn.id}_${idx}`;
 
         const norm = normalizePromptKey(word);
         const stem = clueStemKey(word);
@@ -271,6 +276,8 @@ export function mergeRemoteCatalogIntoOverlays(
           if (!isActYourAgeQuestionValid(word)) continue;
         } else if (isHerdDeck) {
           if (!isHerdMentalityQuestionValid(word)) continue;
+        } else if (isBlankSlateDeck) {
+          if (!isBlankSlateCueValid(word)) continue;
         }
 
         existingIds.add(id);

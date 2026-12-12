@@ -31,6 +31,17 @@ import {
   mergeHerdGroups,
   splitHerdMemberFromGroup
 } from "./herd-mentality-rules.js";
+import {
+  BLANK_SLATE_DEFAULT_WIN_TARGET,
+  BLANK_SLATE_MIN_PLAYERS,
+  buildBlankSlateCueDeck,
+  buildInitialBlankSlateGroups,
+  evaluateBlankSlateRound,
+  getBlankSlateAnswerValidationError,
+  mergeBlankSlateGroups,
+  pointsForBlankSlateGroupSize,
+  splitBlankSlateMemberFromGroup
+} from "./blank-slate-rules.js";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -56,7 +67,9 @@ export function createInitialRoomState({ roomCode, gameType, hostName, randomFn 
       ? "act_your_age"
       : gameType === "herd_mentality"
         ? "herd_mentality"
-        : "just_one";
+        : gameType === "blank_slate"
+          ? "blank_slate"
+          : "just_one";
   const cleanHostName = String(hostName ?? "Host").trim() || "Host";
   const hostToken = generateToken(randomFn);
   const hostId = "seat_0";
@@ -81,7 +94,8 @@ export function createInitialRoomState({ roomCode, gameType, hostName, randomFn 
     ],
     justOne: null,
     actYourAge: null,
-    herdMentality: null
+    herdMentality: null,
+    blankSlate: null
   };
 }
 
@@ -136,7 +150,8 @@ export function joinOrReconnectSeat(room, { name, token, reclaim = false }, rand
   if (room.status !== "LOBBY") {
     throw new Error("Game already started—ask the Host to start a new game or reclaim your previous seat.");
   }
-  const maxSeats = room.gameType === "herd_mentality" ? 20 : 12;
+  const maxSeats =
+    room.gameType === "herd_mentality" || room.gameType === "blank_slate" ? 20 : 12;
   if (room.seats.length >= maxSeats) {
     throw new Error(`Room is full (max ${maxSeats} players).`);
   }
@@ -435,6 +450,81 @@ function startHerdMentalitySession(room, { questions }, randomFn = Math.random) 
   };
 }
 
+function drawNextBlankSlateCard(bs, randomFn = Math.random) {
+  if (!bs.deckQueue || bs.deckQueue.length === 0) {
+    bs.deckQueue = buildBlankSlateCueDeck(bs.sourceCues, randomFn);
+  }
+  const [nextCard, ...rest] = bs.deckQueue;
+  bs.deckQueue = rest;
+  return nextCard ?? { id: `bs_fallback_${bs.roundNumber}`, category: "Blank Slate", cue: "Cream ______" };
+}
+
+function transitionBlankSlateToReview(bs) {
+  const submissions = Object.entries(bs.submittedAnswersByPlayerId).map(([playerId, rawAnswer]) => {
+    const player = bs.players.find((p) => p.id === playerId);
+    return {
+      playerId,
+      playerName: player?.name ?? "",
+      rawAnswer
+    };
+  });
+  bs.answerGroups = buildInitialBlankSlateGroups(submissions);
+  bs.phase = "REVIEW_ANSWERS";
+}
+
+function startBlankSlateSession(room, { cues, winTargetPoints }, randomFn = Math.random) {
+  if (room.seats.length < BLANK_SLATE_MIN_PLAYERS) {
+    throw new Error(`Need at least ${BLANK_SLATE_MIN_PLAYERS} players to start Blank Slate.`);
+  }
+  const sourceCues = (Array.isArray(cues) ? cues : [])
+    .map((c, idx) => ({
+      id: String(c?.id ?? `bs_${idx}`),
+      category: String(c?.category ?? "Blank Slate"),
+      cue: String(c?.cue ?? c?.question ?? c?.word ?? "").trim(),
+      addedAtMs: Number(c?.addedAtMs) || 0
+    }))
+    .filter((c) => c.cue.length > 0);
+
+  if (sourceCues.length === 0) {
+    throw new Error("Select at least one Blank Slate cue pack before starting.");
+  }
+
+  const parsedTarget = Number(winTargetPoints);
+  const clampedTarget =
+    Number.isInteger(parsedTarget) && parsedTarget >= 5 && parsedTarget <= 100
+      ? parsedTarget
+      : BLANK_SLATE_DEFAULT_WIN_TARGET;
+
+  const deckQueue = buildBlankSlateCueDeck(sourceCues, randomFn);
+  const firstCard = deckQueue[0];
+  const remainingDeck = deckQueue.slice(1);
+
+  const players = room.seats.map((seat, idx) => ({
+    id: seat.playerId,
+    name: seat.playerName,
+    circleIndex: idx,
+    score: 0,
+    exactPairsCount: 0,
+    crowdMatchesCount: 0
+  }));
+
+  room.status = "PLAYING";
+  room.blankSlate = {
+    phase: "WRITE_ANSWERS",
+    roundNumber: 1,
+    winTargetPoints: clampedTarget,
+    sourceCues,
+    deckQueue: remainingDeck,
+    currentCard: firstCard,
+    players,
+    submittedAnswersByPlayerId: {},
+    answerGroups: [],
+    lastRoundResult: null,
+    winnerPlayerId: null,
+    history: []
+  };
+}
+
 export function applyRoomCommand(room, token, message, randomFn = Math.random) {
   const seat = findSeatByToken(room, token);
   if (!seat) {
@@ -494,6 +584,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         room.justOne = null;
         room.actYourAge = null;
         room.herdMentality = null;
+        room.blankSlate = null;
       }
       return;
     }
@@ -527,6 +618,15 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       return;
     }
 
+    case "START_BLANK_SLATE": {
+      assertHost(room, token);
+      if (room.gameType !== "blank_slate") {
+        throw new Error("Room is not configured for Blank Slate.");
+      }
+      startBlankSlateSession(room, message, randomFn);
+      return;
+    }
+
     case "PLAY_AGAIN": {
       assertHost(room, token);
       if (room.gameType === "just_one" && room.justOne) {
@@ -545,6 +645,15 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         startHerdMentalitySession(
           room,
           { questions: room.herdMentality.sourceQuestions },
+          randomFn
+        );
+      } else if (room.gameType === "blank_slate" && room.blankSlate) {
+        startBlankSlateSession(
+          room,
+          {
+            cues: room.blankSlate.sourceCues,
+            winTargetPoints: room.blankSlate.winTargetPoints
+          },
           randomFn
         );
       }
@@ -969,6 +1078,132 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       return;
     }
 
+    // ==================== BLANK SLATE COMMANDS ====================
+
+    case "BS_SUBMIT_ANSWER": {
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "WRITE_ANSWERS") {
+        throw new Error("Not accepting answers right now.");
+      }
+      const err = getBlankSlateAnswerValidationError(message.answer, bs.currentCard?.cue ?? "");
+      if (err) {
+        throw new Error(err);
+      }
+      bs.submittedAnswersByPlayerId[seat.playerId] = String(message.answer ?? "").trim();
+      if (bs.players.every((p) => Boolean(bs.submittedAnswersByPlayerId[p.id]))) {
+        transitionBlankSlateToReview(bs);
+      }
+      return;
+    }
+
+    case "BS_FORCE_TO_REVIEW": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "WRITE_ANSWERS") return;
+      const submittedCount = Object.keys(bs.submittedAnswersByPlayerId).length;
+      if (submittedCount < 2) {
+        throw new Error("Wait for at least 2 players to submit a word first.");
+      }
+      transitionBlankSlateToReview(bs);
+      return;
+    }
+
+    case "BS_MERGE_GROUPS": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "REVIEW_ANSWERS") return;
+      const sourceGroupId = String(message.sourceGroupId ?? "");
+      const targetGroupId = String(message.targetGroupId ?? "");
+      bs.answerGroups = mergeBlankSlateGroups(bs.answerGroups, sourceGroupId, targetGroupId);
+      return;
+    }
+
+    case "BS_SPLIT_ANSWER": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "REVIEW_ANSWERS") return;
+      const groupId = String(message.groupId ?? "");
+      const playerId = String(message.playerId ?? "");
+      bs.answerGroups = splitBlankSlateMemberFromGroup(bs.answerGroups, groupId, playerId);
+      return;
+    }
+
+    case "BS_CONFIRM_ROUND": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "REVIEW_ANSWERS") return;
+      const evaluation = evaluateBlankSlateRound({
+        groups: bs.answerGroups,
+        players: bs.players,
+        winTargetPoints: bs.winTargetPoints
+      });
+
+      bs.players = bs.players.map((p) => {
+        const pts = evaluation.playerPointsAwarded[p.id] ?? 0;
+        return {
+          ...p,
+          score: p.score + pts,
+          exactPairsCount: p.exactPairsCount + (pts === 3 ? 1 : 0),
+          crowdMatchesCount: p.crowdMatchesCount + (pts === 1 ? 1 : 0)
+        };
+      });
+
+      bs.winTargetPoints = evaluation.nextWinTargetPoints;
+
+      const playerById = new Map(bs.players.map((p) => [p.id, p]));
+      const pairWinnerIds = bs.answerGroups
+        .filter((g) => g.members.length === 2)
+        .flatMap((g) => g.members.map((m) => m.playerId));
+      const crowdWinnerIds = bs.answerGroups
+        .filter((g) => g.members.length >= 3)
+        .flatMap((g) => g.members.map((m) => m.playerId));
+
+      const record = {
+        roundNumber: bs.roundNumber,
+        cue: bs.currentCard?.cue ?? "",
+        pairLabels: bs.answerGroups
+          .filter((g) => g.members.length === 2)
+          .map((g) => g.displayLabel),
+        crowdLabels: bs.answerGroups
+          .filter((g) => g.members.length >= 3)
+          .map((g) => `${g.displayLabel} (${g.members.length})`),
+        pairWinnerIds,
+        pairWinnerNames: pairWinnerIds.map((id) => playerById.get(id)?.name ?? "").filter(Boolean),
+        crowdWinnerIds,
+        crowdWinnerNames: crowdWinnerIds.map((id) => playerById.get(id)?.name ?? "").filter(Boolean),
+        playerPointsAwarded: evaluation.playerPointsAwarded,
+        tiebreakerTriggered: evaluation.tiebreakerTriggered,
+        winTargetAfter: bs.winTargetPoints,
+        groupsSummary: bs.answerGroups.map(
+          (g) => `${g.displayLabel} (${g.members.length}: +${pointsForBlankSlateGroupSize(g.members.length)})`
+        )
+      };
+
+      bs.lastRoundResult = record;
+      bs.history = [...bs.history, record];
+
+      if (evaluation.winnerPlayerId) {
+        bs.winnerPlayerId = evaluation.winnerPlayerId;
+        bs.phase = "GAME_OVER";
+      } else {
+        bs.phase = "ROUND_RESULTS";
+      }
+      return;
+    }
+
+    case "BS_NEXT_ROUND": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "ROUND_RESULTS") return;
+      bs.roundNumber += 1;
+      bs.currentCard = drawNextBlankSlateCard(bs, randomFn);
+      bs.submittedAnswersByPlayerId = {};
+      bs.answerGroups = [];
+      bs.lastRoundResult = null;
+      bs.phase = "WRITE_ANSWERS";
+      return;
+    }
+
     default:
       return;
   }
@@ -995,7 +1230,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
     seats: publicSeats,
     justOne: null,
     actYourAge: null,
-    herdMentality: null
+    herdMentality: null,
+    blankSlate: null
   };
 
   if (room.gameType === "just_one" && room.justOne) {
@@ -1242,6 +1478,74 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       winnerPlayerId: hm.winnerPlayerId,
       winnerName,
       history: hm.history
+    };
+  }
+
+  if (room.gameType === "blank_slate" && room.blankSlate) {
+    const bs = room.blankSlate;
+    const playerById = new Map(bs.players.map((p) => [p.id, p]));
+    const winnerName = bs.winnerPlayerId
+      ? playerById.get(bs.winnerPlayerId)?.name ?? null
+      : null;
+
+    const liveEvaluation =
+      bs.phase === "REVIEW_ANSWERS"
+        ? evaluateBlankSlateRound({
+            groups: bs.answerGroups,
+            players: bs.players,
+            winTargetPoints: bs.winTargetPoints
+          })
+        : null;
+
+    const sortedPlayers = [...bs.players].sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.exactPairsCount !== a.exactPairsCount) return b.exactPairsCount - a.exactPairsCount;
+      return a.circleIndex - b.circleIndex;
+    });
+
+    base.blankSlate = {
+      phase: bs.phase,
+      roundNumber: bs.roundNumber,
+      winTargetPoints: bs.winTargetPoints,
+      cueId: bs.currentCard?.id ?? "",
+      cueCategory: bs.currentCard?.category ?? "Blank Slate",
+      cue: bs.currentCard?.cue ?? "",
+      players: sortedPlayers,
+      submissionStatuses: bs.players.map((p) => ({
+        playerId: p.id,
+        name: p.name,
+        submitted: Boolean(bs.submittedAnswersByPlayerId[p.id])
+      })),
+      hasSubmitted: Boolean(viewerPlayerId && bs.submittedAnswersByPlayerId[viewerPlayerId]),
+      mySubmittedAnswer: viewerPlayerId
+        ? bs.submittedAnswersByPlayerId[viewerPlayerId] ?? null
+        : null,
+      answerGroups:
+        bs.phase === "REVIEW_ANSWERS" ||
+        bs.phase === "ROUND_RESULTS" ||
+        bs.phase === "GAME_OVER"
+          ? bs.answerGroups.map((g) => ({
+              ...g,
+              pointsEach: pointsForBlankSlateGroupSize(g.members.length)
+            }))
+          : [],
+      liveEvaluation: liveEvaluation
+        ? {
+            pairGroupIds: liveEvaluation.pairGroupIds,
+            crowdGroupIds: liveEvaluation.crowdGroupIds,
+            playerPointsAwarded: liveEvaluation.playerPointsAwarded,
+            winnerPlayerId: liveEvaluation.winnerPlayerId,
+            winnerName: liveEvaluation.winnerPlayerId
+              ? playerById.get(liveEvaluation.winnerPlayerId)?.name ?? null
+              : null,
+            nextWinTargetPoints: liveEvaluation.nextWinTargetPoints,
+            tiebreakerTriggered: liveEvaluation.tiebreakerTriggered
+          }
+        : null,
+      lastRoundResult: bs.lastRoundResult,
+      winnerPlayerId: bs.winnerPlayerId,
+      winnerName,
+      history: bs.history
     };
   }
 

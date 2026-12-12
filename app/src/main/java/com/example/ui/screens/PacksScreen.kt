@@ -133,6 +133,7 @@ fun PacksScreen(
                     PackTargetGame.JUST_ONE -> pack.isForJustOne()
                     PackTargetGame.ACT_YOUR_AGE -> pack.isForActYourAge()
                     PackTargetGame.HERD_MENTALITY -> pack.isForHerdMentality()
+                    PackTargetGame.BLANK_SLATE -> pack.isForBlankSlate()
                     PackTargetGame.SHARED -> pack.targetGame == PackTargetGame.SHARED
                 }
                 matchesMode && matchesTarget
@@ -511,6 +512,13 @@ fun PacksScreen(
                                 label = { Text("Herd Mentality") }
                             )
                             FilterChip(
+                                selected = targetFilter == PackTargetGame.BLANK_SLATE,
+                                onClick = {
+                                    targetFilter = if (targetFilter == PackTargetGame.BLANK_SLATE) null else PackTargetGame.BLANK_SLATE
+                                },
+                                label = { Text("Blank Slate") }
+                            )
+                            FilterChip(
                                 selected = modeFilter == GameMode.WORDS,
                                 onClick = {
                                     modeFilter = if (modeFilter == GameMode.WORDS) null else GameMode.WORDS
@@ -631,6 +639,7 @@ private fun PackLibraryCard(
                                 PackTargetGame.IMPOSTER -> "Imposter"
                                 PackTargetGame.ACT_YOUR_AGE -> "Act Your Age"
                                 PackTargetGame.HERD_MENTALITY -> "Herd Mentality"
+                                PackTargetGame.BLANK_SLATE -> "Blank Slate"
                                 PackTargetGame.SHARED -> "Both Games"
                             },
                             containerColor = when (pack.targetGame) {
@@ -638,6 +647,7 @@ private fun PackLibraryCard(
                                 PackTargetGame.IMPOSTER -> MaterialTheme.colorScheme.primaryContainer
                                 PackTargetGame.ACT_YOUR_AGE -> MaterialTheme.colorScheme.tertiaryContainer
                                 PackTargetGame.HERD_MENTALITY -> MaterialTheme.colorScheme.tertiaryContainer
+                                PackTargetGame.BLANK_SLATE -> MaterialTheme.colorScheme.secondaryContainer
                                 PackTargetGame.SHARED -> MaterialTheme.colorScheme.surfaceVariant
                             },
                             contentColor = when (pack.targetGame) {
@@ -645,6 +655,7 @@ private fun PackLibraryCard(
                                 PackTargetGame.IMPOSTER -> MaterialTheme.colorScheme.onPrimaryContainer
                                 PackTargetGame.ACT_YOUR_AGE -> MaterialTheme.colorScheme.onTertiaryContainer
                                 PackTargetGame.HERD_MENTALITY -> MaterialTheme.colorScheme.onTertiaryContainer
+                                PackTargetGame.BLANK_SLATE -> MaterialTheme.colorScheme.onSecondaryContainer
                                 PackTargetGame.SHARED -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
@@ -654,6 +665,7 @@ private fun PackLibraryCard(
                                 GameMode.QUESTIONS -> "Questions"
                                 GameMode.AGE_QUESTIONS -> "Age Deck"
                                 GameMode.HERD_QUESTIONS -> "Herd Prompts"
+                                GameMode.BLANK_SLATE_CUES -> "Word Cues"
                             },
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -669,6 +681,7 @@ private fun PackLibraryCard(
                             PackTargetGame.JUST_ONE -> 12
                             PackTargetGame.ACT_YOUR_AGE -> 30
                             PackTargetGame.HERD_MENTALITY -> 20
+                            PackTargetGame.BLANK_SLATE -> 20
                             else -> 8
                         }
                         val countLabel = if (pack.mode == GameMode.AGE_QUESTIONS) {
@@ -751,7 +764,7 @@ private fun PackLibraryCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                } else if (pack.mode == GameMode.AGE_QUESTIONS || pack.mode == GameMode.HERD_QUESTIONS) {
+                } else if (pack.mode == GameMode.AGE_QUESTIONS || pack.mode == GameMode.HERD_QUESTIONS || pack.mode == GameMode.BLANK_SLATE_CUES) {
                     pack.wordItems.take(5).forEach { item ->
                         Text(
                             text = "• ${item.word}",
@@ -759,7 +772,11 @@ private fun PackLibraryCard(
                         )
                     }
                     if (pack.wordItems.size > 5) {
-                        val noun = if (pack.mode == GameMode.HERD_QUESTIONS) "herd prompts" else "age questions"
+                        val noun = when (pack.mode) {
+                            GameMode.HERD_QUESTIONS -> "herd prompts"
+                            GameMode.BLANK_SLATE_CUES -> "word cues"
+                            else -> "age questions"
+                        }
                         Text(
                             text = "+ ${pack.wordItems.size - 5} more $noun",
                             style = MaterialTheme.typography.labelSmall,
@@ -894,6 +911,11 @@ private fun PackEditorDialog(
                             onClick = { onModeChange(GameMode.HERD_QUESTIONS) },
                             label = { Text("Herd Mentality") }
                         )
+                        FilterChip(
+                            selected = state.mode == GameMode.BLANK_SLATE_CUES,
+                            onClick = { onModeChange(GameMode.BLANK_SLATE_CUES) },
+                            label = { Text("Blank Slate") }
+                        )
                     }
                 }
                 if (state.mode == GameMode.WORDS) {
@@ -968,11 +990,12 @@ private fun PackEditorDialog(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (state.mode == GameMode.WORDS || state.mode == GameMode.AGE_QUESTIONS || state.mode == GameMode.HERD_QUESTIONS) {
+                        if (state.mode == GameMode.WORDS || state.mode == GameMode.AGE_QUESTIONS || state.mode == GameMode.HERD_QUESTIONS || state.mode == GameMode.BLANK_SLATE_CUES) {
                             Text(
                                 text = when (state.mode) {
                                     GameMode.AGE_QUESTIONS -> "Add Age Questions"
                                     GameMode.HERD_QUESTIONS -> "Add Herd Prompts"
+                                    GameMode.BLANK_SLATE_CUES -> "Add Word Cues"
                                     else -> "Add Secret Words"
                                 },
                                 style = MaterialTheme.typography.titleMedium
@@ -990,11 +1013,12 @@ private fun PackEditorDialog(
                                             when (state.mode) {
                                                 GameMode.AGE_QUESTIONS -> "e.g. What time do you usually eat dinner?"
                                                 GameMode.HERD_QUESTIONS -> "e.g. Name a classic pizza topping everyone loves."
+                                                GameMode.BLANK_SLATE_CUES -> "e.g. Cream ______ or ______ Party"
                                                 else -> "e.g. Marshmallow"
                                             }
                                         )
                                     },
-                                    singleLine = state.mode == GameMode.WORDS,
+                                    singleLine = state.mode == GameMode.WORDS || state.mode == GameMode.BLANK_SLATE_CUES,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pack_word_input"),
@@ -1051,11 +1075,12 @@ private fun PackEditorDialog(
                     }
                 }
 
-                if (state.mode == GameMode.WORDS || state.mode == GameMode.AGE_QUESTIONS || state.mode == GameMode.HERD_QUESTIONS) {
+                if (state.mode == GameMode.WORDS || state.mode == GameMode.AGE_QUESTIONS || state.mode == GameMode.HERD_QUESTIONS || state.mode == GameMode.BLANK_SLATE_CUES) {
                     Text(
                         text = when (state.mode) {
                             GameMode.AGE_QUESTIONS -> "Questions in Deck (${state.wordDrafts.size})"
                             GameMode.HERD_QUESTIONS -> "Prompts in Deck (${state.wordDrafts.size})"
+                            GameMode.BLANK_SLATE_CUES -> "Word Cues in Deck (${state.wordDrafts.size})"
                             else -> "Words in Pack (${state.wordDrafts.size})"
                         },
                         style = MaterialTheme.typography.titleSmall

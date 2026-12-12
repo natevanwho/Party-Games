@@ -124,12 +124,14 @@ class PacksViewModel(
         val resolvedMode = when (initialTargetGame) {
             PackTargetGame.ACT_YOUR_AGE -> GameMode.AGE_QUESTIONS
             PackTargetGame.HERD_MENTALITY -> GameMode.HERD_QUESTIONS
+            PackTargetGame.BLANK_SLATE -> GameMode.BLANK_SLATE_CUES
             else -> initialMode
         }
         val resolvedTarget = when (resolvedMode) {
             GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
             GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
             GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
+            GameMode.BLANK_SLATE_CUES -> PackTargetGame.BLANK_SLATE
             GameMode.WORDS -> initialTargetGame
         }
         _editorState.value = PackEditorState(
@@ -195,7 +197,12 @@ class PacksViewModel(
                     GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
                     GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
                     GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
-                    GameMode.WORDS -> if (it.targetGame == PackTargetGame.ACT_YOUR_AGE || it.targetGame == PackTargetGame.HERD_MENTALITY) {
+                    GameMode.BLANK_SLATE_CUES -> PackTargetGame.BLANK_SLATE
+                    GameMode.WORDS -> if (
+                        it.targetGame == PackTargetGame.ACT_YOUR_AGE ||
+                        it.targetGame == PackTargetGame.HERD_MENTALITY ||
+                        it.targetGame == PackTargetGame.BLANK_SLATE
+                    ) {
                         PackTargetGame.SHARED
                     } else {
                         it.targetGame
@@ -240,6 +247,7 @@ class PacksViewModel(
             val msg = when (state.mode) {
                 GameMode.AGE_QUESTIONS -> "Enter an Act Your Age question to add."
                 GameMode.HERD_QUESTIONS -> "Enter a Herd Mentality prompt to add."
+                GameMode.BLANK_SLATE_CUES -> "Enter a Blank Slate cue (use ______ for the blank)."
                 else -> "Enter a secret word to add."
             }
             _editorState.update { it.copy(errorMessage = msg) }

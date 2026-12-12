@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BUILT_IN_PACKS } from "../src/catalog.js";
 import {
+  BLANK_SLATE_DEFAULT_WIN_TARGET,
   GameMode,
   HERD_DEFAULT_WIN_TARGET,
   JustOneDeckLengthMode,
@@ -15,9 +16,11 @@ import {
   applyJustOneScoreStep,
   applyRobberSwap,
   applyTroublemakerSwap,
+  areBlankSlateAnswersSimilar,
   areHerdAnswersSimilar,
   areJustOneWordsSimilar,
   autoFlagDuplicateClues,
+  buildInitialBlankSlateGroups,
   buildInitialHerdAnswerGroups,
   buildShuffledAgeDeck,
   buildShuffledEmpireList,
@@ -25,24 +28,29 @@ import {
   computeJustOneTierTitle,
   dealMafiaPlayers,
   dealWerewolfGame,
+  evaluateBlankSlateRound,
   evaluateHerdRound,
   evaluateMafiaWinner,
   evaluateWerewolfGameResult,
+  getBlankSlateAnswerValidationError,
   getCanonicalWerewolfNightQueue,
   getJustOneClueValidationError,
   getSpeakingOrder,
   getTurnPositionFor,
   getWerewolfDeckTotal,
   isActYourAgeQuestionValid,
+  isBlankSlateCueValid,
   isHerdMentalityQuestionValid,
   isHyphenatedJustOneClue,
   isJustOneClueCanceled,
   isPackForActYourAge,
+  isPackForBlankSlate,
   isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
+  mergeBlankSlateGroups,
   mergeHerdGroups,
   orderByOldestDateBlocksShuffled,
   orderEmpireEntriesForBoard,
@@ -54,6 +62,7 @@ import {
   resolveJustOneDeckSize,
   resolveMafiaNight,
   scoreActYourAgeTurn,
+  splitBlankSlateMemberFromGroup,
   splitHerdMemberFromGroup,
   validateEmpireFakeNames,
   validateMafiaRoleConfig,
@@ -91,13 +100,14 @@ import {
   getWerewolfVoiceStatusLabel
 } from "../src/werewolf-voice.js";
 
-test("built-in catalog has 21 packs with disjoint Imposter/Just One words, 160 AYA cards, and 150+ Herd prompts", () => {
-  assert.equal(BUILT_IN_PACKS.length, 21);
+test("built-in catalog has 22 packs with disjoint Imposter/Just One words, 160 AYA cards, 150+ Herd prompts, and 160 Blank Slate cues", () => {
+  assert.equal(BUILT_IN_PACKS.length, 22);
   const imposterWords = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.WORDS);
   const imposterQuestions = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.QUESTIONS);
   const justOneWords = BUILT_IN_PACKS.filter((p) => isPackForJustOne(p));
   const actYourAgeDecks = BUILT_IN_PACKS.filter((p) => isPackForActYourAge(p));
   const herdDecks = BUILT_IN_PACKS.filter((p) => isPackForHerdMentality(p));
+  const blankSlateDecks = BUILT_IN_PACKS.filter((p) => isPackForBlankSlate(p));
 
   assert.equal(imposterWords.length, 7);
   assert.equal(imposterQuestions.length, 6);
@@ -106,6 +116,8 @@ test("built-in catalog has 21 packs with disjoint Imposter/Just One words, 160 A
   assert.equal(actYourAgeDecks[0].wordItems.length, 160);
   assert.equal(herdDecks.length, 1);
   assert.ok(herdDecks[0].wordItems.length >= 150);
+  assert.equal(blankSlateDecks.length, 1);
+  assert.equal(blankSlateDecks[0].wordItems.length, 160);
   const moviesPack = imposterWords.find((p) => p.id === "builtin_words_movies");
   assert.ok(moviesPack);
   assert.equal(moviesPack.wordItems.length, 18);
@@ -137,11 +149,20 @@ test("built-in catalog has 21 packs with disjoint Imposter/Just One words, 160 A
     seenHerd.add(key);
   }
 
+  const seenBs = new Set();
+  for (const item of blankSlateDecks[0].wordItems) {
+    assert.ok(isBlankSlateCueValid(item.word), `Invalid Blank Slate cue: ${item.word}`);
+    const key = item.word.trim().toLowerCase();
+    assert.ok(!seenBs.has(key), `Duplicate Blank Slate cue: ${item.word}`);
+    seenBs.add(key);
+  }
+
   const sharedPack = { mode: GameMode.WORDS, targetGame: PackTargetGame.SHARED };
   assert.ok(isPackForImposter(sharedPack));
   assert.ok(isPackForJustOne(sharedPack));
   assert.ok(!isPackForActYourAge(sharedPack));
   assert.ok(!isPackForHerdMentality(sharedPack));
+  assert.ok(!isPackForBlankSlate(sharedPack));
 });
 
 test("imposter speaking order preserves exact seating from starter", () => {
@@ -836,4 +857,114 @@ test("herd mentality fuzzy grouping, merge/split, scoring, pink cow blocker, tie
   assert.equal(determineRoomChimeType(hmReview, hmResults), "all_ready");
   assert.equal(determineRoomChimeType(hmReview, hmOver), "round_done");
 });
+
+test("blank slate validation, grouping, merge/split, scoring (+3/+1/0), tiebreaker, sync, and chimes work", () => {
+  assert.equal(getBlankSlateAnswerValidationError("Coffee", "Morning ______"), null);
+  assert.ok(getBlankSlateAnswerValidationError("two words", "Morning ______"));
+  assert.ok(getBlankSlateAnswerValidationError("A", "Morning ______"));
+  assert.ok(getBlankSlateAnswerValidationError("Morning", "Morning ______"));
+
+  assert.ok(areBlankSlateAnswersSimilar("Coffee", "coffees"));
+  assert.ok(areBlankSlateAnswersSimilar("Restuarant", "Restaurant"));
+  assert.ok(!areBlankSlateAnswersSimilar("Bat", "Cat"));
+
+  const groups = buildInitialBlankSlateGroups([
+    { playerId: "p1", playerName: "Alice", rawAnswer: "Soda" },
+    { playerId: "p2", playerName: "Bob", rawAnswer: "sodas" },
+    { playerId: "p3", playerName: "Cara", rawAnswer: "Pop" },
+    { playerId: "p4", playerName: "Dan", rawAnswer: "Cone" },
+    { playerId: "p5", playerName: "Eli", rawAnswer: "Cone" },
+    { playerId: "p6", playerName: "Fay", rawAnswer: "Cone" }
+  ]);
+  assert.equal(groups.length, 3);
+
+  const sodaGroup = groups.find((g) => g.members.some((m) => m.playerId === "p1"));
+  const popGroup = groups.find((g) => g.members.some((m) => m.playerId === "p3"));
+  const merged = mergeBlankSlateGroups(groups, popGroup.groupId, sodaGroup.groupId);
+  assert.equal(merged.length, 2);
+
+  const split = splitBlankSlateMemberFromGroup(merged, sodaGroup.groupId, "p3", 99);
+  assert.equal(split.length, 3);
+
+  const evalRes = evaluateBlankSlateRound({
+    groups: split,
+    players: [
+      { id: "p1", name: "Alice", score: 0 },
+      { id: "p2", name: "Bob", score: 0 },
+      { id: "p3", name: "Cara", score: 0 },
+      { id: "p4", name: "Dan", score: 0 },
+      { id: "p5", name: "Eli", score: 0 },
+      { id: "p6", name: "Fay", score: 0 }
+    ],
+    winTargetPoints: BLANK_SLATE_DEFAULT_WIN_TARGET
+  });
+  assert.equal(evalRes.playerPointsAwarded.p1, 3);
+  assert.equal(evalRes.playerPointsAwarded.p2, 3);
+  assert.equal(evalRes.playerPointsAwarded.p3, 0);
+  assert.equal(evalRes.playerPointsAwarded.p4, 1);
+  assert.equal(evalRes.playerPointsAwarded.p5, 1);
+  assert.equal(evalRes.playerPointsAwarded.p6, 1);
+  assert.equal(evalRes.winnerPlayerId, null);
+
+  // Tiebreaker when 2+ players tie at >= 25 pts
+  const tieEval = evaluateBlankSlateRound({
+    groups: buildInitialBlankSlateGroups([
+      { playerId: "p1", playerName: "Alice", rawAnswer: "Soda" },
+      { playerId: "p2", playerName: "Bob", rawAnswer: "Soda" },
+      { playerId: "p3", playerName: "Cara", rawAnswer: "Tea" }
+    ]),
+    players: [
+      { id: "p1", name: "Alice", score: 22 },
+      { id: "p2", name: "Bob", score: 22 },
+      { id: "p3", name: "Cara", score: 10 }
+    ],
+    winTargetPoints: 25
+  });
+  assert.equal(tieEval.winnerPlayerId, null);
+  assert.equal(tieEval.tiebreakerTriggered, true);
+  assert.equal(tieEval.nextWinTargetPoints, 26);
+
+  // Remote catalog merge works for BLANK_SLATE_CUES
+  const mergedRemote = mergeRemoteCatalogIntoOverlays(BUILT_IN_PACKS, {}, {
+    catalogVersion: "2026-12-12",
+    packs: [
+      {
+        id: "builtin_blank_slate_classic",
+        category: "Blank Slate",
+        mode: "BLANK_SLATE_CUES",
+        targetGame: "BLANK_SLATE",
+        words: [
+          { id: "gh_bs_1", word: "Roller ______" },
+          { id: "gh_bs_bad", word: "No Blank Here" }
+        ]
+      }
+    ]
+  });
+  assert.equal(mergedRemote.addedCount, 1);
+  assert.equal(mergedRemote.nextOverlays.builtin_blank_slate_classic.wordItems.length, 1);
+
+  const bsLobby = { roomCode: "SLTE", status: "LOBBY", gameType: "blank_slate", seats: [] };
+  const bsWrite = {
+    roomCode: "SLTE",
+    status: "PLAYING",
+    gameType: "blank_slate",
+    blankSlate: { roundNumber: 1, phase: "WRITE_ANSWERS" }
+  };
+  const bsReview = {
+    roomCode: "SLTE",
+    status: "PLAYING",
+    gameType: "blank_slate",
+    blankSlate: { roundNumber: 1, phase: "REVIEW_ANSWERS" }
+  };
+  const bsOver = {
+    roomCode: "SLTE",
+    status: "PLAYING",
+    gameType: "blank_slate",
+    blankSlate: { roundNumber: 1, phase: "GAME_OVER" }
+  };
+  assert.equal(determineRoomChimeType(bsLobby, bsWrite), "action_ready");
+  assert.equal(determineRoomChimeType(bsWrite, bsReview), "all_ready");
+  assert.equal(determineRoomChimeType(bsReview, bsOver), "round_done");
+});
+
 

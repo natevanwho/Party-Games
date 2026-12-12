@@ -1,5 +1,8 @@
-import { badgeActYourAge, badgeHerdMentality, badgeJustOne, svg } from "../icons.js";
+import { badgeActYourAge, badgeBlankSlate, badgeHerdMentality, badgeJustOne, svg } from "../icons.js";
 import {
+  BLANK_SLATE_DEFAULT_WIN_TARGET,
+  BLANK_SLATE_MAX_ANSWER_LEN,
+  BLANK_SLATE_MIN_PLAYERS,
   HERD_DEFAULT_WIN_TARGET,
   HERD_MAX_ANSWER_LEN,
   HERD_MIN_PLAYERS,
@@ -10,6 +13,7 @@ import {
   MIN_ACT_YOUR_AGE_PLAYERS,
   areJustOneWordsSimilar,
   cluesMatchMysteryWord,
+  getBlankSlateAnswerValidationError,
   getJustOneClueValidationError,
   isHyphenatedJustOneClue,
   isSingleWordClueValid,
@@ -32,6 +36,14 @@ import {
   showModal,
   showToast
 } from "./components.js";
+import {
+  extractBlankSlateCues,
+  renderBlankSlateCueBannerHtml,
+  renderBlankSlateEvaluationBannerHtml,
+  renderBlankSlateGroupCardsHtml,
+  renderBlankSlateScoreboardHud,
+  showBlankSlateStandingsModal
+} from "./blank-slate.js";
 import {
   extractHerdMentalityQuestions,
   renderCowStackHud,
@@ -219,6 +231,17 @@ export function showRoomHostControlsModal(state, actions) {
         </div>
       `;
     }
+  } else if (rs.gameType === "blank_slate" && rs.blankSlate) {
+    const bs = rs.blankSlate;
+    if (bs.phase === "WRITE_ANSWERS") {
+      const submittedCount = (bs.submissionStatuses ?? []).filter((s) => s.submitted).length;
+      overrideHtml = `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="muted-text" style="font-size:13px;">Requires at least 2 submitted words to jump straight into Match Review.</div>
+          <button type="button" class="btn btn-secondary full" id="host-bs-force-review" ${submittedCount >= 2 ? "" : "disabled"}>Force Advance to Review (${submittedCount} ready)</button>
+        </div>
+      `;
+    }
   }
 
   const guests = rs.seats.filter((s) => !s.isHost);
@@ -270,6 +293,10 @@ export function showRoomHostControlsModal(state, actions) {
       });
       document.getElementById("host-hm-force-review")?.addEventListener("click", () => {
         actions.roomSend({ type: "HM_FORCE_TO_REVIEW" });
+        closeModal();
+      });
+      document.getElementById("host-bs-force-review")?.addEventListener("click", () => {
+        actions.roomSend({ type: "BS_FORCE_TO_REVIEW" });
         closeModal();
       });
       root.querySelectorAll("[data-host-skip-writer]").forEach((btn) => {
@@ -424,6 +451,7 @@ function renderLobbyScreen(state) {
   const rs = state.room.roomState;
   const isJustOne = rs.gameType === "just_one";
   const isHerdMentality = rs.gameType === "herd_mentality";
+  const isBlankSlate = rs.gameType === "blank_slate";
   const inviteUrl = buildInviteLinkForRoom(state, rs.roomCode);
   let qrHtml = "";
   try {
@@ -445,8 +473,16 @@ function renderLobbyScreen(state) {
     state.allPacks,
     state.herdMentality?.selectedPackIds
   ).length;
+  const bsCueCount = extractBlankSlateCues(
+    state.allPacks,
+    state.blankSlate?.selectedPackIds
+  ).length;
 
-  const minPlayers = isHerdMentality ? HERD_MIN_PLAYERS : 3;
+  const minPlayers = isHerdMentality
+    ? HERD_MIN_PLAYERS
+    : isBlankSlate
+    ? BLANK_SLATE_MIN_PLAYERS
+    : 3;
   const canHostStart =
     rs.isHost &&
     rs.seats.length >= minPlayers &&
@@ -454,19 +490,31 @@ function renderLobbyScreen(state) {
       ? wordCount >= 5
       : isHerdMentality
       ? herdPromptCount >= 1
+      : isBlankSlate
+      ? bsCueCount >= 1
       : ayaCardCount >= rs.seats.length * 5);
 
   const badgeHtml = isJustOne
     ? badgeJustOne(true)
     : isHerdMentality
     ? badgeHerdMentality(true)
+    : isBlankSlate
+    ? badgeBlankSlate(true)
     : badgeActYourAge(true);
   const roomTitle = isJustOne
     ? "Just One Room"
     : isHerdMentality
     ? "Herd Mentality Room"
+    : isBlankSlate
+    ? "Blank Slate Room"
     : "Act Your Age Room";
-  const guideKey = isJustOne ? "just_one" : isHerdMentality ? "herd_mentality" : "act_your_age";
+  const guideKey = isJustOne
+    ? "just_one"
+    : isHerdMentality
+    ? "herd_mentality"
+    : isBlankSlate
+    ? "blank_slate"
+    : "act_your_age";
 
   return `
     <div class="screen-frame">
@@ -485,7 +533,7 @@ function renderLobbyScreen(state) {
       <div class="screen-scroll with-sticky-footer">
         ${renderConnectionBanner(state.room)}
 
-        <div class="card ${isJustOne ? "secondary-tint" : "primary-tint"}" style="align-items:center; text-align:center;">
+        <div class="card ${isJustOne || isBlankSlate ? "secondary-tint" : "primary-tint"}" style="align-items:center; text-align:center;">
           <div class="room-code-banner">
             <span class="muted-text" style="font-size:12px; font-weight:750;">ROOM CODE</span>
             <span class="room-code-text">${escapeHtml(rs.roomCode)}</span>
@@ -560,6 +608,8 @@ function renderLobbyScreen(state) {
                 ? `Just One · ${deckSize}-card deck · ${wordCount} unique words selected`
                 : isHerdMentality
                 ? `Herd Mentality · First to ${HERD_DEFAULT_WIN_TARGET} Cows · ${herdPromptCount} prompts selected`
+                : isBlankSlate
+                ? `Blank Slate · First to ${state.blankSlate?.winTargetOption ?? BLANK_SLATE_DEFAULT_WIN_TARGET} pts · ${bsCueCount} cues selected`
                 : `Act Your Age · ${state.actYourAge.rotationsCount} circle rotations · 5-card question hands`
             }
           </div>
@@ -572,7 +622,7 @@ function renderLobbyScreen(state) {
             ? `
           ${rs.seats.length < minPlayers ? `<div class="muted-text">Waiting for at least ${minPlayers} players (${minPlayers - rs.seats.length} more needed)...</div>` : ""}
           <button type="button" class="btn ${isHerdMentality ? "btn-pink-cow" : "btn-secondary"} full" id="room-host-start-btn" ${canHostStart ? "" : "disabled"}>
-            ${svg.play} <span>${isJustOne ? `Start ${deckSize}-Card Just One` : isHerdMentality ? "Start Herd Mentality" : "Start Act Your Age"}</span>
+            ${svg.play} <span>${isJustOne ? `Start ${deckSize}-Card Just One` : isHerdMentality ? "Start Herd Mentality" : isBlankSlate ? "Start Blank Slate" : "Start Act Your Age"}</span>
           </button>
         `
             : `
@@ -1543,6 +1593,201 @@ function renderHerdMentalityRoomPlaying(state) {
   `;
 }
 
+function renderBlankSlateRoomPlaying(state) {
+  const rs = state.room.roomState;
+  const bs = rs.blankSlate;
+  const room = state.room;
+  const players = bs.players ?? [];
+  const sortedLeaders = [...players].sort(
+    (a, b) =>
+      b.score - a.score ||
+      (b.exactPairsCount ?? 0) - (a.exactPairsCount ?? 0) ||
+      (a.circleIndex ?? 0) - (b.circleIndex ?? 0)
+  );
+
+  const statusHud = renderBlankSlateScoreboardHud({
+    players: sortedLeaders,
+    winTargetPoints: bs.winTargetPoints,
+    myPlayerId: rs.myPlayerId,
+    buttonId: "room-bs-open-standings"
+  });
+
+  let bodyHtml = "";
+  let footerHtml = "";
+
+  if (bs.phase === "WRITE_ANSWERS") {
+    const statuses = bs.submissionStatuses ?? [];
+    const submittedCount = statuses.filter((s) => s.submitted).length;
+    const draft = room.bsAnswerDraft || "";
+    const validationError = getBlankSlateAnswerValidationError(draft, bs.cue);
+
+    bodyHtml = `
+      ${statusHud}
+      ${renderBlankSlateCueBannerHtml({
+        cue: bs.cue,
+        roundNumber: bs.roundNumber,
+        winTargetPoints: bs.winTargetPoints
+      })}
+      ${
+        bs.hasSubmitted
+          ? `
+        <div class="card secondary-tint">
+          <div style="font-weight:800;">Slate Locked In!</div>
+          <div class="pill secondary" style="font-size:15px;">"${escapeHtml(bs.mySubmittedAnswer ?? "")}"</div>
+          <div class="muted-text">Waiting for remaining players (${submittedCount}/${statuses.length})...</div>
+        </div>
+      `
+          : `
+        <div class="card">
+          <label class="field-label" for="room-bs-answer-input">Your 1-Word Slate (max ${BLANK_SLATE_MAX_ANSWER_LEN})</label>
+          <input
+            id="room-bs-answer-input"
+            class="field"
+            type="text"
+            maxlength="${BLANK_SLATE_MAX_ANSWER_LEN}"
+            placeholder="Write 1 word (no spaces)..."
+            value="${escapeHtml(draft)}"
+            autocomplete="off"
+          />
+          <div id="room-bs-answer-feedback">
+            ${
+              draft.trim().length > 0 && validationError
+                ? `<div class="error-text">${escapeHtml(validationError)}</div>`
+                : `<div class="muted-text">Don't repeat a word already on the cue card. Aim for an exact pair (+3 pts)!</div>`
+            }
+          </div>
+          <button type="button" class="btn btn-secondary full" id="room-bs-submit-answer" ${validationError ? "disabled" : ""}>
+            ${svg.check} <span>Lock In Word</span>
+          </button>
+        </div>
+      `
+      }
+      <div class="card low">
+        <div style="font-weight:750; font-size:14px;">Slate Progress (${submittedCount}/${statuses.length})</div>
+        <div class="flow-row">
+          ${statuses
+            .map(
+              (s) =>
+                `<span class="pill ${s.submitted ? "secondary" : ""}">${escapeHtml(s.name)}: ${s.submitted ? "Locked" : "Thinking..."}</span>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  } else if (bs.phase === "REVIEW_ANSWERS") {
+    const liveEval = bs.liveEvaluation;
+    bodyHtml = `
+      ${statusHud}
+      ${renderBlankSlateCueBannerHtml({
+        cue: bs.cue,
+        roundNumber: bs.roundNumber,
+        winTargetPoints: bs.winTargetPoints
+      })}
+      <div class="card low" style="padding:12px 14px;">
+        <div class="muted-text">
+          ${
+            rs.isHost
+              ? "Auto-grouped close words. Tap Merge on two cards to combine variants, tap any chip in a multi-person group to split, then Confirm Round."
+              : "Host is checking close words before awarding points (+3 exact pair, +1 crowd)."
+          }
+        </div>
+      </div>
+      ${renderBlankSlateEvaluationBannerHtml(bs.answerGroups, liveEval)}
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${renderBlankSlateGroupCardsHtml({
+          groups: bs.answerGroups,
+          selectedMergeGroupId: room.bsSelectedMergeGroupId,
+          canEdit: rs.isHost,
+          mergeAttr: "data-room-bs-merge-grp",
+          splitAttr: "data-room-bs-split"
+        })}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-secondary full" id="room-bs-confirm-round">
+          ${svg.check} <span>Confirm Round &amp; Award Points</span>
+        </button>
+      `;
+    }
+  } else if (bs.phase === "ROUND_RESULTS" && bs.lastRoundResult) {
+    const res = bs.lastRoundResult;
+    bodyHtml = `
+      ${statusHud}
+      ${renderBlankSlateCueBannerHtml({
+        cue: bs.cue,
+        roundNumber: res.roundNumber,
+        winTargetPoints: bs.winTargetPoints
+      })}
+      ${renderBlankSlateEvaluationBannerHtml(bs.answerGroups, res)}
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${renderBlankSlateGroupCardsHtml({
+          groups: bs.answerGroups,
+          canEdit: false
+        })}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-secondary full" id="room-bs-next-round">
+          <span>Next Cue Card</span> ${svg.forward}
+        </button>
+      `;
+    }
+  } else {
+    // GAME_OVER
+    const winner = players.find((p) => p.id === bs.winnerPlayerId) ?? sortedLeaders[0];
+    bodyHtml = `
+      <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px;">
+        <div style="color:var(--secondary);">${svg.trophy}</div>
+        <span class="pill secondary">${winner?.score ?? 0} Points</span>
+        <div style="font-size:26px; font-weight:900;">${escapeHtml(bs.winnerName || winner?.name || "Winner")} Wins!</div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${sortedLeaders
+          .map(
+            (p, idx) => `
+            <div class="list-row ${p.id === bs.winnerPlayerId ? "secondary-tint" : ""}">
+              <span class="order-badge secondary">${idx + 1}</span>
+              <div style="flex:1;">
+                <div style="font-weight:750;">${escapeHtml(p.name)}</div>
+                <div class="muted-text">${p.exactPairsCount ?? 0} exact pairs (+3) · ${p.crowdMatchesCount ?? 0} crowd (+1)</div>
+              </div>
+              <span class="pill ${p.id === bs.winnerPlayerId ? "secondary" : ""}">${p.score} pts</span>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-secondary full" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+      `;
+    }
+  }
+
+  return `
+    <div class="screen-frame">
+      <div class="top-header">
+        <button type="button" class="icon-btn" id="room-leave-btn" aria-label="Leave room">${svg.back}</button>
+        ${badgeBlankSlate(true)}
+        <div class="top-header-text">
+          <h1>Blank Slate · Round ${bs.roundNumber}</h1>
+          <div class="subtitle">Goal: ${bs.winTargetPoints} pts · ${players.length} players</div>
+        </div>
+        <button type="button" class="icon-btn" data-open-guide="blank_slate" aria-label="Rules">${svg.help}</button>
+      </div>
+      ${renderHostTopBar(state, rs)}
+      <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
+        ${renderConnectionBanner(room)}
+        ${bodyHtml}
+      </div>
+      ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
+    </div>
+  `;
+}
+
 export function renderRoomScreen(state) {
   const rs = state.room.roomState;
   if (!rs) {
@@ -1559,6 +1804,9 @@ export function renderRoomScreen(state) {
   }
   if (rs.gameType === "herd_mentality" && rs.herdMentality) {
     return renderHerdMentalityRoomPlaying(state);
+  }
+  if (rs.gameType === "blank_slate" && rs.blankSlate) {
+    return renderBlankSlateRoomPlaying(state);
   }
   return renderLobbyScreen(state);
 }
@@ -1865,6 +2113,74 @@ export function bindRoomEvents(container, state, actions) {
     );
     document.getElementById("room-hm-next-round")?.addEventListener("click", () =>
       actions.roomSend({ type: "HM_NEXT_ROUND" })
+    );
+  }
+
+  if (rs.gameType === "blank_slate" && rs.blankSlate) {
+    const bs = rs.blankSlate;
+    document.getElementById("room-bs-open-standings")?.addEventListener("click", () => {
+      showBlankSlateStandingsModal({
+        players: bs.players,
+        winTargetPoints: bs.winTargetPoints,
+        myPlayerId: rs.myPlayerId
+      });
+    });
+
+    const bsInput = document.getElementById("room-bs-answer-input");
+    bsInput?.addEventListener("input", (e) => {
+      const val = e.target.value;
+      state.room.bsAnswerDraft = val;
+      const err = getBlankSlateAnswerValidationError(val, bs.cue);
+      const feedbackEl = document.getElementById("room-bs-answer-feedback");
+      if (feedbackEl) {
+        feedbackEl.innerHTML =
+          val.trim().length > 0 && err
+            ? `<div class="error-text">${escapeHtml(err)}</div>`
+            : `<div class="muted-text">Don't repeat a word already on the cue card. Aim for an exact pair (+3 pts)!</div>`;
+      }
+      const submitBtn = document.getElementById("room-bs-submit-answer");
+      if (submitBtn) submitBtn.disabled = Boolean(err);
+    });
+    bsInput?.addEventListener("keydown", (e) => {
+      if (
+        e.key === "Enter" &&
+        !getBlankSlateAnswerValidationError(state.room.bsAnswerDraft, bs.cue)
+      ) {
+        e.preventDefault();
+        actions.roomSend({
+          type: "BS_SUBMIT_ANSWER",
+          answer: state.room.bsAnswerDraft.trim()
+        });
+      }
+    });
+    document.getElementById("room-bs-submit-answer")?.addEventListener("click", () => {
+      if (!getBlankSlateAnswerValidationError(state.room.bsAnswerDraft, bs.cue)) {
+        actions.roomSend({
+          type: "BS_SUBMIT_ANSWER",
+          answer: state.room.bsAnswerDraft.trim()
+        });
+      }
+    });
+
+    container.querySelectorAll("[data-room-bs-merge-grp]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.roomSelectBsMergeGroup(btn.getAttribute("data-room-bs-merge-grp"))
+      );
+    });
+    container.querySelectorAll("[data-room-bs-split]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const raw = btn.getAttribute("data-room-bs-split") || "";
+        const [groupId, playerId] = raw.split("|");
+        if (groupId && playerId) {
+          actions.roomSend({ type: "BS_SPLIT_ANSWER", groupId, playerId });
+        }
+      });
+    });
+    document.getElementById("room-bs-confirm-round")?.addEventListener("click", () =>
+      actions.roomSend({ type: "BS_CONFIRM_ROUND" })
+    );
+    document.getElementById("room-bs-next-round")?.addEventListener("click", () =>
+      actions.roomSend({ type: "BS_NEXT_ROUND" })
     );
   }
 

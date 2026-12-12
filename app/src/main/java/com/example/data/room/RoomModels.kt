@@ -9,12 +9,14 @@ import com.example.data.model.WordItem
 enum class RoomGameType(val wireValue: String) {
     JUST_ONE("just_one"),
     ACT_YOUR_AGE("act_your_age"),
-    HERD_MENTALITY("herd_mentality");
+    HERD_MENTALITY("herd_mentality"),
+    BLANK_SLATE("blank_slate");
 
     companion object {
         fun fromWire(value: String?): RoomGameType = when (value) {
             "act_your_age" -> ACT_YOUR_AGE
             "herd_mentality" -> HERD_MENTALITY
+            "blank_slate" -> BLANK_SLATE
             else -> JUST_ONE
         }
     }
@@ -252,6 +254,77 @@ data class HerdMentalityRoomProjection(
     val history: List<HerdMentalityRoomRoundRecord>
 )
 
+data class BlankSlateRoomPlayer(
+    val id: String,
+    val name: String,
+    val circleIndex: Int,
+    val score: Int,
+    val exactPairsCount: Int,
+    val crowdMatchesCount: Int
+)
+
+data class BlankSlateRoomSubmissionStatus(
+    val playerId: String,
+    val name: String,
+    val submitted: Boolean
+)
+
+data class BlankSlateRoomAnswerMember(
+    val playerId: String,
+    val playerName: String,
+    val rawAnswer: String
+)
+
+data class BlankSlateRoomAnswerGroup(
+    val groupId: String,
+    val displayLabel: String,
+    val pointsEach: Int,
+    val members: List<BlankSlateRoomAnswerMember>
+) {
+    val size: Int get() = members.size
+}
+
+data class BlankSlateRoomLiveEval(
+    val pairGroupIds: List<String>,
+    val crowdGroupIds: List<String>,
+    val playerPointsAwarded: Map<String, Int>,
+    val winnerPlayerId: String?,
+    val winnerName: String?,
+    val nextWinTargetPoints: Int,
+    val tiebreakerTriggered: Boolean
+)
+
+data class BlankSlateRoomRoundRecord(
+    val roundNumber: Int,
+    val cue: String,
+    val pairLabels: List<String>,
+    val crowdLabels: List<String>,
+    val pairWinnerNames: List<String>,
+    val crowdWinnerNames: List<String>,
+    val tiebreakerTriggered: Boolean,
+    val winTargetAfter: Int,
+    val groupsSummary: List<String>
+)
+
+data class BlankSlateRoomProjection(
+    val phase: String,
+    val roundNumber: Int,
+    val winTargetPoints: Int,
+    val cueId: String,
+    val cueCategory: String,
+    val cue: String,
+    val players: List<BlankSlateRoomPlayer>,
+    val submissionStatuses: List<BlankSlateRoomSubmissionStatus>,
+    val hasSubmitted: Boolean,
+    val mySubmittedAnswer: String?,
+    val answerGroups: List<BlankSlateRoomAnswerGroup>,
+    val liveEvaluation: BlankSlateRoomLiveEval?,
+    val lastRoundResult: BlankSlateRoomRoundRecord?,
+    val winnerPlayerId: String?,
+    val winnerName: String?,
+    val history: List<BlankSlateRoomRoundRecord>
+)
+
 data class RoomStateProjection(
     val roomCode: String,
     val gameType: RoomGameType,
@@ -263,7 +336,8 @@ data class RoomStateProjection(
     val seats: List<RoomSeat>,
     val justOne: JustOneRoomProjection?,
     val actYourAge: ActYourAgeRoomProjection?,
-    val herdMentality: HerdMentalityRoomProjection? = null
+    val herdMentality: HerdMentalityRoomProjection? = null,
+    val blankSlate: BlankSlateRoomProjection? = null
 )
 
 data class PendingRoomDeckConfig(
@@ -272,7 +346,9 @@ data class PendingRoomDeckConfig(
     val justOneWords: List<WordItem> = emptyList(),
     val actYourAgeRotations: Int = 3,
     val actYourAgeCards: List<ActYourAgeQuestionCard> = emptyList(),
-    val herdQuestions: List<com.example.data.model.HerdMentalityPromptCard> = emptyList()
+    val herdQuestions: List<com.example.data.model.HerdMentalityPromptCard> = emptyList(),
+    val blankSlateCues: List<com.example.data.model.BlankSlateCueCard> = emptyList(),
+    val blankSlateWinTarget: Int = com.example.data.model.BLANK_SLATE_DEFAULT_WIN_TARGET
 )
 
 fun normalizeRelayHttpUrl(raw: String): String {
