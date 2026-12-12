@@ -58,6 +58,11 @@ export function isAgeQuestionValid(question) {
   return !DIRECT_AGE_GIVEAWAY_REGEX.test(trimmed);
 }
 
+export function isHerdQuestionValid(question) {
+  const trimmed = String(question ?? "").trim();
+  return trimmed.length >= 10 && trimmed.length <= 150;
+}
+
 export function isQuestionPairValid(mainQuestion, imposterQuestion) {
   const main = String(mainQuestion ?? "").trim();
   const imposter = String(imposterQuestion ?? "").trim();
@@ -125,15 +130,17 @@ export function mergePackRefresh({
   const mode = pack.mode;
   const isWords = mode === "WORDS";
   const isAgeQuestions = mode === "AGE_QUESTIONS";
+  const isHerdQuestions = mode === "HERD_QUESTIONS";
+  const isPromptList = isAgeQuestions || isHerdQuestions;
 
   const currentItems = isWords
     ? (pack.words ?? [])
-    : isAgeQuestions
+    : isPromptList
       ? (pack.prompts ?? pack.words ?? [])
       : (pack.questions ?? []);
   const currentTexts = isWords
     ? currentItems.map((item) => item.word)
-    : isAgeQuestions
+    : isPromptList
       ? currentItems.map((item) => item.question ?? item.word)
       : currentItems.map((item) => item.mainQuestion);
 
@@ -179,6 +186,21 @@ export function mergePackRefresh({
         question
       });
     });
+  } else if (isHerdQuestions) {
+    candidates.forEach((rawQuestion, idx) => {
+      const question = String(rawQuestion ?? "").trim().replace(/\s+/g, " ");
+      if (!isHerdQuestionValid(question)) return;
+      if (hasDuplicateKey(question, forbidden, false)) return;
+
+      markUsedKey(question, forbidden);
+      const normKey = normalizePromptKey(question);
+      if (normKey) nextHistory.push(normKey);
+
+      accepted.push({
+        id: `gh_hm_${shortTag}_${stamp}_${idx}`,
+        question
+      });
+    });
   } else {
     candidates.forEach((rawPair, idx) => {
       const mainQuestion = String(rawPair?.mainQuestion ?? "").trim();
@@ -208,7 +230,7 @@ export function mergePackRefresh({
 
   const updatedPack = isWords
     ? { ...pack, words: trimmed }
-    : isAgeQuestions
+    : isPromptList
       ? { ...pack, prompts: trimmed }
       : { ...pack, questions: trimmed };
 

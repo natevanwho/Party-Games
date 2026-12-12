@@ -21,6 +21,16 @@ import {
   playCardAndDrawReplacement,
   scoreActYourAgeTurn
 } from "./act-your-age-rules.js";
+import {
+  HERD_DEFAULT_WIN_TARGET,
+  HERD_MAX_ANSWER_LEN,
+  HERD_MIN_PLAYERS,
+  buildHerdPromptDeck,
+  buildInitialHerdAnswerGroups,
+  evaluateHerdRound,
+  mergeHerdGroups,
+  splitHerdMemberFromGroup
+} from "./herd-mentality-rules.js";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -41,7 +51,12 @@ export function generateToken(randomFn = Math.random) {
 }
 
 export function createInitialRoomState({ roomCode, gameType, hostName, randomFn = Math.random }) {
-  const cleanGameType = gameType === "act_your_age" ? "act_your_age" : "just_one";
+  const cleanGameType =
+    gameType === "act_your_age"
+      ? "act_your_age"
+      : gameType === "herd_mentality"
+        ? "herd_mentality"
+        : "just_one";
   const cleanHostName = String(hostName ?? "Host").trim() || "Host";
   const hostToken = generateToken(randomFn);
   const hostId = "seat_0";
@@ -65,7 +80,8 @@ export function createInitialRoomState({ roomCode, gameType, hostName, randomFn 
       }
     ],
     justOne: null,
-    actYourAge: null
+    actYourAge: null,
+    herdMentality: null
   };
 }
 
@@ -120,8 +136,9 @@ export function joinOrReconnectSeat(room, { name, token, reclaim = false }, rand
   if (room.status !== "LOBBY") {
     throw new Error("Game already started—ask the Host to start a new game or reclaim your previous seat.");
   }
-  if (room.seats.length >= 12) {
-    throw new Error("Room is full (max 12 players).");
+  const maxSeats = room.gameType === "herd_mentality" ? 20 : 12;
+  if (room.seats.length >= maxSeats) {
+    throw new Error(`Room is full (max ${maxSeats} players).`);
   }
 
   const newSeat = {
@@ -348,6 +365,76 @@ function finalizeActYourAgeTurnScoring(aya) {
   aya.phase = "TURN_RESULTS";
 }
 
+function drawNextHerdCard(hm, randomFn = Math.random) {
+  if (!hm.deckQueue || hm.deckQueue.length === 0) {
+    hm.deckQueue = buildHerdPromptDeck(hm.sourceQuestions, randomFn);
+  }
+  const [nextCard, ...rest] = hm.deckQueue;
+  hm.deckQueue = rest;
+  return nextCard ?? { id: `hm_fallback_${hm.roundNumber}`, category: "Herd Mentality", question: "What is the best pizza topping?" };
+}
+
+function transitionHerdToReview(hm) {
+  const submissions = Object.entries(hm.submittedAnswersByPlayerId).map(([playerId, rawAnswer]) => {
+    const player = hm.players.find((p) => p.id === playerId);
+    return {
+      playerId,
+      playerName: player?.name ?? "",
+      rawAnswer
+    };
+  });
+  hm.answerGroups = buildInitialHerdAnswerGroups(submissions);
+  hm.phase = "REVIEW_ANSWERS";
+}
+
+function startHerdMentalitySession(room, { questions }, randomFn = Math.random) {
+  if (room.seats.length < HERD_MIN_PLAYERS) {
+    throw new Error(`Need at least ${HERD_MIN_PLAYERS} players to start Herd Mentality.`);
+  }
+  const sourceQuestions = (Array.isArray(questions) ? questions : [])
+    .map((q, idx) => ({
+      id: String(q?.id ?? `hm_${idx}`),
+      category: String(q?.category ?? "Herd Mentality"),
+      question: String(q?.question ?? q?.word ?? "").trim(),
+      addedAtMs: Number(q?.addedAtMs) || 0
+    }))
+    .filter((q) => q.question.length > 0);
+
+  if (sourceQuestions.length === 0) {
+    throw new Error("Select at least one Herd Mentality prompt pack before starting.");
+  }
+
+  const deckQueue = buildHerdPromptDeck(sourceQuestions, randomFn);
+  const firstCard = deckQueue[0];
+  const remainingDeck = deckQueue.slice(1);
+
+  const players = room.seats.map((seat, idx) => ({
+    id: seat.playerId,
+    name: seat.playerName,
+    circleIndex: idx,
+    cows: 0,
+    roundsWon: 0,
+    pinkCowPickups: 0
+  }));
+
+  room.status = "PLAYING";
+  room.herdMentality = {
+    phase: "WRITE_ANSWERS",
+    roundNumber: 1,
+    winTargetCows: HERD_DEFAULT_WIN_TARGET,
+    pinkCowHolderId: null,
+    sourceQuestions,
+    deckQueue: remainingDeck,
+    currentCard: firstCard,
+    players,
+    submittedAnswersByPlayerId: {},
+    answerGroups: [],
+    lastRoundResult: null,
+    winnerPlayerId: null,
+    history: []
+  };
+}
+
 export function applyRoomCommand(room, token, message, randomFn = Math.random) {
   const seat = findSeatByToken(room, token);
   if (!seat) {
@@ -406,6 +493,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         room.status = "LOBBY";
         room.justOne = null;
         room.actYourAge = null;
+        room.herdMentality = null;
       }
       return;
     }
@@ -430,6 +518,15 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       return;
     }
 
+    case "START_HERD_MENTALITY": {
+      assertHost(room, token);
+      if (room.gameType !== "herd_mentality") {
+        throw new Error("Room is not configured for Herd Mentality.");
+      }
+      startHerdMentalitySession(room, message, randomFn);
+      return;
+    }
+
     case "PLAY_AGAIN": {
       assertHost(room, token);
       if (room.gameType === "just_one" && room.justOne) {
@@ -442,6 +539,12 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         startActYourAgeSession(
           room,
           { rotations: room.actYourAge.rotationsTotal, cards: room.actYourAge.sourceCards },
+          randomFn
+        );
+      } else if (room.gameType === "herd_mentality" && room.herdMentality) {
+        startHerdMentalitySession(
+          room,
+          { questions: room.herdMentality.sourceQuestions },
           randomFn
         );
       }
@@ -728,6 +831,144 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       return;
     }
 
+    // ==================== HERD MENTALITY COMMANDS ====================
+
+    case "HM_SUBMIT_ANSWER": {
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "WRITE_ANSWERS") {
+        throw new Error("Not accepting answers right now.");
+      }
+      const cleanAnswer = String(message.answer ?? "").trim().replace(/\s+/g, " ");
+      if (!cleanAnswer) {
+        throw new Error("Enter an answer before locking in.");
+      }
+      if (cleanAnswer.length > HERD_MAX_ANSWER_LEN) {
+        throw new Error(`Keep your answer to ${HERD_MAX_ANSWER_LEN} characters or fewer.`);
+      }
+      hm.submittedAnswersByPlayerId[seat.playerId] = cleanAnswer;
+      if (hm.players.every((p) => Boolean(hm.submittedAnswersByPlayerId[p.id]))) {
+        transitionHerdToReview(hm);
+      }
+      return;
+    }
+
+    case "HM_FORCE_TO_REVIEW": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "WRITE_ANSWERS") return;
+      const submittedCount = Object.keys(hm.submittedAnswersByPlayerId).length;
+      if (submittedCount < 2) {
+        throw new Error("Wait for at least 2 players to submit an answer first.");
+      }
+      transitionHerdToReview(hm);
+      return;
+    }
+
+    case "HM_MERGE_GROUPS": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "REVIEW_ANSWERS") return;
+      const sourceGroupId = String(message.sourceGroupId ?? "");
+      const targetGroupId = String(message.targetGroupId ?? "");
+      hm.answerGroups = mergeHerdGroups(hm.answerGroups, sourceGroupId, targetGroupId);
+      return;
+    }
+
+    case "HM_SPLIT_ANSWER": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "REVIEW_ANSWERS") return;
+      const groupId = String(message.groupId ?? "");
+      const playerId = String(message.playerId ?? "");
+      hm.answerGroups = splitHerdMemberFromGroup(hm.answerGroups, groupId, playerId);
+      return;
+    }
+
+    case "HM_CONFIRM_ROUND": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "REVIEW_ANSWERS") return;
+      const evaluation = evaluateHerdRound({
+        groups: hm.answerGroups,
+        currentPinkCowHolderId: hm.pinkCowHolderId,
+        players: hm.players,
+        winTargetCows: hm.winTargetCows
+      });
+      const cowWinnerSet = new Set(evaluation.cowWinnerIds);
+      const previousPinkHolderId = hm.pinkCowHolderId;
+
+      hm.players = hm.players.map((p) => {
+        const wonCow = cowWinnerSet.has(p.id);
+        const receivedPinkCow =
+          evaluation.pinkCowRecipientId === p.id && previousPinkHolderId !== p.id;
+        return {
+          ...p,
+          cows: p.cows + (wonCow ? 1 : 0),
+          roundsWon: p.roundsWon + (wonCow ? 1 : 0),
+          pinkCowPickups: p.pinkCowPickups + (receivedPinkCow ? 1 : 0)
+        };
+      });
+
+      hm.pinkCowHolderId = evaluation.nextPinkCowHolderId;
+      hm.winTargetCows = evaluation.nextWinTargetCows;
+
+      const playerById = new Map(hm.players.map((p) => [p.id, p]));
+      const cowWinnerNames = evaluation.cowWinnerIds
+        .map((id) => playerById.get(id)?.name ?? "")
+        .filter(Boolean);
+      const pinkCowRecipientName = evaluation.pinkCowRecipientId
+        ? playerById.get(evaluation.pinkCowRecipientId)?.name ?? null
+        : null;
+      const pinkCowHolderNameAfter = hm.pinkCowHolderId
+        ? playerById.get(hm.pinkCowHolderId)?.name ?? null
+        : null;
+
+      const record = {
+        roundNumber: hm.roundNumber,
+        question: hm.currentCard.question,
+        winningGroupId: evaluation.winningGroupId,
+        winningLabel: evaluation.winningLabel,
+        cowWinnerIds: evaluation.cowWinnerIds,
+        cowWinnerNames,
+        isMajorityTie: evaluation.isMajorityTie,
+        allUnique: evaluation.allUnique,
+        pinkCowRecipientId: evaluation.pinkCowRecipientId,
+        pinkCowRecipientName,
+        pinkCowChanged: evaluation.pinkCowChanged,
+        pinkCowHolderIdAfter: hm.pinkCowHolderId,
+        pinkCowHolderNameAfter,
+        tiebreakerTriggered: evaluation.tiebreakerTriggered,
+        winTargetAfter: hm.winTargetCows,
+        groupsSummary: hm.answerGroups.map(
+          (g) => `${g.displayLabel} (${g.members.length})`
+        )
+      };
+
+      hm.lastRoundResult = record;
+      hm.history = [...hm.history, record];
+
+      if (evaluation.winnerPlayerId) {
+        hm.winnerPlayerId = evaluation.winnerPlayerId;
+        hm.phase = "GAME_OVER";
+      } else {
+        hm.phase = "ROUND_RESULTS";
+      }
+      return;
+    }
+
+    case "HM_NEXT_ROUND": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "ROUND_RESULTS") return;
+      hm.roundNumber += 1;
+      hm.currentCard = drawNextHerdCard(hm, randomFn);
+      hm.submittedAnswersByPlayerId = {};
+      hm.answerGroups = [];
+      hm.lastRoundResult = null;
+      hm.phase = "WRITE_ANSWERS";
+      return;
+    }
+
     default:
       return;
   }
@@ -753,7 +994,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
     isHost: Boolean(viewerSeat?.isHost),
     seats: publicSeats,
     justOne: null,
-    actYourAge: null
+    actYourAge: null,
+    herdMentality: null
   };
 
   if (room.gameType === "just_one" && room.justOne) {
@@ -914,6 +1156,92 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       guessProgress,
       lastTurnResult: aya.phase === "TURN_RESULTS" ? aya.lastTurnResult : null,
       leaderboard
+    };
+  }
+
+  if (room.gameType === "herd_mentality" && room.herdMentality) {
+    const hm = room.herdMentality;
+    const playerById = new Map(hm.players.map((p) => [p.id, p]));
+    const pinkCowHolderName = hm.pinkCowHolderId
+      ? playerById.get(hm.pinkCowHolderId)?.name ?? null
+      : null;
+    const winnerName = hm.winnerPlayerId
+      ? playerById.get(hm.winnerPlayerId)?.name ?? null
+      : null;
+
+    const liveEvaluation =
+      hm.phase === "REVIEW_ANSWERS"
+        ? evaluateHerdRound({
+            groups: hm.answerGroups,
+            currentPinkCowHolderId: hm.pinkCowHolderId,
+            players: hm.players,
+            winTargetCows: hm.winTargetCows
+          })
+        : null;
+
+    const sortedPlayers = [...hm.players].sort((a, b) => {
+      if (b.cows !== a.cows) return b.cows - a.cows;
+      const aPink = a.id === hm.pinkCowHolderId ? 1 : 0;
+      const bPink = b.id === hm.pinkCowHolderId ? 1 : 0;
+      if (aPink !== bPink) return aPink - bPink;
+      return a.circleIndex - b.circleIndex;
+    });
+
+    base.herdMentality = {
+      phase: hm.phase,
+      roundNumber: hm.roundNumber,
+      winTargetCows: hm.winTargetCows,
+      questionId: hm.currentCard?.id ?? "",
+      questionCategory: hm.currentCard?.category ?? "Herd Mentality",
+      question: hm.currentCard?.question ?? "",
+      pinkCowHolderId: hm.pinkCowHolderId,
+      pinkCowHolderName,
+      isMePinkCowHolder: Boolean(viewerPlayerId && hm.pinkCowHolderId === viewerPlayerId),
+      players: sortedPlayers.map((p) => ({
+        ...p,
+        hasPinkCow: p.id === hm.pinkCowHolderId
+      })),
+      submissionStatuses: hm.players.map((p) => ({
+        playerId: p.id,
+        name: p.name,
+        submitted: Boolean(hm.submittedAnswersByPlayerId[p.id])
+      })),
+      hasSubmitted: Boolean(viewerPlayerId && hm.submittedAnswersByPlayerId[viewerPlayerId]),
+      mySubmittedAnswer: viewerPlayerId
+        ? hm.submittedAnswersByPlayerId[viewerPlayerId] ?? null
+        : null,
+      answerGroups:
+        hm.phase === "REVIEW_ANSWERS" ||
+        hm.phase === "ROUND_RESULTS" ||
+        hm.phase === "GAME_OVER"
+          ? hm.answerGroups
+          : [],
+      liveEvaluation: liveEvaluation
+        ? {
+            winningGroupId: liveEvaluation.winningGroupId,
+            winningLabel: liveEvaluation.winningLabel,
+            cowWinnerIds: liveEvaluation.cowWinnerIds,
+            cowWinnerNames: liveEvaluation.cowWinnerIds
+              .map((id) => playerById.get(id)?.name ?? "")
+              .filter(Boolean),
+            isMajorityTie: liveEvaluation.isMajorityTie,
+            allUnique: liveEvaluation.allUnique,
+            pinkCowRecipientId: liveEvaluation.pinkCowRecipientId,
+            pinkCowRecipientName: liveEvaluation.pinkCowRecipientId
+              ? playerById.get(liveEvaluation.pinkCowRecipientId)?.name ?? null
+              : null,
+            nextPinkCowHolderId: liveEvaluation.nextPinkCowHolderId,
+            nextPinkCowHolderName: liveEvaluation.nextPinkCowHolderId
+              ? playerById.get(liveEvaluation.nextPinkCowHolderId)?.name ?? null
+              : null,
+            pinkCowChanged: liveEvaluation.pinkCowChanged,
+            soloAnswerPlayerIds: liveEvaluation.soloAnswerPlayerIds
+          }
+        : null,
+      lastRoundResult: hm.lastRoundResult,
+      winnerPlayerId: hm.winnerPlayerId,
+      winnerName,
+      history: hm.history
     };
   }
 

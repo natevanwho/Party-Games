@@ -3,6 +3,7 @@ import {
   PackTargetGame,
   clueStemKey,
   isActYourAgeQuestionValid,
+  isHerdMentalityQuestionValid,
   isPackForImposter,
   isPackForJustOne,
   isSimpleNumberQuestion,
@@ -123,7 +124,9 @@ export function mergeRemoteCatalogIntoOverlays(
     } else {
       const isAgeDeck =
         builtIn.mode === GameMode.AGE_QUESTIONS || builtIn.targetGame === PackTargetGame.ACT_YOUR_AGE;
-      const rawRemote = isAgeDeck
+      const isHerdDeck =
+        builtIn.mode === GameMode.HERD_QUESTIONS || builtIn.targetGame === PackTargetGame.HERD_MENTALITY;
+      const rawRemote = isAgeDeck || isHerdDeck
         ? (remotePack.prompts ?? remotePack.words ?? [])
         : (remotePack.words ?? []);
       const activeRemoteNorms = new Set(
@@ -230,10 +233,13 @@ export function mergeRemoteCatalogIntoOverlays(
       const isJustOneOnly = builtIn.targetGame === PackTargetGame.JUST_ONE;
       const isAgeDeck =
         builtIn.mode === GameMode.AGE_QUESTIONS || builtIn.targetGame === PackTargetGame.ACT_YOUR_AGE;
+      const isHerdDeck =
+        builtIn.mode === GameMode.HERD_QUESTIONS || builtIn.targetGame === PackTargetGame.HERD_MENTALITY;
+      const isPromptList = isAgeDeck || isHerdDeck;
       const isImposterOnlyWords =
         builtIn.mode === GameMode.WORDS && builtIn.targetGame === PackTargetGame.IMPOSTER;
 
-      const rawItems = isAgeDeck
+      const rawItems = isPromptList
         ? (remotePack.prompts ?? remotePack.words ?? [])
         : (remotePack.words ?? []);
       const newWords = [];
@@ -246,13 +252,13 @@ export function mergeRemoteCatalogIntoOverlays(
           : String(rawEntry?.question ?? rawEntry?.word ?? "").trim();
         const id =
           (!isString && String(rawEntry?.id ?? "").trim()) ||
-          `${isAgeDeck ? "gh_aya" : "gh_w"}_${builtIn.id}_${idx}`;
+          `${isAgeDeck ? "gh_aya" : isHerdDeck ? "gh_hm" : "gh_w"}_${builtIn.id}_${idx}`;
 
         const norm = normalizePromptKey(word);
         const stem = clueStemKey(word);
         if (!id || !word || !norm) continue;
         if (existingIds.has(id) || existingNorms.has(norm)) continue;
-        if (!isAgeDeck && stem && existingStems.has(stem)) continue;
+        if (!isPromptList && stem && existingStems.has(stem)) continue;
 
         if (isJustOneOnly) {
           if (!isSingleWordClueValid(word)) continue;
@@ -263,6 +269,8 @@ export function mergeRemoteCatalogIntoOverlays(
           addWordKeysToSets(word, imposterWordExact, imposterWordStem);
         } else if (isAgeDeck) {
           if (!isActYourAgeQuestionValid(word)) continue;
+        } else if (isHerdDeck) {
+          if (!isHerdMentalityQuestionValid(word)) continue;
         }
 
         existingIds.add(id);

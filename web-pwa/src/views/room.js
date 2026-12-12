@@ -1,5 +1,8 @@
-import { badgeActYourAge, badgeJustOne, svg } from "../icons.js";
+import { badgeActYourAge, badgeHerdMentality, badgeJustOne, svg } from "../icons.js";
 import {
+  HERD_DEFAULT_WIN_TARGET,
+  HERD_MAX_ANSWER_LEN,
+  HERD_MIN_PLAYERS,
   JustOneDeckLengthMode,
   JustOneOutcome,
   MAX_ACT_YOUR_AGE,
@@ -29,6 +32,14 @@ import {
   showModal,
   showToast
 } from "./components.js";
+import {
+  extractHerdMentalityQuestions,
+  renderCowStackHud,
+  renderHerdEvaluationBannerHtml,
+  renderHerdGroupCardsHtml,
+  renderPinkCowStatusBanner,
+  showHerdStandingsModal
+} from "./herd-mentality.js";
 
 function effectiveRelayUrl(state) {
   return (
@@ -197,6 +208,17 @@ export function showRoomHostControlsModal(state, actions) {
         <button type="button" class="btn btn-secondary full" id="host-force-score" ${hasAny ? "" : "disabled"}>Force Score Turn Now</button>
       `;
     }
+  } else if (rs.gameType === "herd_mentality" && rs.herdMentality) {
+    const hm = rs.herdMentality;
+    if (hm.phase === "WRITE_ANSWERS") {
+      const submittedCount = (hm.submissionStatuses ?? []).filter((s) => s.submitted).length;
+      overrideHtml = `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="muted-text" style="font-size:13px;">Requires at least 2 submitted answers to jump straight into Group Review.</div>
+          <button type="button" class="btn btn-pink-cow full" id="host-hm-force-review" ${submittedCount >= 2 ? "" : "disabled"}>Force Advance to Review (${submittedCount} ready)</button>
+        </div>
+      `;
+    }
   }
 
   const guests = rs.seats.filter((s) => !s.isHost);
@@ -244,6 +266,10 @@ export function showRoomHostControlsModal(state, actions) {
       });
       document.getElementById("host-force-score")?.addEventListener("click", () => {
         actions.roomSend({ type: "AYA_FORCE_SCORE_TURN" });
+        closeModal();
+      });
+      document.getElementById("host-hm-force-review")?.addEventListener("click", () => {
+        actions.roomSend({ type: "HM_FORCE_TO_REVIEW" });
         closeModal();
       });
       root.querySelectorAll("[data-host-skip-writer]").forEach((btn) => {
@@ -397,6 +423,7 @@ function renderJoinLookupScreen(state) {
 function renderLobbyScreen(state) {
   const rs = state.room.roomState;
   const isJustOne = rs.gameType === "just_one";
+  const isHerdMentality = rs.gameType === "herd_mentality";
   const inviteUrl = buildInviteLinkForRoom(state, rs.roomCode);
   let qrHtml = "";
   try {
@@ -414,24 +441,45 @@ function renderLobbyScreen(state) {
   const ayaCardCount = state.allPacks
     .filter((p) => p.targetGame === "ACT_YOUR_AGE")
     .reduce((sum, p) => sum + (p.wordItems?.length ?? 0), 0);
+  const herdPromptCount = extractHerdMentalityQuestions(
+    state.allPacks,
+    state.herdMentality?.selectedPackIds
+  ).length;
 
+  const minPlayers = isHerdMentality ? HERD_MIN_PLAYERS : 3;
   const canHostStart =
     rs.isHost &&
-    rs.seats.length >= 3 &&
-    (isJustOne ? wordCount >= 5 : ayaCardCount >= rs.seats.length * 5);
+    rs.seats.length >= minPlayers &&
+    (isJustOne
+      ? wordCount >= 5
+      : isHerdMentality
+      ? herdPromptCount >= 1
+      : ayaCardCount >= rs.seats.length * 5);
+
+  const badgeHtml = isJustOne
+    ? badgeJustOne(true)
+    : isHerdMentality
+    ? badgeHerdMentality(true)
+    : badgeActYourAge(true);
+  const roomTitle = isJustOne
+    ? "Just One Room"
+    : isHerdMentality
+    ? "Herd Mentality Room"
+    : "Act Your Age Room";
+  const guideKey = isJustOne ? "just_one" : isHerdMentality ? "herd_mentality" : "act_your_age";
 
   return `
     <div class="screen-frame">
       <div class="top-header">
         <button type="button" class="icon-btn" id="room-leave-btn" aria-label="Leave room">${svg.back}</button>
-        ${isJustOne ? badgeJustOne(true) : badgeActYourAge(true)}
+        ${badgeHtml}
         <div class="top-header-text">
-          <h1>${isJustOne ? "Just One Room" : "Act Your Age Room"}</h1>
+          <h1>${roomTitle}</h1>
           <div class="subtitle">Own-Device Lobby · ${rs.isHost ? "You are Hosting &amp; Playing" : `Joined as ${escapeHtml(rs.myName)}`}</div>
         </div>
         ${renderSoundToggleButton(state, false)}
         ${renderHapticsToggleButton(state, false)}
-        <button type="button" class="icon-btn" data-open-guide="${isJustOne ? "just_one" : "act_your_age"}" aria-label="Rules">${svg.help}</button>
+        <button type="button" class="icon-btn" data-open-guide="${guideKey}" aria-label="Rules">${svg.help}</button>
       </div>
 
       <div class="screen-scroll with-sticky-footer">
@@ -510,6 +558,8 @@ function renderLobbyScreen(state) {
             ${
               isJustOne
                 ? `Just One · ${deckSize}-card deck · ${wordCount} unique words selected`
+                : isHerdMentality
+                ? `Herd Mentality · First to ${HERD_DEFAULT_WIN_TARGET} Cows · ${herdPromptCount} prompts selected`
                 : `Act Your Age · ${state.actYourAge.rotationsCount} circle rotations · 5-card question hands`
             }
           </div>
@@ -520,9 +570,9 @@ function renderLobbyScreen(state) {
         ${
           rs.isHost
             ? `
-          ${rs.seats.length < 3 ? `<div class="muted-text">Waiting for at least 3 players (${3 - rs.seats.length} more needed)...</div>` : ""}
-          <button type="button" class="btn btn-secondary full" id="room-host-start-btn" ${canHostStart ? "" : "disabled"}>
-            ${svg.play} <span>${isJustOne ? `Start ${deckSize}-Card Just One` : "Start Act Your Age"}</span>
+          ${rs.seats.length < minPlayers ? `<div class="muted-text">Waiting for at least ${minPlayers} players (${minPlayers - rs.seats.length} more needed)...</div>` : ""}
+          <button type="button" class="btn ${isHerdMentality ? "btn-pink-cow" : "btn-secondary"} full" id="room-host-start-btn" ${canHostStart ? "" : "disabled"}>
+            ${svg.play} <span>${isJustOne ? `Start ${deckSize}-Card Just One` : isHerdMentality ? "Start Herd Mentality" : "Start Act Your Age"}</span>
           </button>
         `
             : `
@@ -1288,6 +1338,211 @@ function renderActYourAgeRoomPlaying(state) {
   `;
 }
 
+function renderHerdMentalityRoomPlaying(state) {
+  const rs = state.room.roomState;
+  const hm = rs.herdMentality;
+  const room = state.room;
+  const players = hm.players ?? [];
+  const me = players.find((p) => p.id === rs.myPlayerId) || null;
+  const sortedLeaders = [...players].sort(
+    (a, b) => b.cows - a.cows || (a.circleIndex ?? 0) - (b.circleIndex ?? 0)
+  );
+  const topLeader = sortedLeaders[0];
+  const mooEnabled = state.persisted.roomConfig?.mooEnabled !== false;
+
+  const statusHud = `
+    ${renderCowStackHud({
+      myCows: me?.cows ?? 0,
+      winTargetCows: hm.winTargetCows,
+      hasPinkCow: hm.isMePinkCowHolder,
+      playerLabel: "Your Cow Stack",
+      leaderName: topLeader?.name ?? "",
+      leaderCows: topLeader?.cows ?? 0,
+      buttonId: "room-hm-open-standings"
+    })}
+    ${renderPinkCowStatusBanner({
+      isMePinkCowHolder: hm.isMePinkCowHolder,
+      pinkCowHolderName: hm.pinkCowHolderName ?? "",
+      isMooing: room.isMooing,
+      mooEnabled,
+      isPassAndPlay: false,
+      tapId: "room-hm-tap-cow",
+      muteId: "room-hm-toggle-moo"
+    })}
+  `;
+
+  let bodyHtml = "";
+  let footerHtml = "";
+
+  if (hm.phase === "WRITE_ANSWERS") {
+    const statuses = hm.submissionStatuses ?? [];
+    const submittedCount = statuses.filter((s) => s.submitted).length;
+    const cleanLen = (room.hmAnswerDraft || "").trim().length;
+
+    bodyHtml = `
+      ${statusHud}
+      <div class="card primary-tint">
+        <span class="pill">${escapeHtml(hm.questionCategory || "Herd Mentality")}</span>
+        <div style="font-size:21px; font-weight:850; line-height:1.3;">${escapeHtml(hm.question)}</div>
+      </div>
+      ${
+        hm.hasSubmitted
+          ? `
+        <div class="card secondary-tint">
+          <div style="font-weight:800;">Answer Locked In!</div>
+          <div class="pill secondary" style="font-size:15px;">"${escapeHtml(hm.mySubmittedAnswer ?? "")}"</div>
+          <div class="muted-text">Waiting for remaining players (${submittedCount}/${statuses.length})...</div>
+        </div>
+      `
+          : `
+        <div class="card">
+          <label class="field-label" for="room-hm-answer-input">Your Secret Answer (${cleanLen}/${HERD_MAX_ANSWER_LEN})</label>
+          <input
+            id="room-hm-answer-input"
+            class="field"
+            type="text"
+            maxlength="${HERD_MAX_ANSWER_LEN}"
+            placeholder="Write what most people will say..."
+            value="${escapeHtml(room.hmAnswerDraft)}"
+            autocomplete="off"
+          />
+          <div class="muted-text">Matches like "Fries" and "French fries" auto-group!</div>
+          <button type="button" class="btn btn-pink-cow full" id="room-hm-submit-answer" ${cleanLen > 0 ? "" : "disabled"}>
+            ${svg.check} <span>Lock In Answer</span>
+          </button>
+        </div>
+      `
+      }
+      <div class="card low">
+        <div style="font-weight:750; font-size:14px;">Herd Progress (${submittedCount}/${statuses.length})</div>
+        <div class="flow-row">
+          ${statuses
+            .map(
+              (s) =>
+                `<span class="pill ${s.submitted ? "secondary" : ""}">${escapeHtml(s.name)}: ${s.submitted ? "Locked" : "Thinking..."}</span>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  } else if (hm.phase === "REVIEW_ANSWERS") {
+    const liveEval = hm.liveEvaluation;
+    bodyHtml = `
+      ${statusHud}
+      <div class="card low" style="padding:12px 14px;">
+        <div style="font-weight:750; font-size:15px;">"${escapeHtml(hm.question)}"</div>
+        <div class="muted-text">
+          ${
+            rs.isHost
+              ? "Auto-grouped close answers. Tap Merge on two cards to combine, tap any chip in a multi-person group to split, then Confirm Round."
+              : "Host is checking close answers before awarding Cows &amp; the Pink Cow."
+          }
+        </div>
+      </div>
+      ${renderHerdEvaluationBannerHtml(liveEval, players)}
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${renderHerdGroupCardsHtml({
+          groups: hm.answerGroups,
+          evaluation: liveEval,
+          selectedMergeGroupId: room.hmSelectedMergeGroupId,
+          canEdit: rs.isHost,
+          mergeAttr: "data-room-hm-merge-grp",
+          splitAttr: "data-room-hm-split"
+        })}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-pink-cow full" id="room-hm-confirm-round">
+          ${svg.check} <span>Confirm Round &amp; Award Cows</span>
+        </button>
+      `;
+    }
+  } else if (hm.phase === "ROUND_RESULTS" && hm.lastRoundResult) {
+    const res = hm.lastRoundResult;
+    bodyHtml = `
+      ${statusHud}
+      ${
+        res.tiebreakerTriggered
+          ? `<div class="card tertiary-tint" style="padding:12px 14px;">
+              <div style="font-weight:800;">Tiebreaker Sudden Death!</div>
+              <div class="muted-text">Multiple Pink-Cow-free players tied at the top — winning target raised to <strong>${res.winTargetAfter} Cows</strong>!</div>
+            </div>`
+          : ""
+      }
+      ${renderHerdEvaluationBannerHtml(res, players)}
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${renderHerdGroupCardsHtml({
+          groups: hm.answerGroups,
+          evaluation: res,
+          canEdit: false
+        })}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-pink-cow full" id="room-hm-next-round">
+          <span>Next Question</span> ${svg.forward}
+        </button>
+      `;
+    }
+  } else {
+    // GAME_OVER
+    const winner = players.find((p) => p.id === hm.winnerPlayerId) ?? topLeader;
+    bodyHtml = `
+      <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px;">
+        <div style="color:var(--secondary);">${svg.trophy}</div>
+        <span class="pill secondary">${winner?.cows ?? 0} Cows · Pink-Cow-Free!</span>
+        <div style="font-size:26px; font-weight:900;">${escapeHtml(hm.winnerName || winner?.name || "Winner")} Wins!</div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${sortedLeaders
+          .map(
+            (p, idx) => `
+            <div class="list-row ${p.id === hm.winnerPlayerId ? "secondary-tint" : p.hasPinkCow ? "tertiary-tint" : ""}">
+              <span class="order-badge">${idx + 1}</span>
+              <div style="flex:1;">
+                <div class="row-gap" style="gap:6px;">
+                  <span style="font-weight:750;">${escapeHtml(p.name)}</span>
+                  ${p.hasPinkCow ? `<span class="pill pink-cow">Pink Cow</span>` : ""}
+                </div>
+                <div class="muted-text">${p.roundsWon} rounds matched · ${p.pinkCowPickups} Pink Cow pickups</div>
+              </div>
+              <span class="pill ${p.id === hm.winnerPlayerId ? "secondary" : ""}">${p.cows} Cows</span>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-pink-cow full" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+      `;
+    }
+  }
+
+  return `
+    <div class="screen-frame">
+      <div class="top-header">
+        <button type="button" class="icon-btn" id="room-leave-btn" aria-label="Leave room">${svg.back}</button>
+        ${badgeHerdMentality(true)}
+        <div class="top-header-text">
+          <h1>Herd Mentality · Round ${hm.roundNumber}</h1>
+          <div class="subtitle">Goal: ${hm.winTargetCows} Cows · ${players.length} players</div>
+        </div>
+        <button type="button" class="icon-btn" data-open-guide="herd_mentality" aria-label="Rules">${svg.help}</button>
+      </div>
+      ${renderHostTopBar(state, rs)}
+      <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
+        ${renderConnectionBanner(room)}
+        ${bodyHtml}
+      </div>
+      ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
+    </div>
+  `;
+}
+
 export function renderRoomScreen(state) {
   const rs = state.room.roomState;
   if (!rs) {
@@ -1301,6 +1556,9 @@ export function renderRoomScreen(state) {
   }
   if (rs.gameType === "act_your_age" && rs.actYourAge) {
     return renderActYourAgeRoomPlaying(state);
+  }
+  if (rs.gameType === "herd_mentality" && rs.herdMentality) {
+    return renderHerdMentalityRoomPlaying(state);
   }
   return renderLobbyScreen(state);
 }
@@ -1548,6 +1806,65 @@ export function bindRoomEvents(container, state, actions) {
     });
     document.getElementById("room-aya-next-turn")?.addEventListener("click", () =>
       actions.roomSend({ type: "AYA_NEXT_TURN" })
+    );
+  }
+
+  if (rs.gameType === "herd_mentality" && rs.herdMentality) {
+    const hm = rs.herdMentality;
+    document.getElementById("room-hm-open-standings")?.addEventListener("click", () => {
+      showHerdStandingsModal({
+        players: hm.players,
+        winTargetCows: hm.winTargetCows,
+        pinkCowHolderId: hm.pinkCowHolderId,
+        myPlayerId: rs.myPlayerId
+      });
+    });
+    document.getElementById("room-hm-tap-cow")?.addEventListener("click", () =>
+      actions.roomTriggerManualMoo()
+    );
+    document.getElementById("room-hm-toggle-moo")?.addEventListener("click", () =>
+      actions.roomToggleMoo()
+    );
+
+    const ansInput = document.getElementById("room-hm-answer-input");
+    ansInput?.addEventListener("input", (e) => {
+      state.room.hmAnswerDraft = e.target.value;
+      const submitBtn = document.getElementById("room-hm-submit-answer");
+      if (submitBtn) submitBtn.disabled = !e.target.value.trim();
+    });
+    ansInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && state.room.hmAnswerDraft.trim()) {
+        e.preventDefault();
+        actions.roomSend({
+          type: "HM_SUBMIT_ANSWER",
+          answer: state.room.hmAnswerDraft.trim()
+        });
+      }
+    });
+    document.getElementById("room-hm-submit-answer")?.addEventListener("click", () => {
+      const clean = (state.room.hmAnswerDraft || "").trim();
+      if (clean) actions.roomSend({ type: "HM_SUBMIT_ANSWER", answer: clean });
+    });
+
+    container.querySelectorAll("[data-room-hm-merge-grp]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.roomSelectHmMergeGroup(btn.getAttribute("data-room-hm-merge-grp"))
+      );
+    });
+    container.querySelectorAll("[data-room-hm-split]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const raw = btn.getAttribute("data-room-hm-split") || "";
+        const [groupId, playerId] = raw.split("|");
+        if (groupId && playerId) {
+          actions.roomSend({ type: "HM_SPLIT_ANSWER", groupId, playerId });
+        }
+      });
+    });
+    document.getElementById("room-hm-confirm-round")?.addEventListener("click", () =>
+      actions.roomSend({ type: "HM_CONFIRM_ROUND" })
+    );
+    document.getElementById("room-hm-next-round")?.addEventListener("click", () =>
+      actions.roomSend({ type: "HM_NEXT_ROUND" })
     );
   }
 

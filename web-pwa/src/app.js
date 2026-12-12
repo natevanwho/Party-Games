@@ -2,6 +2,8 @@ import { BUILT_IN_PACKS } from "./catalog.js";
 import {
   ACT_YOUR_AGE_HAND_SIZE,
   GameMode,
+  HERD_DEFAULT_WIN_TARGET,
+  HERD_MIN_PLAYERS,
   JustOneDeckLengthMode,
   JustOneInputMode,
   MAX_ACT_YOUR_AGE,
@@ -18,18 +20,22 @@ import {
   applyJustOneScoreStep,
   areJustOneWordsSimilar,
   autoFlagDuplicateClues,
+  buildInitialHerdAnswerGroups,
   buildShuffledAgeDeck,
   buildShuffledEmpireList,
   dealMafiaPlayers,
   dealWerewolfGame,
+  evaluateHerdRound,
   evaluateMafiaWinner,
   evaluateWerewolfGameResult,
   getCanonicalWerewolfNightQueue,
   getPackItemCount,
+  isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne,
   isSingleWordClueValid,
   maxAllowedMafiaCount,
+  mergeHerdGroups,
   orderByOldestDateBlocksShuffled,
   pickImposterPrompt,
   playCardAndDrawReplacement,
@@ -41,6 +47,7 @@ import {
   resolveMafiaNight,
   scoreActYourAgeTurn,
   shuffleArray,
+  splitHerdMemberFromGroup,
   validateEmpireFakeNames,
   validateMafiaRoleConfig,
   validateWerewolfSetup
@@ -57,6 +64,7 @@ import {
 } from "./room-client.js";
 import {
   determineRoomChimeType,
+  playRandomPinkCowMoo,
   playRoomChime,
   triggerRoomHaptic,
   unlockRoomAudio
@@ -68,6 +76,11 @@ import {
   extractActYourAgeCards,
   renderActYourAgeScreen
 } from "./views/act-your-age.js";
+import {
+  bindHerdMentalityEvents,
+  extractHerdMentalityQuestions,
+  renderHerdMentalityScreen
+} from "./views/herd-mentality.js";
 import { bindGuideButtons, showToast } from "./views/components.js";
 import { bindEmpireEvents, renderEmpireScreen } from "./views/empire.js";
 import { bindHomeEvents, renderHomeScreen } from "./views/home.js";
@@ -100,9 +113,11 @@ let werewolfSpeechToken = 0;
 let werewolfPendingCueContinuation = null;
 let roomSocketClient = null;
 let lastRoomTurnKey = "";
+let pinkCowRandomMooTimerId = null;
+let pinkCowAnimTimerId = null;
 
 const state = {
-  route: "home", // "home" | "packs" | "imposter" | "just-one" | "empire" | "mafia" | "act-your-age"
+  route: "home", // "home" | "packs" | "imposter" | "just-one" | "act-your-age" | "herd-mentality" | "empire" | "mafia" | "room"
   packsFilterTarget: "ALL",
   packsFilterMode: "ALL",
   syncStatus: {
@@ -129,7 +144,8 @@ const state = {
       relayUrl: DEFAULT_ROOM_RELAY_URL,
       guestBaseUrl: "",
       soundEnabled: true,
-      hapticsEnabled: true
+      hapticsEnabled: true,
+      mooEnabled: true
     },
     werewolfVoiceConfig: {
       geminiVoiceEnabled: false,
@@ -152,7 +168,10 @@ const state = {
     joClueDrafts: ["", ""],
     ayaSelectedCardId: null,
     ayaGuessDraft: "",
-    ayaRecapExpanded: false
+    ayaRecapExpanded: false,
+    hmAnswerDraft: "",
+    hmSelectedMergeGroupId: null,
+    isMooing: false
   },
   allPacks: [],
   recentlyUsedImposterKeys: [],
@@ -285,6 +304,30 @@ const state = {
     recapExpanded: false,
     lastTurnResult: null
   },
+  herdMentality: {
+    phase: "SETUP",
+    playStyle: "OWN_DEVICE",
+    hostNameInput: "",
+    circlePlayers: [],
+    playerNameInput: "",
+    selectedPackIds: new Set(),
+    inputError: null,
+    players: [],
+    winTargetCows: HERD_DEFAULT_WIN_TARGET,
+    pinkCowHolderId: null,
+    deckQueue: [],
+    roundNumber: 1,
+    currentCard: null,
+    handoffIndex: 0,
+    submittedAnswersByPlayerId: {},
+    answerDraft: "",
+    answerGroups: [],
+    selectedMergeGroupId: null,
+    lastRoundResult: null,
+    winnerPlayerId: null,
+    history: [],
+    isMooing: false
+  },
   werewolf: {
     phase: "SETUP",
     circlePlayers: [],
@@ -341,6 +384,7 @@ function syncPackSelections() {
     .filter((p) => isPackForImposter(p) && p.mode === GameMode.QUESTIONS && getPackItemCount(p) > 0)
     .map((p) => p.id);
   const joIds = state.allPacks.filter((p) => isPackForJustOne(p) && getPackItemCount(p) > 0).map((p) => p.id);
+  const hmIds = state.allPacks.filter((p) => isPackForHerdMentality(p) && getPackItemCount(p) > 0).map((p) => p.id);
 
   const keepValid = (current, validList) => {
     const validSet = new Set(validList);
@@ -351,6 +395,7 @@ function syncPackSelections() {
   state.imposter.selectedWordPackIds = keepValid(state.imposter.selectedWordPackIds, impWordIds);
   state.imposter.selectedQuestionPackIds = keepValid(state.imposter.selectedQuestionPackIds, impQIds);
   state.justOne.selectedWordPackIds = keepValid(state.justOne.selectedWordPackIds, joIds);
+  state.herdMentality.selectedPackIds = keepValid(state.herdMentality.selectedPackIds, hmIds);
 }
 
 function persist() {
@@ -509,12 +554,74 @@ function startWerewolfNightPass(stage, playerIndex) {
   speakWerewolf(`Pass the device to ${player.name}.`);
 }
 
+function stopPinkCowMooTimer() {
+  if (pinkCowRandomMooTimerId) {
+    clearTimeout(pinkCowRandomMooTimerId);
+    pinkCowRandomMooTimerId = null;
+  }
+  if (pinkCowAnimTimerId) {
+    clearTimeout(pinkCowAnimTimerId);
+    pinkCowAnimTimerId = null;
+  }
+  state.room.isMooing = false;
+  state.herdMentality.isMooing = false;
+}
+
+function triggerPinkCowMooUi(target = "room") {
+  const mooAllowed = state.persisted.roomConfig?.mooEnabled !== false;
+  const haptics = state.persisted.roomConfig?.hapticsEnabled !== false;
+  const res = mooAllowed
+    ? playRandomPinkCowMoo({ haptics })
+    : { played: false, durationMs: 900 };
+
+  if (target === "room") state.room.isMooing = true;
+  else state.herdMentality.isMooing = true;
+  render();
+
+  if (pinkCowAnimTimerId) clearTimeout(pinkCowAnimTimerId);
+  pinkCowAnimTimerId = setTimeout(() => {
+    state.room.isMooing = false;
+    state.herdMentality.isMooing = false;
+    if (state.route === "room" || state.route === "herd-mentality") render();
+  }, Math.max(900, Math.min(2000, (res.durationMs ?? 1100) + 150)));
+}
+
+function scheduleRandomRoomMooLoop() {
+  if (pinkCowRandomMooTimerId) clearTimeout(pinkCowRandomMooTimerId);
+  const rs = state.room.roomState;
+  const hm = rs?.herdMentality;
+  const mooEnabled = state.persisted.roomConfig?.mooEnabled !== false;
+  if (
+    !hm ||
+    !hm.isMePinkCowHolder ||
+    hm.phase === "GAME_OVER" ||
+    rs.status !== "PLAYING" ||
+    !mooEnabled
+  ) {
+    return;
+  }
+  const delayMs = 12000 + Math.floor(Math.random() * 14000);
+  pinkCowRandomMooTimerId = setTimeout(() => {
+    const curHm = state.room.roomState?.herdMentality;
+    if (
+      curHm &&
+      curHm.isMePinkCowHolder &&
+      curHm.phase !== "GAME_OVER" &&
+      state.persisted.roomConfig?.mooEnabled !== false
+    ) {
+      triggerPinkCowMooUi("room");
+      scheduleRandomRoomMooLoop();
+    }
+  }, delayMs);
+}
+
 function stopAllTimers() {
   stopImposterTimer();
   stopMafiaTimer();
   stopWerewolfNightTimer();
   stopWerewolfDayTimer();
   stopWerewolfSpeech();
+  stopPinkCowMooTimer();
 }
 
 function startWerewolfDayTimerInterval() {
@@ -1980,6 +2087,250 @@ const actions = {
     render();
   },
 
+  // ==================== HERD MENTALITY ====================
+  hmSetPlayStyle(style) {
+    state.herdMentality.playStyle = style;
+    if (style === "OWN_DEVICE" && !state.herdMentality.hostNameInput.trim()) {
+      state.herdMentality.hostNameInput = state.persisted.recentPlayers?.[0] ?? "";
+    }
+    render();
+  },
+  async hmOpenQrRoom() {
+    const relayUrl = getEffectiveRoomRelayUrl();
+    const hostName = (state.herdMentality.hostNameInput || "").trim();
+    const pool = extractHerdMentalityQuestions(state.allPacks, state.herdMentality.selectedPackIds);
+    if (!relayUrl || !hostName || pool.length < 1 || state.room.isConnecting) return;
+    await hostCreateAndConnectRoom({ gameType: "herd_mentality", hostName, relayUrl });
+  },
+  hmSetPlayerInput(val) {
+    state.herdMentality.playerNameInput = val;
+    state.herdMentality.inputError = null;
+  },
+  hmAddPlayerFromInput() {
+    const raw = state.herdMentality.playerNameInput.trim();
+    if (!raw) {
+      state.herdMentality.inputError = "Enter a player name first.";
+      render();
+      return;
+    }
+    actions.hmAddPlayer(raw, true);
+  },
+  hmAddPlayer(name, clearInput = false) {
+    const clean = (name ?? "").trim();
+    if (!clean) return;
+    if (state.herdMentality.circlePlayers.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      state.herdMentality.inputError = `${clean} is already in the herd.`;
+      render();
+      return;
+    }
+    if (state.herdMentality.circlePlayers.length >= 20) {
+      state.herdMentality.inputError = "Maximum 20 players reached.";
+      render();
+      return;
+    }
+    state.herdMentality.circlePlayers = [...state.herdMentality.circlePlayers, clean];
+    if (clearInput) state.herdMentality.playerNameInput = "";
+    state.herdMentality.inputError = null;
+    render();
+  },
+  hmLoadAllRecent() {
+    state.herdMentality.circlePlayers = [...(state.persisted.recentPlayers ?? [])].slice(0, 20);
+    state.herdMentality.inputError = null;
+    render();
+  },
+  hmMovePlayer(index, delta) {
+    const next = index + delta;
+    if (next < 0 || next >= state.herdMentality.circlePlayers.length) return;
+    const copy = [...state.herdMentality.circlePlayers];
+    const [item] = copy.splice(index, 1);
+    copy.splice(next, 0, item);
+    state.herdMentality.circlePlayers = copy;
+    render();
+  },
+  hmRemovePlayer(index) {
+    const copy = [...state.herdMentality.circlePlayers];
+    copy.splice(index, 1);
+    state.herdMentality.circlePlayers = copy;
+    render();
+  },
+  hmClearPlayers() {
+    state.herdMentality.circlePlayers = [];
+    render();
+  },
+  hmTogglePack(id) {
+    if (state.herdMentality.selectedPackIds.has(id)) {
+      state.herdMentality.selectedPackIds.delete(id);
+    } else {
+      state.herdMentality.selectedPackIds.add(id);
+    }
+    render();
+  },
+  hmGetOrderedQuestions() {
+    const raw = extractHerdMentalityQuestions(state.allPacks, state.herdMentality.selectedPackIds);
+    return orderByOldestDateBlocksShuffled({
+      candidates: raw.map((q) => ({
+        value: q,
+        promptKey: `W:${q.id}`,
+        addedAtMs: resolveItemAddedAtMs(q)
+      })),
+      playedKeys: state.persisted.playedKeys
+    });
+  },
+  hmStartGame() {
+    const hm = state.herdMentality;
+    if (hm.circlePlayers.length < HERD_MIN_PLAYERS) return;
+    const ordered = actions.hmGetOrderedQuestions();
+    if (!ordered.length) {
+      showToast("Select at least one Herd Mentality question pack.");
+      return;
+    }
+    unlockRoomAudio();
+    stopPinkCowMooTimer();
+    recordRecentPlayers(hm.circlePlayers);
+
+    const firstCard = ordered[0];
+    recordPlayedKey(`W:${firstCard.id}`);
+    hm.players = hm.circlePlayers.map((name, idx) => ({
+      id: `hm_p_${idx}`,
+      name,
+      circleIndex: idx,
+      cows: 0,
+      roundsWon: 0,
+      pinkCowPickups: 0
+    }));
+    hm.winTargetCows = HERD_DEFAULT_WIN_TARGET;
+    hm.pinkCowHolderId = null;
+    hm.deckQueue = ordered.slice(1);
+    hm.roundNumber = 1;
+    hm.currentCard = firstCard;
+    hm.handoffIndex = 0;
+    hm.submittedAnswersByPlayerId = {};
+    hm.answerDraft = "";
+    hm.answerGroups = [];
+    hm.selectedMergeGroupId = null;
+    hm.lastRoundResult = null;
+    hm.winnerPlayerId = null;
+    hm.history = [];
+    hm.phase = "PASS_HANDOFF";
+    render();
+  },
+  hmOpenPassInput() {
+    unlockRoomAudio();
+    state.herdMentality.answerDraft = "";
+    state.herdMentality.phase = "PASS_INPUT";
+    render();
+  },
+  hmSetAnswerDraft(val) {
+    state.herdMentality.answerDraft = val;
+  },
+  hmSubmitPassAnswer() {
+    const hm = state.herdMentality;
+    const active = hm.players[hm.handoffIndex];
+    const clean = (hm.answerDraft || "").trim();
+    if (!active || !clean) return;
+    hm.submittedAnswersByPlayerId = {
+      ...hm.submittedAnswersByPlayerId,
+      [active.id]: clean
+    };
+    hm.answerDraft = "";
+    if (hm.handoffIndex + 1 < hm.players.length) {
+      hm.handoffIndex += 1;
+      hm.phase = "PASS_HANDOFF";
+    } else {
+      const submissions = hm.players.map((p) => ({
+        playerId: p.id,
+        playerName: p.name,
+        rawAnswer: hm.submittedAnswersByPlayerId[p.id] ?? ""
+      }));
+      hm.answerGroups = buildInitialHerdAnswerGroups(submissions);
+      hm.selectedMergeGroupId = null;
+      hm.phase = "REVIEW_ANSWERS";
+    }
+    render();
+  },
+  hmSelectMergeGroup(groupId) {
+    const hm = state.herdMentality;
+    if (!hm.selectedMergeGroupId) {
+      hm.selectedMergeGroupId = groupId;
+      render();
+      return;
+    }
+    if (hm.selectedMergeGroupId === groupId) {
+      hm.selectedMergeGroupId = null;
+      render();
+      return;
+    }
+    hm.answerGroups = mergeHerdGroups(hm.answerGroups, hm.selectedMergeGroupId, groupId);
+    hm.selectedMergeGroupId = null;
+    render();
+  },
+  hmSplitGroupMember(groupId, playerId) {
+    const hm = state.herdMentality;
+    hm.answerGroups = splitHerdMemberFromGroup(hm.answerGroups, groupId, playerId);
+    hm.selectedMergeGroupId = null;
+    render();
+  },
+  hmConfirmRound() {
+    const hm = state.herdMentality;
+    unlockRoomAudio();
+    const res = evaluateHerdRound({
+      groups: hm.answerGroups,
+      currentPinkCowHolderId: hm.pinkCowHolderId,
+      players: hm.players,
+      winTargetCows: hm.winTargetCows
+    });
+    const winnerSet = new Set(res.cowWinnerIds);
+    hm.players = hm.players.map((p) => ({
+      ...p,
+      cows: p.cows + (winnerSet.has(p.id) ? 1 : 0),
+      roundsWon: p.roundsWon + (winnerSet.has(p.id) ? 1 : 0),
+      pinkCowPickups: p.pinkCowPickups + (res.pinkCowChanged && p.id === res.pinkCowRecipientId ? 1 : 0)
+    }));
+    hm.pinkCowHolderId = res.nextPinkCowHolderId;
+    hm.winTargetCows = res.nextWinTargetCows;
+    hm.winnerPlayerId = res.winnerPlayerId;
+    hm.lastRoundResult = {
+      ...res,
+      roundNumber: hm.roundNumber,
+      winTargetAfter: res.nextWinTargetCows
+    };
+    hm.history = [...hm.history, hm.lastRoundResult];
+    hm.phase = res.winnerPlayerId ? "GAME_OVER" : "ROUND_RESULTS";
+    if (res.pinkCowChanged) {
+      triggerPinkCowMooUi("pass");
+    } else {
+      render();
+    }
+  },
+  hmNextRound() {
+    const hm = state.herdMentality;
+    if (hm.deckQueue.length === 0) {
+      hm.deckQueue = actions.hmGetOrderedQuestions();
+    }
+    const nextCard = hm.deckQueue[0];
+    hm.deckQueue = hm.deckQueue.slice(1);
+    if (nextCard) recordPlayedKey(`W:${nextCard.id}`);
+    hm.roundNumber += 1;
+    hm.currentCard = nextCard;
+    hm.handoffIndex = 0;
+    hm.submittedAnswersByPlayerId = {};
+    hm.answerDraft = "";
+    hm.answerGroups = [];
+    hm.selectedMergeGroupId = null;
+    hm.lastRoundResult = null;
+    hm.phase = "PASS_HANDOFF";
+    render();
+  },
+  hmTriggerManualMoo() {
+    unlockRoomAudio();
+    triggerPinkCowMooUi("pass");
+  },
+  hmResetToSetup() {
+    stopPinkCowMooTimer();
+    state.herdMentality.phase = "SETUP";
+    render();
+  },
+
   // ==================== ONE NIGHT ULTIMATE WEREWOLF ====================
   onuwSetPlayerInput(val) {
     state.werewolf.playerNameInput = val;
@@ -2519,7 +2870,9 @@ const actions = {
   // ==================== PACKS & GITHUB SYNC ====================
   packsSetFilterTarget(target) {
     state.packsFilterTarget = target;
-    if (target === "ACT_YOUR_AGE") state.packsFilterMode = "ALL";
+    if (target === "ACT_YOUR_AGE" || target === "HERD_MENTALITY") {
+      state.packsFilterMode = "ALL";
+    }
     render();
   },
   packsToggleFilterMode(mode) {
@@ -2675,6 +3028,50 @@ const actions = {
     showToast(next ? "Room vibration enabled" : "Room vibration off");
     render();
   },
+  roomToggleMoo() {
+    const next = state.persisted.roomConfig?.mooEnabled === false;
+    state.persisted.roomConfig = {
+      ...state.persisted.roomConfig,
+      mooEnabled: next
+    };
+    persist();
+    unlockRoomAudio();
+    if (next) {
+      if (state.route === "room" && state.room.roomState?.herdMentality?.isMePinkCowHolder) {
+        triggerPinkCowMooUi("room");
+        scheduleRandomRoomMooLoop();
+      } else if (state.route === "herd-mentality" && state.herdMentality.pinkCowHolderId) {
+        triggerPinkCowMooUi("pass");
+      }
+    } else {
+      stopPinkCowMooTimer();
+    }
+    showToast(next ? "Pink Cow Moo sounds enabled" : "Pink Cow Moo sounds muted");
+    render();
+  },
+  roomTriggerManualMoo() {
+    unlockRoomAudio();
+    triggerPinkCowMooUi("room");
+  },
+  roomSelectHmMergeGroup(groupId) {
+    const prev = state.room.hmSelectedMergeGroupId;
+    if (!prev) {
+      state.room.hmSelectedMergeGroupId = groupId;
+      render();
+      return;
+    }
+    if (prev === groupId) {
+      state.room.hmSelectedMergeGroupId = null;
+      render();
+      return;
+    }
+    state.room.hmSelectedMergeGroupId = null;
+    actions.roomSend({
+      type: "HM_MERGE_GROUPS",
+      sourceGroupId: prev,
+      targetGroupId: groupId
+    });
+  },
   roomRerender() {
     render();
   },
@@ -2744,6 +3141,17 @@ const actions = {
         rotations: state.actYourAge.rotationsCount,
         cards
       });
+    } else if (rs.gameType === "herd_mentality") {
+      const questions = actions.hmGetOrderedQuestions().map((q) => ({
+        id: q.id,
+        category: q.category,
+        question: q.question,
+        addedAtMs: q.addedAtMs
+      }));
+      actions.roomSend({
+        type: "START_HERD_MENTALITY",
+        questions
+      });
     }
   },
   roomLeave(asHostEnd = false) {
@@ -2769,6 +3177,7 @@ function getEffectiveRoomRelayUrl() {
 }
 
 function resetRoomClientState(clearSavedSession = false) {
+  stopPinkCowMooTimer();
   roomSocketClient?.disconnect({ keepIntentional: true });
   if (clearSavedSession) clearRoomSession();
   state.room.isConnecting = false;
@@ -2780,6 +3189,8 @@ function resetRoomClientState(clearSavedSession = false) {
   state.room.ayaSelectedCardId = null;
   state.room.ayaGuessDraft = "";
   state.room.ayaRecapExpanded = false;
+  state.room.hmAnswerDraft = "";
+  state.room.hmSelectedMergeGroupId = null;
   lastRoomTurnKey = "";
 }
 
@@ -2837,6 +3248,8 @@ function ensureRoomClient() {
         ? `jo_${rs.justOne.cardNumberInGame}_${rs.justOne.phase}`
         : rs?.actYourAge
         ? `aya_${rs.actYourAge.turnNumber}_${rs.actYourAge.phase}`
+        : rs?.herdMentality
+        ? `hm_${rs.herdMentality.roundNumber}_${rs.herdMentality.phase}`
         : rs?.status || "";
       if (turnKey && turnKey !== lastRoomTurnKey) {
         lastRoomTurnKey = turnKey;
@@ -2845,7 +3258,22 @@ function ensureRoomClient() {
         state.room.ayaGuessDraft =
           rs?.actYourAge?.mySubmittedGuess != null ? String(rs.actYourAge.mySubmittedGuess) : "";
         state.room.ayaRecapExpanded = false;
+        state.room.hmAnswerDraft = rs?.herdMentality?.mySubmittedAnswer ?? "";
+        state.room.hmSelectedMergeGroupId = null;
       }
+
+      const wasPinkHolder = Boolean(prevRs?.herdMentality?.isMePinkCowHolder);
+      const isNowPinkHolder = Boolean(rs?.herdMentality?.isMePinkCowHolder);
+      const hmPlaying = rs?.status === "PLAYING" && rs?.herdMentality && rs.herdMentality.phase !== "GAME_OVER";
+      if (!hmPlaying || !isNowPinkHolder) {
+        stopPinkCowMooTimer();
+      } else if (!wasPinkHolder && isNowPinkHolder) {
+        triggerPinkCowMooUi("room");
+        scheduleRandomRoomMooLoop();
+      } else if (isNowPinkHolder && !pinkCowRandomMooTimerId) {
+        scheduleRandomRoomMooLoop();
+      }
+
       if (state.route === "room") {
         render();
       }
@@ -2910,6 +3338,7 @@ function render() {
   else if (state.route === "empire") html = renderEmpireScreen(state);
   else if (state.route === "mafia") html = renderMafiaScreen(state);
   else if (state.route === "act-your-age") html = renderActYourAgeScreen(state);
+  else if (state.route === "herd-mentality") html = renderHerdMentalityScreen(state);
   else if (state.route === "werewolf") html = renderWerewolfScreen(state);
   else if (state.route === "room") html = renderRoomScreen(state);
 
@@ -2927,6 +3356,7 @@ function render() {
   else if (state.route === "empire") bindEmpireEvents(appRoot, state, actions);
   else if (state.route === "mafia") bindMafiaEvents(appRoot, state, actions);
   else if (state.route === "act-your-age") bindActYourAgeEvents(appRoot, state, actions);
+  else if (state.route === "herd-mentality") bindHerdMentalityEvents(appRoot, state, actions);
   else if (state.route === "werewolf") bindWerewolfEvents(appRoot, state, actions);
   else if (state.route === "room") bindRoomEvents(appRoot, state, actions);
 

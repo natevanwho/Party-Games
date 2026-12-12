@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
 import com.example.data.local.DEFAULT_ROOM_RELAY_URL
 import com.example.data.model.ActYourAgeQuestionCard
+import com.example.data.model.HerdMentalityPromptCard
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.WordItem
 import com.example.data.repository.GameRepository
@@ -152,6 +153,20 @@ class RoomHostViewModel(
         )
     }
 
+    suspend fun openHerdMentalityRoom(
+        hostName: String,
+        questions: List<HerdMentalityPromptCard>
+    ): Boolean {
+        val cleanHost = hostName.trim().ifEmpty { "Host" }
+        return openRoomInternal(
+            hostName = cleanHost,
+            deck = PendingRoomDeckConfig(
+                gameType = RoomGameType.HERD_MENTALITY,
+                herdQuestions = questions
+            )
+        )
+    }
+
     private suspend fun openRoomInternal(
         hostName: String,
         deck: PendingRoomDeckConfig
@@ -263,6 +278,23 @@ class RoomHostViewModel(
                         .put("cards", cardsArray)
                 )
             }
+            RoomGameType.HERD_MENTALITY -> {
+                val questionsArray = JSONArray()
+                deck.herdQuestions.forEach { q ->
+                    questionsArray.put(
+                        JSONObject()
+                            .put("id", q.id)
+                            .put("category", q.category)
+                            .put("question", q.question)
+                            .put("addedAtMs", q.addedAtMs)
+                    )
+                }
+                socketClient.sendCommand(
+                    JSONObject()
+                        .put("type", "START_HERD_MENTALITY")
+                        .put("questions", questionsArray)
+                )
+            }
         }
         _uiState.update { it.copy(unlockedSecretKey = null) }
     }
@@ -356,6 +388,44 @@ class RoomHostViewModel(
     fun ayaNextTurn() {
         _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "AYA_NEXT_TURN"))
+    }
+
+    // ==================== HERD MENTALITY COMMANDS ====================
+
+    fun hmSubmitAnswer(answer: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "HM_SUBMIT_ANSWER").put("answer", answer.trim())
+        )
+    }
+
+    fun hmForceToReview() {
+        socketClient.sendCommand(JSONObject().put("type", "HM_FORCE_TO_REVIEW"))
+    }
+
+    fun hmMergeGroups(sourceGroupId: String, targetGroupId: String) {
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "HM_MERGE_GROUPS")
+                .put("sourceGroupId", sourceGroupId)
+                .put("targetGroupId", targetGroupId)
+        )
+    }
+
+    fun hmSplitAnswer(groupId: String, playerId: String) {
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "HM_SPLIT_ANSWER")
+                .put("groupId", groupId)
+                .put("playerId", playerId)
+        )
+    }
+
+    fun hmConfirmRound() {
+        socketClient.sendCommand(JSONObject().put("type", "HM_CONFIRM_ROUND"))
+    }
+
+    fun hmNextRound() {
+        socketClient.sendCommand(JSONObject().put("type", "HM_NEXT_ROUND"))
     }
 
     fun endRoomAndLeave() {

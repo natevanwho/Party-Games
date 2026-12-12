@@ -211,3 +211,110 @@ test("Act Your Age room protects secret age/hands, enforces circle Q&A order, an
   assert.equal(scores.Bob, 1);
   assert.equal(scores.Carol, 0);
 });
+
+test("Herd Mentality room handles grouping, host merge/split, Pink Cow transfer, win block, and tiebreaker", () => {
+  const room = createInitialRoomState({
+    roomCode: "MOOO",
+    gameType: "herd_mentality",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+
+  const questions = Array.from({ length: 10 }, (_, i) => ({
+    id: `hm_${i}`,
+    category: "Herd Mentality",
+    question: `Consensus prompt #${i + 1}?`
+  }));
+
+  applyRoomCommand(room, hostToken, {
+    type: "START_HERD_MENTALITY",
+    winTargetCows: 8,
+    questions
+  });
+  assert.equal(room.herdMentality.phase, "WRITE_ANSWERS");
+  assert.equal(room.herdMentality.roundNumber, 1);
+
+  // Force to review throws if fewer than 2 answers submitted
+  applyRoomCommand(room, hostToken, { type: "HM_SUBMIT_ANSWER", answer: "Pepperoni" });
+  assert.throws(
+    () => applyRoomCommand(room, hostToken, { type: "HM_FORCE_TO_REVIEW" }),
+    /Wait for at least 2 players/i
+  );
+
+  // Force to review works once 2+ answers submitted, then also test normal auto-advance on all submitted
+  applyRoomCommand(room, bob.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "pepperoni" });
+  applyRoomCommand(room, carol.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Pineapple" });
+  assert.equal(room.herdMentality.phase, "REVIEW_ANSWERS");
+
+  // Auto-grouped into 2 groups: Pepperoni (2) & Pineapple (1)
+  const reviewHost = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(reviewHost.herdMentality.answerGroups.length, 2);
+  assert.equal(reviewHost.herdMentality.liveEvaluation.pinkCowRecipientId, carol.playerId);
+
+  // Split Pepperoni group -> 3 groups (majority disappears, 3 solos -> no pink cow recipient)
+  const pepperoniGroup = reviewHost.herdMentality.answerGroups.find((g) => g.members.length === 2);
+  applyRoomCommand(room, hostToken, {
+    type: "HM_SPLIT_ANSWER",
+    groupId: pepperoniGroup.groupId,
+    playerId: bob.playerId
+  });
+  const afterSplit = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(afterSplit.herdMentality.answerGroups.length, 3);
+  assert.equal(afterSplit.herdMentality.liveEvaluation.allUnique, true);
+  assert.equal(afterSplit.herdMentality.liveEvaluation.pinkCowRecipientId, null);
+
+  // Host merges Alice and Bob back together
+  const aliceGroup = afterSplit.herdMentality.answerGroups.find((g) =>
+    g.members.some((m) => m.playerId === room.hostPlayerId)
+  );
+  const bobGroup = afterSplit.herdMentality.answerGroups.find((g) =>
+    g.members.some((m) => m.playerId === bob.playerId)
+  );
+  applyRoomCommand(room, hostToken, {
+    type: "HM_MERGE_GROUPS",
+    sourceGroupId: bobGroup.groupId,
+    targetGroupId: aliceGroup.groupId
+  });
+  const afterMerge = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(afterMerge.herdMentality.answerGroups.length, 2);
+  assert.equal(afterMerge.herdMentality.liveEvaluation.pinkCowRecipientId, carol.playerId);
+
+  // Confirm Round -> Alice & Bob earn 1 cow; Carol gets Pink Cow
+  applyRoomCommand(room, hostToken, { type: "HM_CONFIRM_ROUND" });
+  assert.equal(room.herdMentality.phase, "ROUND_RESULTS");
+  const carolView = projectRoomForSeat(room, carol.playerId);
+  const bobView = projectRoomForSeat(room, bob.playerId);
+  assert.equal(carolView.herdMentality.isMePinkCowHolder, true);
+  assert.equal(bobView.herdMentality.isMePinkCowHolder, false);
+  assert.equal(bobView.herdMentality.pinkCowHolderName, "Carol");
+
+  // Advance to Round 2
+  applyRoomCommand(room, hostToken, { type: "HM_NEXT_ROUND" });
+  assert.equal(room.herdMentality.phase, "WRITE_ANSWERS");
+  assert.equal(room.herdMentality.roundNumber, 2);
+
+  // Simulate sudden death & win-blocker: set Alice=7, Bob=7, Carol=7 (Carol holds Pink Cow)
+  room.herdMentality.players = room.herdMentality.players.map((p) => ({ ...p, cows: 7 }));
+  // Alice & Bob submit "Tacos", Carol submits "Tacos" -> all match? Let's make Carol solo "Salad" -> Carol keeps Pink Cow and Alice+Bob hit 8!
+  applyRoomCommand(room, hostToken, { type: "HM_SUBMIT_ANSWER", answer: "Tacos" });
+  applyRoomCommand(room, bob.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Tacos" });
+  applyRoomCommand(room, carol.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Salad" });
+  applyRoomCommand(room, hostToken, { type: "HM_CONFIRM_ROUND" });
+  // Alice & Bob both at 8 without Pink Cow -> Sudden death bumps winTargetCows to 9!
+  assert.equal(room.herdMentality.phase, "ROUND_RESULTS");
+  assert.equal(room.herdMentality.winTargetCows, 9);
+  assert.equal(room.herdMentality.winnerPlayerId, null);
+
+  // Next round: Alice & Carol match "Coffee", Bob submits solo "Tea" -> Pink Cow moves to Bob, Carol stays 7, Alice hits 9 and wins!
+  applyRoomCommand(room, hostToken, { type: "HM_NEXT_ROUND" });
+  applyRoomCommand(room, hostToken, { type: "HM_SUBMIT_ANSWER", answer: "Coffee" });
+  applyRoomCommand(room, carol.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Coffee" });
+  applyRoomCommand(room, bob.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Tea" });
+  applyRoomCommand(room, hostToken, { type: "HM_CONFIRM_ROUND" });
+  assert.equal(room.herdMentality.phase, "GAME_OVER");
+  assert.equal(room.herdMentality.winnerPlayerId, room.hostPlayerId);
+});
+

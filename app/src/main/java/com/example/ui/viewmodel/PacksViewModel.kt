@@ -121,14 +121,15 @@ class PacksViewModel(
         initialMode: GameMode = GameMode.WORDS,
         initialTargetGame: PackTargetGame = PackTargetGame.SHARED
     ) {
-        val resolvedMode = if (initialTargetGame == PackTargetGame.ACT_YOUR_AGE) {
-            GameMode.AGE_QUESTIONS
-        } else {
-            initialMode
+        val resolvedMode = when (initialTargetGame) {
+            PackTargetGame.ACT_YOUR_AGE -> GameMode.AGE_QUESTIONS
+            PackTargetGame.HERD_MENTALITY -> GameMode.HERD_QUESTIONS
+            else -> initialMode
         }
         val resolvedTarget = when (resolvedMode) {
             GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
             GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+            GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
             GameMode.WORDS -> initialTargetGame
         }
         _editorState.value = PackEditorState(
@@ -193,7 +194,8 @@ class PacksViewModel(
                 val resolvedTarget = when (mode) {
                     GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
                     GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
-                    GameMode.WORDS -> if (it.targetGame == PackTargetGame.ACT_YOUR_AGE) {
+                    GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
+                    GameMode.WORDS -> if (it.targetGame == PackTargetGame.ACT_YOUR_AGE || it.targetGame == PackTargetGame.HERD_MENTALITY) {
                         PackTargetGame.SHARED
                     } else {
                         it.targetGame
@@ -235,10 +237,10 @@ class PacksViewModel(
         val word = state.newWordInput.trim()
         val category = state.defaultCategory.trim().ifEmpty { state.title.trim() }
         if (word.isEmpty()) {
-            val msg = if (state.mode == GameMode.AGE_QUESTIONS) {
-                "Enter an Act Your Age question to add."
-            } else {
-                "Enter a secret word to add."
+            val msg = when (state.mode) {
+                GameMode.AGE_QUESTIONS -> "Enter an Act Your Age question to add."
+                GameMode.HERD_QUESTIONS -> "Enter a Herd Mentality prompt to add."
+                else -> "Enter a secret word to add."
             }
             _editorState.update { it.copy(errorMessage = msg) }
             return

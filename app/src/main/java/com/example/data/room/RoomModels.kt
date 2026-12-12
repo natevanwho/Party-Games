@@ -8,11 +8,13 @@ import com.example.data.model.WordItem
 
 enum class RoomGameType(val wireValue: String) {
     JUST_ONE("just_one"),
-    ACT_YOUR_AGE("act_your_age");
+    ACT_YOUR_AGE("act_your_age"),
+    HERD_MENTALITY("herd_mentality");
 
     companion object {
         fun fromWire(value: String?): RoomGameType = when (value) {
             "act_your_age" -> ACT_YOUR_AGE
+            "herd_mentality" -> HERD_MENTALITY
             else -> JUST_ONE
         }
     }
@@ -164,6 +166,92 @@ data class ActYourAgeRoomProjection(
     val leaderboard: List<ActYourAgeRoomLeaderboardEntry>
 )
 
+data class HerdMentalityRoomPlayer(
+    val id: String,
+    val name: String,
+    val circleIndex: Int,
+    val cows: Int,
+    val roundsWon: Int,
+    val pinkCowPickups: Int,
+    val hasPinkCow: Boolean
+)
+
+data class HerdMentalityRoomSubmissionStatus(
+    val playerId: String,
+    val name: String,
+    val submitted: Boolean
+)
+
+data class HerdMentalityRoomAnswerMember(
+    val playerId: String,
+    val playerName: String,
+    val rawAnswer: String
+)
+
+data class HerdMentalityRoomAnswerGroup(
+    val groupId: String,
+    val displayLabel: String,
+    val members: List<HerdMentalityRoomAnswerMember>
+) {
+    val size: Int get() = members.size
+}
+
+data class HerdMentalityRoomLiveEval(
+    val winningGroupId: String?,
+    val winningLabel: String?,
+    val cowWinnerIds: List<String>,
+    val cowWinnerNames: List<String>,
+    val isMajorityTie: Boolean,
+    val allUnique: Boolean,
+    val pinkCowRecipientId: String?,
+    val pinkCowRecipientName: String?,
+    val nextPinkCowHolderId: String?,
+    val nextPinkCowHolderName: String?,
+    val pinkCowChanged: Boolean,
+    val soloAnswerPlayerIds: List<String>
+)
+
+data class HerdMentalityRoomRoundRecord(
+    val roundNumber: Int,
+    val question: String,
+    val winningGroupId: String?,
+    val winningLabel: String?,
+    val cowWinnerIds: List<String>,
+    val cowWinnerNames: List<String>,
+    val isMajorityTie: Boolean,
+    val allUnique: Boolean,
+    val pinkCowRecipientId: String?,
+    val pinkCowRecipientName: String?,
+    val pinkCowChanged: Boolean,
+    val pinkCowHolderIdAfter: String?,
+    val pinkCowHolderNameAfter: String?,
+    val tiebreakerTriggered: Boolean,
+    val winTargetAfter: Int,
+    val groupsSummary: List<String>
+)
+
+data class HerdMentalityRoomProjection(
+    val phase: String,
+    val roundNumber: Int,
+    val winTargetCows: Int,
+    val questionId: String,
+    val questionCategory: String,
+    val question: String,
+    val pinkCowHolderId: String?,
+    val pinkCowHolderName: String?,
+    val isMePinkCowHolder: Boolean,
+    val players: List<HerdMentalityRoomPlayer>,
+    val submissionStatuses: List<HerdMentalityRoomSubmissionStatus>,
+    val hasSubmitted: Boolean,
+    val mySubmittedAnswer: String?,
+    val answerGroups: List<HerdMentalityRoomAnswerGroup>,
+    val liveEvaluation: HerdMentalityRoomLiveEval?,
+    val lastRoundResult: HerdMentalityRoomRoundRecord?,
+    val winnerPlayerId: String?,
+    val winnerName: String?,
+    val history: List<HerdMentalityRoomRoundRecord>
+)
+
 data class RoomStateProjection(
     val roomCode: String,
     val gameType: RoomGameType,
@@ -174,7 +262,8 @@ data class RoomStateProjection(
     val isHost: Boolean,
     val seats: List<RoomSeat>,
     val justOne: JustOneRoomProjection?,
-    val actYourAge: ActYourAgeRoomProjection?
+    val actYourAge: ActYourAgeRoomProjection?,
+    val herdMentality: HerdMentalityRoomProjection? = null
 )
 
 data class PendingRoomDeckConfig(
@@ -182,7 +271,8 @@ data class PendingRoomDeckConfig(
     val justOneDeckLengthMode: JustOneDeckLengthMode = JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS,
     val justOneWords: List<WordItem> = emptyList(),
     val actYourAgeRotations: Int = 3,
-    val actYourAgeCards: List<ActYourAgeQuestionCard> = emptyList()
+    val actYourAgeCards: List<ActYourAgeQuestionCard> = emptyList(),
+    val herdQuestions: List<com.example.data.model.HerdMentalityPromptCard> = emptyList()
 )
 
 fun normalizeRelayHttpUrl(raw: String): String {

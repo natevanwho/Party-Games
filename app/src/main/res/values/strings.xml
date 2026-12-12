@@ -59,4 +59,7 @@
     <string name="werewolf_title">One Night Werewolf</string>
     <string name="werewolf_subtitle">No-moderator audio host · N + 3 role deck</string>
     <string name="werewolf_deal_roles">Deal Roles</string>
+    <string name="herd_mentality_title">Herd Mentality</string>
+    <string name="herd_mentality_subtitle">Think like the herd · 8 cows wins · Dodge the Pink Cow</string>
+    <string name="herd_mentality_start">Start Herd Mentality</string>
 </resources>

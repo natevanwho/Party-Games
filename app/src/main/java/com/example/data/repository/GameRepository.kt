@@ -21,6 +21,7 @@ import com.example.data.model.QuestionItem
 import com.example.data.model.WordItem
 import com.example.data.model.clueStemKey
 import com.example.data.model.isActYourAgeQuestionValid
+import com.example.data.model.isHerdMentalityQuestionValid
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import com.example.data.model.parseRemoteCatalogTimestampMs
@@ -237,6 +238,25 @@ class GameRepository(private val dao: ImposterDao) {
                             addedItemsTotal += newAgePrompts.size
                             updatedPacksTotal++
                         }
+                    } else if (localPack.mode == GameMode.HERD_QUESTIONS && remotePack.mode == GameMode.HERD_QUESTIONS) {
+                        val newHerdPrompts = filterUnseenRemoteHerdQuestions(
+                            existingPack = localPack,
+                            remoteQuestions = remotePack.words,
+                            fallbackTimestampMs = now
+                        ).map { it.copy(category = categoryLabel) }
+
+                        if (newHerdPrompts.isNotEmpty()) {
+                            appendItemsToPack(
+                                pack = localPack,
+                                newWords = newHerdPrompts,
+                                newQuestions = emptyList()
+                            )
+                            val refreshedPack = localPack.copy(wordItems = localPack.wordItems + newHerdPrompts)
+                            val idx = dynamicPacks.indexOfFirst { it.id == localPack.id }
+                            if (idx >= 0) dynamicPacks[idx] = refreshedPack
+                            addedItemsTotal += newHerdPrompts.size
+                            updatedPacksTotal++
+                        }
                     } else if (localPack.mode == GameMode.QUESTIONS && remotePack.mode == GameMode.QUESTIONS) {
                         val newQuestions = filterUnseenRemoteQuestions(
                             existingPack = localPack,
@@ -310,6 +330,7 @@ class GameRepository(private val dao: ImposterDao) {
         val resolvedTarget = when (mode) {
             GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
             GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+            GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
             GameMode.WORDS -> targetGame
         }
         val packEntity = CustomPackEntity(
@@ -321,7 +342,8 @@ class GameRepository(private val dao: ImposterDao) {
         )
         val itemEntities = when (mode) {
             GameMode.WORDS,
-            GameMode.AGE_QUESTIONS -> wordItems.map {
+            GameMode.AGE_QUESTIONS,
+            GameMode.HERD_QUESTIONS -> wordItems.map {
                 CustomPromptItemEntity(
                     packId = packId ?: 0L,
                     category = it.category.trim(),
@@ -354,7 +376,8 @@ class GameRepository(private val dao: ImposterDao) {
             val existingQuestions = pack.questionItems.map { it.mainQuestion.lowercase() }.toSet()
             val toInsert = when (pack.mode) {
                 GameMode.WORDS,
-                GameMode.AGE_QUESTIONS -> newWords
+                GameMode.AGE_QUESTIONS,
+                GameMode.HERD_QUESTIONS -> newWords
                     .filter { it.word.trim().lowercase() !in existingWords }
                     .distinctBy { it.word.trim().lowercase() }
                     .map {
@@ -387,7 +410,8 @@ class GameRepository(private val dao: ImposterDao) {
             val nowMs = System.currentTimeMillis()
             val toInsert = when (pack.mode) {
                 GameMode.WORDS,
-                GameMode.AGE_QUESTIONS -> newWords
+                GameMode.AGE_QUESTIONS,
+                GameMode.HERD_QUESTIONS -> newWords
                     .filter { it.word.trim().lowercase() !in existingWords }
                     .distinctBy { it.word.trim().lowercase() }
                     .map {
@@ -430,7 +454,8 @@ class GameRepository(private val dao: ImposterDao) {
             val dbId = pack.id.removePrefix("custom_").toLongOrNull() ?: return
             val toInsert = when (pack.mode) {
                 GameMode.WORDS,
-                GameMode.AGE_QUESTIONS -> newWords
+                GameMode.AGE_QUESTIONS,
+                GameMode.HERD_QUESTIONS -> newWords
                     .distinctBy { it.word.trim().lowercase() }
                     .map {
                         CustomPromptItemEntity(
@@ -459,7 +484,8 @@ class GameRepository(private val dao: ImposterDao) {
         } else {
             val toInsert = when (pack.mode) {
                 GameMode.WORDS,
-                GameMode.AGE_QUESTIONS -> newWords
+                GameMode.AGE_QUESTIONS,
+                GameMode.HERD_QUESTIONS -> newWords
                     .distinctBy { it.word.trim().lowercase() }
                     .map {
                         PackExpansionItemEntity(
@@ -565,6 +591,22 @@ class GameRepository(private val dao: ImposterDao) {
                         unplayedCountOverride = unplayed
                     )
                 }
+                GameMode.HERD_QUESTIONS -> {
+                    val extraItems = extra.map {
+                        WordItem(
+                            id = "exp_hm_${it.id}",
+                            category = it.category,
+                            word = it.primaryText,
+                            addedAtMs = it.addedAt
+                        )
+                    }
+                    val mergedPrompts = if (shouldReplaceBuiltIn) extraItems else basePack.wordItems + extraItems
+                    val unplayed = mergedPrompts.count { "W:${it.id}" !in playedKeys }
+                    basePack.copy(
+                        wordItems = mergedPrompts,
+                        unplayedCountOverride = unplayed
+                    )
+                }
                 GameMode.QUESTIONS -> {
                     val extraItems = extra.map {
                         QuestionItem(
@@ -596,6 +638,7 @@ class GameRepository(private val dao: ImposterDao) {
         val resolvedTarget = when (gameMode) {
             GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
             GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+            GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
             GameMode.WORDS -> parsedTarget
         }
         val domainId = "custom_${pack.id}"
@@ -640,6 +683,26 @@ class GameRepository(private val dao: ImposterDao) {
                     unplayedCountOverride = prompts.count { "W:${it.id}" !in playedKeys }
                 )
             }
+            GameMode.HERD_QUESTIONS -> {
+                val prompts = items.map {
+                    WordItem(
+                        id = "chm_${it.id}",
+                        category = it.category,
+                        word = it.primaryText,
+                        addedAtMs = pack.createdAt
+                    )
+                }
+                ContentPack(
+                    id = domainId,
+                    title = pack.title,
+                    description = pack.description.ifBlank { "Custom Herd Mentality pack" },
+                    mode = GameMode.HERD_QUESTIONS,
+                    targetGame = PackTargetGame.HERD_MENTALITY,
+                    isCustom = true,
+                    wordItems = prompts,
+                    unplayedCountOverride = prompts.count { "W:${it.id}" !in playedKeys }
+                )
+            }
             GameMode.QUESTIONS -> {
                 val questions = items.map {
                     QuestionItem(
@@ -676,6 +739,7 @@ class GameRepository(private val dao: ImposterDao) {
                 .filter { it.mode == GameMode.WORDS && it.targetGame == PackTargetGame.JUST_ONE }
                 .flatMap { pack -> pack.wordItems.map { it.word } }
             PackTargetGame.ACT_YOUR_AGE,
+            PackTargetGame.HERD_MENTALITY,
             PackTargetGame.SHARED -> emptyList()
         }
     }
@@ -703,6 +767,7 @@ fun selectPlayedRotatedExpansionsToPurge(
         val promptKey = when (entity.mode) {
             GameMode.QUESTIONS.name -> "Q:exp_q_${entity.id}"
             GameMode.AGE_QUESTIONS.name -> "W:exp_aya_${entity.id}"
+            GameMode.HERD_QUESTIONS.name -> "W:exp_hm_${entity.id}"
             else -> "W:exp_w_${entity.id}"
         }
         if (promptKey !in playedKeys) continue
@@ -710,7 +775,8 @@ fun selectPlayedRotatedExpansionsToPurge(
         val activeRemoteKeys = when (remotePack.mode) {
             GameMode.QUESTIONS -> remotePack.questions.map { normalizePromptKey(it.mainQuestion) }
             GameMode.WORDS,
-            GameMode.AGE_QUESTIONS -> remotePack.words.map { normalizePromptKey(it.word) }
+            GameMode.AGE_QUESTIONS,
+            GameMode.HERD_QUESTIONS -> remotePack.words.map { normalizePromptKey(it.word) }
         }.filter { it.isNotEmpty() }.toSet()
 
         if (activeRemoteKeys.isEmpty()) continue
@@ -806,6 +872,29 @@ fun filterUnseenRemoteAgeQuestions(
         for (candidate in remoteQuestions) {
             val clean = candidate.word.trim()
             if (!isActYourAgeQuestionValid(clean)) continue
+            val key = normalizePromptKey(clean)
+            if (key.isEmpty() || !existingExact.add(key)) continue
+            val resolvedTs = parseRemoteCatalogTimestampMs(candidate.id, fallbackTimestampMs)
+            add(candidate.copy(word = clean, addedAtMs = resolvedTs))
+        }
+    }
+}
+
+fun filterUnseenRemoteHerdQuestions(
+    existingPack: ContentPack,
+    remoteQuestions: List<WordItem>,
+    fallbackTimestampMs: Long = System.currentTimeMillis()
+): List<WordItem> {
+    if (existingPack.mode != GameMode.HERD_QUESTIONS) return emptyList()
+    val existingExact = existingPack.wordItems
+        .map { normalizePromptKey(it.word) }
+        .filter { it.isNotEmpty() }
+        .toMutableSet()
+
+    return buildList {
+        for (candidate in remoteQuestions) {
+            val clean = candidate.word.trim()
+            if (!isHerdMentalityQuestionValid(clean)) continue
             val key = normalizePromptKey(clean)
             if (key.isEmpty() || !existingExact.add(key)) continue
             val resolvedTs = parseRemoteCatalogTimestampMs(candidate.id, fallbackTimestampMs)

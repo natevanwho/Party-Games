@@ -397,7 +397,7 @@ fun HoldToUnlockCard(
     }
 }
 
-private data class RuleSection(
+internal data class RuleSection(
     val icon: ImageVector,
     val title: String,
     val body: String
@@ -405,7 +405,7 @@ private data class RuleSection(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GameRulesBottomSheet(
+internal fun GameRulesBottomSheet(
     title: String,
     playerBadge: String,
     overviewTitle: String = "What Is This Game? (Overview)",

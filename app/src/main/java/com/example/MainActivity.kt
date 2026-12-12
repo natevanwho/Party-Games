@@ -18,6 +18,7 @@ import com.example.ui.theme.ImposterPartyTheme
 import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
+import com.example.ui.viewmodel.HerdMentalityViewModel
 import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.OneNightWerewolfViewModel
@@ -53,6 +54,9 @@ class MainActivity : ComponentActivity() {
                 val actYourAgeViewModel: ActYourAgeViewModel = viewModel(
                     factory = ActYourAgeViewModel.Factory(repository)
                 )
+                val herdMentalityViewModel: HerdMentalityViewModel = viewModel(
+                    factory = HerdMentalityViewModel.Factory(repository)
+                )
                 val oneNightWerewolfViewModel: OneNightWerewolfViewModel = viewModel(
                     factory = OneNightWerewolfViewModel.Factory(application, repository)
                 )
@@ -80,6 +84,7 @@ class MainActivity : ComponentActivity() {
                     empireViewModel = empireViewModel,
                     mafiaViewModel = mafiaViewModel,
                     actYourAgeViewModel = actYourAgeViewModel,
+                    herdMentalityViewModel = herdMentalityViewModel,
                     oneNightWerewolfViewModel = oneNightWerewolfViewModel,
                     packsViewModel = packsViewModel,
                     roomHostViewModel = roomHostViewModel

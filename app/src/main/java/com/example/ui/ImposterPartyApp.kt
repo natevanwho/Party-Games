@@ -34,6 +34,8 @@ import com.example.ui.screens.ActYourAgePlayScreen
 import com.example.ui.screens.ActYourAgeSetupScreen
 import com.example.ui.screens.ActYourAgeTurnResultsScreen
 import com.example.ui.screens.EmpireScreen
+import com.example.ui.screens.HerdMentalityPlayScreen
+import com.example.ui.screens.HerdMentalitySetupScreen
 import com.example.ui.screens.HoldRevealScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.JustOneClueEntryScreen
@@ -57,6 +59,7 @@ import com.example.ui.screens.VotingScreen
 import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
+import com.example.ui.viewmodel.HerdMentalityViewModel
 import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.OneNightWerewolfViewModel
@@ -89,6 +92,9 @@ object AppRoutes {
     const val ACT_YOUR_AGE_SETUP = "act_your_age_setup"
     const val ACT_YOUR_AGE_PLAY = "act_your_age_play"
 
+    const val HERD_MENTALITY_SETUP = "herd_mentality_setup"
+    const val HERD_MENTALITY_PLAY = "herd_mentality_play"
+
     const val WEREWOLF_SETUP = "werewolf_setup"
     const val WEREWOLF_PLAY = "werewolf_play"
 
@@ -106,6 +112,7 @@ fun ImposterPartyApp(
     empireViewModel: EmpireViewModel,
     mafiaViewModel: MafiaViewModel,
     actYourAgeViewModel: ActYourAgeViewModel,
+    herdMentalityViewModel: HerdMentalityViewModel,
     oneNightWerewolfViewModel: OneNightWerewolfViewModel,
     packsViewModel: PacksViewModel,
     roomHostViewModel: RoomHostViewModel
@@ -136,6 +143,11 @@ fun ImposterPartyApp(
     val actYourAgeSetupState by actYourAgeViewModel.setupState.collectAsStateWithLifecycle()
     val actYourAgeRoundState by actYourAgeViewModel.roundState.collectAsStateWithLifecycle()
     val actYourAgeRecentPlayers by actYourAgeViewModel.recentPlayers.collectAsStateWithLifecycle()
+
+    val herdSetupState by herdMentalityViewModel.setupState.collectAsStateWithLifecycle()
+    val herdRoundState by herdMentalityViewModel.roundState.collectAsStateWithLifecycle()
+    val herdPacks by herdMentalityViewModel.herdPacks.collectAsStateWithLifecycle()
+    val herdRecentPlayers by herdMentalityViewModel.recentPlayers.collectAsStateWithLifecycle()
 
     val werewolfSetupState by oneNightWerewolfViewModel.setupState.collectAsStateWithLifecycle()
     val werewolfRoundState by oneNightWerewolfViewModel.roundState.collectAsStateWithLifecycle()
@@ -237,6 +249,9 @@ fun ImposterPartyApp(
                     },
                     onOpenActYourAge = {
                         navController.navigate(AppRoutes.ACT_YOUR_AGE_SETUP)
+                    },
+                    onOpenHerdMentality = {
+                        navController.navigate(AppRoutes.HERD_MENTALITY_SETUP)
                     },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
@@ -859,6 +874,83 @@ fun ImposterPartyApp(
                     },
                     onBackToHub = {
                         oneNightWerewolfViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.HOME, inclusive = false)
+                    }
+                )
+            }
+
+            // ==================== HERD MENTALITY ROUTES ====================
+
+            composable(AppRoutes.HERD_MENTALITY_SETUP) {
+                HerdMentalitySetupScreen(
+                    setupState = herdSetupState,
+                    herdPacks = herdPacks,
+                    recentPlayers = herdRecentPlayers,
+                    onNameInputChange = herdMentalityViewModel::updatePlayerNameInput,
+                    onAddPlayerFromInput = herdMentalityViewModel::addPlayerFromInput,
+                    onAddQuickPlayer = { name -> herdMentalityViewModel.addPlayerName(name) },
+                    onRemoveRecentPlayer = gameViewModel::removeRecentPlayer,
+                    onClearRecentPlayers = gameViewModel::clearRecentPlayers,
+                    onUseRecentCircle = { herdMentalityViewModel.loadRecentCircleIfEmpty(herdRecentPlayers) },
+                    onRemovePlayerAt = herdMentalityViewModel::removePlayerAt,
+                    onMovePlayerUp = herdMentalityViewModel::movePlayerUp,
+                    onMovePlayerDown = herdMentalityViewModel::movePlayerDown,
+                    onClearPlayers = herdMentalityViewModel::clearPlayers,
+                    onTogglePack = herdMentalityViewModel::togglePackSelection,
+                    onSelectAllPacks = herdMentalityViewModel::selectAllPacks,
+                    onClearPacks = herdMentalityViewModel::clearPackSelection,
+                    onStartPassAndPlay = {
+                        if (herdMentalityViewModel.startPassAndPlayGame()) {
+                            navController.navigate(AppRoutes.HERD_MENTALITY_PLAY)
+                        }
+                    },
+                    onBackToHub = {
+                        navController.popBackStack()
+                    },
+                    roomHostName = roomHostUiState.hostNameDraft,
+                    onRoomHostNameChange = roomHostViewModel::updateHostNameDraft,
+                    roomRelayUrl = roomHostUiState.relayUrl,
+                    roomGuestBaseUrl = roomHostUiState.guestBaseUrl,
+                    roomError = roomHostUiState.errorMessage,
+                    isOpeningRoom = roomHostUiState.isCreatingRoom,
+                    onSaveRelayConfig = roomHostViewModel::saveRelayConfig,
+                    onPrefillHostName = { roomHostViewModel.prefillHostNameIfBlank(herdRecentPlayers) },
+                    onOpenQrRoom = {
+                        val hostName = roomHostUiState.hostNameDraft.trim()
+                            .ifEmpty { herdRecentPlayers.firstOrNull().orEmpty() }
+                            .ifEmpty { "Host" }
+                        val questions = herdMentalityViewModel.getSelectedQuestionDeckSnapshot()
+                        coroutineScope.launch {
+                            val opened = roomHostViewModel.openHerdMentalityRoom(
+                                hostName = hostName,
+                                questions = questions
+                            )
+                            if (opened) {
+                                navController.navigate(AppRoutes.ROOM_HOST)
+                            }
+                        }
+                    }
+                )
+            }
+
+            composable(AppRoutes.HERD_MENTALITY_PLAY) {
+                HerdMentalityPlayScreen(
+                    roundState = herdRoundState,
+                    onOpenAnswerInput = herdMentalityViewModel::openActivePlayerAnswerInput,
+                    onDraftAnswerChange = herdMentalityViewModel::updateDraftAnswerInput,
+                    onSubmitAnswer = herdMentalityViewModel::submitActivePlayerAnswer,
+                    onTapGroupForMerge = herdMentalityViewModel::tapGroupForMerge,
+                    onClearMergeSelection = herdMentalityViewModel::clearMergeSelection,
+                    onSplitMember = herdMentalityViewModel::splitMemberFromGroup,
+                    onLockInRound = herdMentalityViewModel::lockInRoundResults,
+                    onNextRound = herdMentalityViewModel::nextRound,
+                    onPlayAgain = herdMentalityViewModel::playAgainSameCircle,
+                    onEditSetup = {
+                        herdMentalityViewModel.resetToSetup()
+                        navController.popBackStack(AppRoutes.HERD_MENTALITY_SETUP, inclusive = false)
+                    },
+                    onBackToHub = {
+                        herdMentalityViewModel.resetToSetup()
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
                     }
                 )

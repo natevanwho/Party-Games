@@ -1,6 +1,7 @@
 import {
   badgeActYourAge,
   badgeEmpire,
+  badgeHerdMentality,
   badgeImposter,
   badgeJustOne,
   badgeMafia,
@@ -10,6 +11,7 @@ import {
   getPackItemCount,
   getPackUnplayedCount,
   isPackForActYourAge,
+  isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne
 } from "../logic.js";
@@ -38,6 +40,9 @@ export function renderHomeScreen(state) {
   const totalActYourAgeCards = state.allPacks
     .filter(isPackForActYourAge)
     .reduce((sum, p) => sum + getPackItemCount(p), 0);
+  const freshHerdMentality = state.allPacks
+    .filter(isPackForHerdMentality)
+    .reduce((sum, p) => sum + getPackUnplayedCount(p, playedSet), 0);
 
   const recent = state.persisted.recentPlayers ?? [];
   const showInstallBanner = isIosSafariNotStandalone() && !state.persisted.installDismissed;
@@ -77,7 +82,7 @@ export function renderHomeScreen(state) {
             <div class="order-badge" style="width:42px; height:42px; border-radius:14px;">${svg.qrCode}</div>
             <div style="flex:1;">
               <div style="font-weight:800; font-size:16px;">Own-Device QR Room</div>
-              <div class="muted-text" style="font-size:13px;">Join a Just One or Act Your Age room hosted on another phone.</div>
+              <div class="muted-text" style="font-size:13px;">Join a Just One, Act Your Age, or Herd Mentality room hosted on another phone.</div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="home-join-qr-room">Join</button>
           </div>
@@ -145,6 +150,28 @@ export function renderHomeScreen(state) {
           </div>
           <button type="button" class="btn btn-tertiary full" data-open-game="act-your-age">
             ${svg.play} <span>Play Act Your Age</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="herd-mentality">
+          <div class="row-gap">
+            ${badgeHerdMentality()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Herd Mentality</div>
+              <div class="muted-text" style="font-weight:600;">Think Like the Herd · Avoid the Pink Cow</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Write what everyone else is thinking to win Cow tokens—stand out alone and the loud Pink Cow lands on your screen! First to 8 wins.
+          </div>
+          <div class="flow-row">
+            <span class="pill">3–20 Players</span>
+            <span class="pill">QR Room + Pass</span>
+            <span class="pill pink-cow">Pink Cow Audio</span>
+            <span class="pill">${freshHerdMentality} fresh prompts</span>
+          </div>
+          <button type="button" class="btn btn-pink-cow full" data-open-game="herd-mentality">
+            ${svg.play} <span>Play Herd Mentality</span>
           </button>
         </div>
 

@@ -308,6 +308,20 @@ fun RoomHostScreen(
                             Text("Force Reveal Clues to ${joState.guesserName}")
                         }
                     }
+                    val hmState = roomState.herdMentality
+                    if (roomState.gameType == RoomGameType.HERD_MENTALITY && hmState?.phase == "WRITE_ANSWERS") {
+                        Button(
+                            onClick = {
+                                showControlsModal = false
+                                viewModel.hmForceToReview()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("room_host_force_hm_review_button")
+                        ) {
+                            Text("Force Reveal Herd Answers")
+                        }
+                    }
                     HorizontalDivider()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -454,6 +468,7 @@ fun RoomHostScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         val gameTitle = when (roomState?.gameType) {
                             RoomGameType.ACT_YOUR_AGE -> "Act Your Age"
+                            RoomGameType.HERD_MENTALITY -> "Herd Mentality"
                             else -> "Just One"
                         }
                         Text(
@@ -830,6 +845,23 @@ fun RoomHostScreen(
                                     }
                                 )
                             }
+                            roomState.gameType == RoomGameType.HERD_MENTALITY && roomState.herdMentality != null -> {
+                                RoomHerdMentalityContent(
+                                    room = roomState,
+                                    hm = roomState.herdMentality,
+                                    onSubmitAnswer = viewModel::hmSubmitAnswer,
+                                    onForceToReview = viewModel::hmForceToReview,
+                                    onMergeGroups = viewModel::hmMergeGroups,
+                                    onSplitAnswer = viewModel::hmSplitAnswer,
+                                    onConfirmRound = viewModel::hmConfirmRound,
+                                    onNextRound = viewModel::hmNextRound,
+                                    onPlayAgain = viewModel::playAgain,
+                                    onEndRoom = {
+                                        viewModel.endRoomAndLeave()
+                                        onExitRoomToSetup()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -841,6 +873,7 @@ fun RoomHostScreen(
                 val deckEnough = when (roomState.gameType) {
                     RoomGameType.JUST_ONE -> (deck?.justOneWords?.size ?: 0) >= 5
                     RoomGameType.ACT_YOUR_AGE -> (deck?.actYourAgeCards?.size ?: 0) >= roomState.seats.size * ACT_YOUR_AGE_HAND_SIZE
+                    RoomGameType.HERD_MENTALITY -> (deck?.herdQuestions?.size ?: 0) >= 1
                 }
                 val canStart = needPlayers == 0 && deckEnough
 

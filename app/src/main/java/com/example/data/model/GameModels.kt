@@ -3,13 +3,15 @@ package com.example.data.model
 enum class GameMode {
     WORDS,
     QUESTIONS,
-    AGE_QUESTIONS
+    AGE_QUESTIONS,
+    HERD_QUESTIONS
 }
 
 enum class PackTargetGame {
     IMPOSTER,
     JUST_ONE,
     ACT_YOUR_AGE,
+    HERD_MENTALITY,
     SHARED
 }
 
@@ -47,6 +49,7 @@ data class ContentPack(
 
     fun isForImposter(): Boolean =
         mode != GameMode.AGE_QUESTIONS &&
+            mode != GameMode.HERD_QUESTIONS &&
             (targetGame == PackTargetGame.IMPOSTER || targetGame == PackTargetGame.SHARED)
 
     fun isForJustOne(): Boolean =
@@ -55,6 +58,9 @@ data class ContentPack(
 
     fun isForActYourAge(): Boolean =
         mode == GameMode.AGE_QUESTIONS || targetGame == PackTargetGame.ACT_YOUR_AGE
+
+    fun isForHerdMentality(): Boolean =
+        mode == GameMode.HERD_QUESTIONS || targetGame == PackTargetGame.HERD_MENTALITY
 }
 
 data class PlayerRole(
@@ -110,5 +116,10 @@ fun isActYourAgeQuestionValid(question: String): Boolean {
     val trimmed = question.trim()
     if (trimmed.length !in 10..150) return false
     return !DIRECT_AGE_GIVEAWAY_REGEX.containsMatchIn(trimmed)
+}
+
+fun isHerdMentalityQuestionValid(question: String): Boolean {
+    val trimmed = question.trim()
+    return trimmed.length in 8..160
 }
 

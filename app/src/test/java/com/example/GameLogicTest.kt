@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.catalog.BuiltInContentCatalog
+import com.example.data.catalog.HERD_MENTALITY_STARTER_PROMPTS
 import com.example.data.local.ImposterDao
 import com.example.data.local.PackExpansionItemEntity
 import com.example.data.model.ACT_YOUR_AGE_HAND_SIZE
@@ -13,6 +14,9 @@ import com.example.data.model.EmpireBoardFilter
 import com.example.data.model.EmpireEntry
 import com.example.data.model.EmpirePhase
 import com.example.data.model.GameMode
+import com.example.data.model.HERD_MENTALITY_DEFAULT_WIN_TARGET
+import com.example.data.model.HerdAnswerEntry
+import com.example.data.model.HerdMentalityPlayer
 import com.example.data.model.JustOneClue
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.JustOneOutcome
@@ -37,16 +41,21 @@ import com.example.data.model.WerewolfWinningSide
 import com.example.data.model.applyDrunkSwap
 import com.example.data.model.applyRobberSwap
 import com.example.data.model.applyTroublemakerSwap
+import com.example.data.model.areHerdAnswersSimilar
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.autoFlagDuplicateClues
+import com.example.data.model.buildInitialHerdAnswerGroups
 import com.example.data.model.buildShuffledEmpireList
 import com.example.data.model.clueStemKey
 import com.example.data.model.cluesMatchMysteryWord
 import com.example.data.model.dealWerewolfGame
+import com.example.data.model.evaluateHerdRound
 import com.example.data.model.evaluateWerewolfGameResult
 import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isActYourAgeQuestionValid
+import com.example.data.model.isHerdMentalityQuestionValid
 import com.example.data.model.isHyphenatedJustOneClue
+import com.example.data.model.mergeHerdGroups
 import com.example.data.model.orderByOldestDateBlocksShuffled
 import com.example.data.model.orderEmpireEntriesForBoard
 import com.example.data.model.isSimpleNumberQuestion
@@ -58,10 +67,12 @@ import com.example.data.model.recommendedWerewolfCounts
 import com.example.data.model.resolveCanonicalNightSwaps
 import com.example.data.model.resolveJustOneDeckSize
 import com.example.data.model.scoreActYourAgeTurn
+import com.example.data.model.splitHerdMemberFromGroup
 import com.example.data.model.validateEmpireFakeNames
 import com.example.data.model.validateWerewolfSetup
 import com.example.data.repository.GameRepository
 import com.example.data.repository.filterUnseenRemoteAgeQuestions
+import com.example.data.repository.filterUnseenRemoteHerdQuestions
 import com.example.data.repository.filterUnseenRemoteQuestions
 import com.example.data.repository.filterUnseenRemoteWords
 import com.example.data.repository.selectPlayedRotatedExpansionsToPurge
@@ -1056,5 +1067,198 @@ class GameLogicTest {
         )
         assertEquals(listOf(10L), plan.expansionIds)
         assertEquals(listOf("W:exp_w_10"), plan.orphanedPlayedKeys)
+    }
+
+    @Test
+    fun `herd mentality starter pack has 150 plus unique valid prompts and remote dedup works`() {
+        val herdPacks = BuiltInContentCatalog.builtInPacks.filter { it.isForHerdMentality() }
+        assertEquals(1, herdPacks.size)
+        val classicPack = herdPacks.first()
+        assertEquals("builtin_herd_mentality_classic", classicPack.id)
+        assertEquals(GameMode.HERD_QUESTIONS, classicPack.mode)
+        assertEquals(PackTargetGame.HERD_MENTALITY, classicPack.targetGame)
+        assertFalse(classicPack.isForImposter())
+        assertFalse(classicPack.isForJustOne())
+        assertFalse(classicPack.isForActYourAge())
+
+        assertTrue(HERD_MENTALITY_STARTER_PROMPTS.size >= 150)
+        assertEquals(HERD_MENTALITY_STARTER_PROMPTS.size, classicPack.wordItems.size)
+        assertEquals(
+            classicPack.wordItems.size,
+            classicPack.wordItems.map { it.word.trim().lowercase() }.distinct().size
+        )
+        assertTrue(classicPack.wordItems.all { isHerdMentalityQuestionValid(it.word) })
+
+        val filtered = filterUnseenRemoteHerdQuestions(
+            existingPack = classicPack,
+            remoteQuestions = listOf(
+                WordItem("r_dup", "Herd Mentality", HERD_MENTALITY_STARTER_PROMPTS.first()),
+                WordItem("r_short", "Herd Mentality", "Short?"),
+                WordItem("r_new", "Herd Mentality", "Name a classic board game snack everyone reaches for first.")
+            )
+        )
+        assertEquals(
+            listOf("Name a classic board game snack everyone reaches for first."),
+            filtered.map { it.word }
+        )
+    }
+
+    @Test
+    fun `herd mentality groups similar answers and supports host merge and split`() {
+        assertTrue(areHerdAnswersSimilar("the beach", "Beach"))
+        assertTrue(areHerdAnswersSimilar("Pizzas", "Pizza"))
+        assertTrue(areHerdAnswersSimilar("Ice-Cream", "ice cream"))
+        assertTrue(areHerdAnswersSimilar("Restaurant", "Restaraunt"))
+        assertFalse(areHerdAnswersSimilar("Pizza", "Sushi"))
+
+        val submissions = listOf(
+            HerdAnswerEntry("p1", "Alice", "French fries"),
+            HerdAnswerEntry("p2", "Bob", "Fries"),
+            HerdAnswerEntry("p3", "Cara", "the beach"),
+            HerdAnswerEntry("p4", "Dan", "Beach"),
+            HerdAnswerEntry("p5", "Eli", "Tacos")
+        )
+        val initialGroups = buildInitialHerdAnswerGroups(submissions)
+        assertEquals(4, initialGroups.size)
+
+        val beachGroup = initialGroups.first { it.members.any { m -> m.playerId == "p3" } }
+        assertEquals(2, beachGroup.size)
+        assertTrue(beachGroup.members.any { it.playerId == "p4" })
+
+        val friesGroup = initialGroups.first { it.members.any { m -> m.playerId == "p2" } }
+        val frenchFriesGroup = initialGroups.first { it.members.any { m -> m.playerId == "p1" } }
+        val merged = mergeHerdGroups(initialGroups, friesGroup.groupId, frenchFriesGroup.groupId)
+        assertEquals(3, merged.size)
+        val combinedFries = merged.first { it.groupId == frenchFriesGroup.groupId }
+        assertEquals(2, combinedFries.size)
+
+        val splitBack = splitHerdMemberFromGroup(merged, combinedFries.groupId, "p2")
+        assertEquals(4, splitBack.size)
+        assertTrue(splitBack.any { it.size == 1 && it.members.first().playerId == "p2" })
+    }
+
+    @Test
+    fun `herd mentality scoring enforces majority, sole pink cow, win block, and tiebreaker`() {
+        val alice = HerdMentalityPlayer("p1", "Alice", 0, cows = 0)
+        val bob = HerdMentalityPlayer("p2", "Bob", 1, cows = 0)
+        val cara = HerdMentalityPlayer("p3", "Cara", 2, cows = 0)
+        val dan = HerdMentalityPlayer("p4", "Dan", 3, cows = 0)
+
+        // 1. Majority (2) + 1 solo answer + 1 different? Wait: 2 + 1 = 3 players -> Alice & Bob get +1 cow, Cara gets Pink Cow
+        val normalRound = evaluateHerdRound(
+            groups = buildInitialHerdAnswerGroups(
+                listOf(
+                    HerdAnswerEntry("p1", "Alice", "Pepperoni"),
+                    HerdAnswerEntry("p2", "Bob", "Pepperoni"),
+                    HerdAnswerEntry("p3", "Cara", "Pineapple")
+                )
+            ),
+            currentPinkCowHolderId = null,
+            players = listOf(alice, bob, cara)
+        )
+        assertEquals(listOf("p1", "p2"), normalRound.cowWinnerIds)
+        assertEquals("p3", normalRound.pinkCowRecipientId)
+        assertEquals("p3", normalRound.nextPinkCowHolderId)
+        assertTrue(normalRound.pinkCowChanged)
+        assertFalse(normalRound.isMajorityTie)
+
+        // 2. Majority tie (2 vs 2) -> 0 cows awarded, 0 solo answers -> Pink Cow stays with Cara
+        val tieRound = evaluateHerdRound(
+            groups = buildInitialHerdAnswerGroups(
+                listOf(
+                    HerdAnswerEntry("p1", "Alice", "Dog"),
+                    HerdAnswerEntry("p2", "Bob", "Dog"),
+                    HerdAnswerEntry("p3", "Cara", "Cat"),
+                    HerdAnswerEntry("p4", "Dan", "Cat")
+                )
+            ),
+            currentPinkCowHolderId = "p3",
+            players = listOf(alice, bob, cara, dan)
+        )
+        assertTrue(tieRound.cowWinnerIds.isEmpty())
+        assertTrue(tieRound.isMajorityTie)
+        assertNull(tieRound.pinkCowRecipientId)
+        assertEquals("p3", tieRound.nextPinkCowHolderId)
+        assertFalse(tieRound.pinkCowChanged)
+
+        // 3. All unique (4 solo answers) -> 0 cows awarded, multiple solos so Pink Cow stays where it is
+        val uniqueRound = evaluateHerdRound(
+            groups = buildInitialHerdAnswerGroups(
+                listOf(
+                    HerdAnswerEntry("p1", "Alice", "Red"),
+                    HerdAnswerEntry("p2", "Bob", "Blue"),
+                    HerdAnswerEntry("p3", "Cara", "Green"),
+                    HerdAnswerEntry("p4", "Dan", "Yellow")
+                )
+            ),
+            currentPinkCowHolderId = "p3",
+            players = listOf(alice, bob, cara, dan)
+        )
+        assertTrue(uniqueRound.allUnique)
+        assertTrue(uniqueRound.cowWinnerIds.isEmpty())
+        assertNull(uniqueRound.pinkCowRecipientId)
+        assertEquals("p3", uniqueRound.nextPinkCowHolderId)
+
+        // 4. Pink Cow holder at 8 cows CANNOT win!
+        val blockedHolderRound = evaluateHerdRound(
+            groups = buildInitialHerdAnswerGroups(
+                listOf(
+                    HerdAnswerEntry("p1", "Alice", "Coffee"),
+                    HerdAnswerEntry("p2", "Bob", "Tea"),
+                    HerdAnswerEntry("p3", "Cara", "Coffee")
+                )
+            ),
+            currentPinkCowHolderId = "p3",
+            players = listOf(
+                alice.copy(cows = 3),
+                bob.copy(cows = 4),
+                cara.copy(cows = 7) // Cara gains 8th cow AND holds Pink Cow? Wait: Bob is sole solo so Pink Cow moves to Bob!
+            )
+        )
+        // Because Bob had the sole solo answer, Pink Cow moved from Cara to Bob -> Cara is now free and wins!
+        assertEquals("p2", blockedHolderRound.nextPinkCowHolderId)
+        assertEquals("p3", blockedHolderRound.winnerPlayerId)
+
+        // Now test when Cara keeps the Pink Cow (e.g., 2+2 tie or Cara has no cows away from holder) at 8 cows:
+        val stillBlockedRound = evaluateHerdRound(
+            groups = buildInitialHerdAnswerGroups(
+                listOf(
+                    HerdAnswerEntry("p1", "Alice", "Coffee"),
+                    HerdAnswerEntry("p2", "Bob", "Tea"),
+                    HerdAnswerEntry("p3", "Cara", "Coffee"),
+                    HerdAnswerEntry("p4", "Dan", "Juice")
+                )
+            ),
+            currentPinkCowHolderId = "p3",
+            players = listOf(
+                alice.copy(cows = 3),
+                bob.copy(cows = 4),
+                cara.copy(cows = 7),
+                dan.copy(cows = 2)
+            )
+        )
+        assertEquals("p3", stillBlockedRound.nextPinkCowHolderId)
+        assertNull(stillBlockedRound.winnerPlayerId)
+
+        // 5. Two Pink-Cow-free players reach 8 cows simultaneously -> sudden death target bumps to 9
+        val suddenDeathRound = evaluateHerdRound(
+            groups = buildInitialHerdAnswerGroups(
+                listOf(
+                    HerdAnswerEntry("p1", "Alice", "Coffee"),
+                    HerdAnswerEntry("p2", "Bob", "Coffee"),
+                    HerdAnswerEntry("p3", "Cara", "Tea")
+                )
+            ),
+            currentPinkCowHolderId = "p3",
+            players = listOf(
+                alice.copy(cows = 7),
+                bob.copy(cows = 7),
+                cara.copy(cows = 2)
+            ),
+            winTargetCows = HERD_MENTALITY_DEFAULT_WIN_TARGET
+        )
+        assertNull(suddenDeathRound.winnerPlayerId)
+        assertTrue(suddenDeathRound.tiebreakerTriggered)
+        assertEquals(9, suddenDeathRound.nextWinTargetCows)
     }
 }

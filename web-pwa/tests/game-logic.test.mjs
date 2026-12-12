@@ -3,6 +3,7 @@ import test from "node:test";
 import { BUILT_IN_PACKS } from "../src/catalog.js";
 import {
   GameMode,
+  HERD_DEFAULT_WIN_TARGET,
   JustOneDeckLengthMode,
   JustOneOutcome,
   MafiaRole,
@@ -14,14 +15,17 @@ import {
   applyJustOneScoreStep,
   applyRobberSwap,
   applyTroublemakerSwap,
+  areHerdAnswersSimilar,
   areJustOneWordsSimilar,
   autoFlagDuplicateClues,
+  buildInitialHerdAnswerGroups,
   buildShuffledAgeDeck,
   buildShuffledEmpireList,
   cluesMatchMysteryWord,
   computeJustOneTierTitle,
   dealMafiaPlayers,
   dealWerewolfGame,
+  evaluateHerdRound,
   evaluateMafiaWinner,
   evaluateWerewolfGameResult,
   getCanonicalWerewolfNightQueue,
@@ -30,13 +34,16 @@ import {
   getTurnPositionFor,
   getWerewolfDeckTotal,
   isActYourAgeQuestionValid,
+  isHerdMentalityQuestionValid,
   isHyphenatedJustOneClue,
   isJustOneClueCanceled,
   isPackForActYourAge,
+  isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
+  mergeHerdGroups,
   orderByOldestDateBlocksShuffled,
   orderEmpireEntriesForBoard,
   parseRemoteCatalogTimestampMs,
@@ -47,6 +54,7 @@ import {
   resolveJustOneDeckSize,
   resolveMafiaNight,
   scoreActYourAgeTurn,
+  splitHerdMemberFromGroup,
   validateEmpireFakeNames,
   validateMafiaRoleConfig,
   validateWerewolfSetup
@@ -65,6 +73,7 @@ import {
   relayHttpToWsUrl
 } from "../src/room-client.js";
 import {
+  MOO_VOICE_VARIANTS,
   determineRoomChimeType,
   isWebHapticsSupported,
   triggerRoomHaptic
@@ -82,18 +91,21 @@ import {
   getWerewolfVoiceStatusLabel
 } from "../src/werewolf-voice.js";
 
-test("built-in catalog has 20 packs with disjoint Imposter/Just One words and 160 Act Your Age cards", () => {
-  assert.equal(BUILT_IN_PACKS.length, 20);
+test("built-in catalog has 21 packs with disjoint Imposter/Just One words, 160 AYA cards, and 150+ Herd prompts", () => {
+  assert.equal(BUILT_IN_PACKS.length, 21);
   const imposterWords = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.WORDS);
   const imposterQuestions = BUILT_IN_PACKS.filter((p) => isPackForImposter(p) && p.mode === GameMode.QUESTIONS);
   const justOneWords = BUILT_IN_PACKS.filter((p) => isPackForJustOne(p));
   const actYourAgeDecks = BUILT_IN_PACKS.filter((p) => isPackForActYourAge(p));
+  const herdDecks = BUILT_IN_PACKS.filter((p) => isPackForHerdMentality(p));
 
   assert.equal(imposterWords.length, 7);
   assert.equal(imposterQuestions.length, 6);
   assert.equal(justOneWords.length, 6);
   assert.equal(actYourAgeDecks.length, 1);
   assert.equal(actYourAgeDecks[0].wordItems.length, 160);
+  assert.equal(herdDecks.length, 1);
+  assert.ok(herdDecks[0].wordItems.length >= 150);
   const moviesPack = imposterWords.find((p) => p.id === "builtin_words_movies");
   assert.ok(moviesPack);
   assert.equal(moviesPack.wordItems.length, 18);
@@ -117,10 +129,19 @@ test("built-in catalog has 20 packs with disjoint Imposter/Just One words and 16
     assert.ok(isActYourAgeQuestionValid(item.word), `Invalid AYA question: ${item.word}`);
   }
 
+  const seenHerd = new Set();
+  for (const item of herdDecks[0].wordItems) {
+    assert.ok(isHerdMentalityQuestionValid(item.word), `Invalid Herd prompt: ${item.word}`);
+    const key = item.word.trim().toLowerCase();
+    assert.ok(!seenHerd.has(key), `Duplicate Herd prompt: ${item.word}`);
+    seenHerd.add(key);
+  }
+
   const sharedPack = { mode: GameMode.WORDS, targetGame: PackTargetGame.SHARED };
   assert.ok(isPackForImposter(sharedPack));
   assert.ok(isPackForJustOne(sharedPack));
   assert.ok(!isPackForActYourAge(sharedPack));
+  assert.ok(!isPackForHerdMentality(sharedPack));
 });
 
 test("imposter speaking order preserves exact seating from starter", () => {
@@ -737,3 +758,82 @@ test("werewolf optional Gemini voice defaults, audio decoding, prewarm list, and
     /API key rejected/i
   );
 });
+
+test("herd mentality fuzzy grouping, merge/split, scoring, pink cow blocker, tiebreaker, and chimes work", () => {
+  assert.ok(areHerdAnswersSimilar("the beach", "Beach"));
+  assert.ok(areHerdAnswersSimilar("Pizzas", "Pizza"));
+  assert.ok(areHerdAnswersSimilar("Restaraunt", "Restaurant"));
+  assert.ok(!areHerdAnswersSimilar("Pizza", "Sushi"));
+
+  const groups = buildInitialHerdAnswerGroups([
+    { playerId: "p1", playerName: "Alice", rawAnswer: "French fries" },
+    { playerId: "p2", playerName: "Bob", rawAnswer: "Fries" },
+    { playerId: "p3", playerName: "Cara", rawAnswer: "Beach" },
+    { playerId: "p4", playerName: "Dan", rawAnswer: "the beach" }
+  ]);
+  assert.equal(groups.length, 3);
+
+  const g1 = groups.find((g) => g.members.some((m) => m.playerId === "p1"));
+  const g2 = groups.find((g) => g.members.some((m) => m.playerId === "p2"));
+  const merged = mergeHerdGroups(groups, g2.groupId, g1.groupId);
+  assert.equal(merged.length, 2);
+
+  const split = splitHerdMemberFromGroup(merged, g1.groupId, "p2", 42);
+  assert.equal(split.length, 3);
+
+  const players = [
+    { id: "p1", name: "Alice", cows: 7 },
+    { id: "p2", name: "Bob", cows: 7 },
+    { id: "p3", name: "Cara", cows: 7 }
+  ];
+
+  // p1+p2 tie at 8 cows while p3 holds Pink Cow -> sudden death target bumps to 9
+  const tieEval = evaluateHerdRound({
+    groups: buildInitialHerdAnswerGroups([
+      { playerId: "p1", playerName: "Alice", rawAnswer: "Tacos" },
+      { playerId: "p2", playerName: "Bob", rawAnswer: "Tacos" },
+      { playerId: "p3", playerName: "Cara", rawAnswer: "Salad" }
+    ]),
+    currentPinkCowHolderId: null,
+    players,
+    winTargetCows: HERD_DEFAULT_WIN_TARGET
+  });
+  assert.equal(tieEval.pinkCowRecipientId, "p3");
+  assert.equal(tieEval.winnerPlayerId, null);
+  assert.equal(tieEval.tiebreakerTriggered, true);
+  assert.equal(tieEval.nextWinTargetCows, 9);
+
+  assert.equal(MOO_VOICE_VARIANTS.length, 5);
+
+  const hmLobby = { roomCode: "MOOO", status: "LOBBY", gameType: "herd_mentality", seats: [] };
+  const hmWrite = {
+    roomCode: "MOOO",
+    status: "PLAYING",
+    gameType: "herd_mentality",
+    herdMentality: { roundNumber: 1, phase: "WRITE_ANSWERS" }
+  };
+  const hmReview = {
+    roomCode: "MOOO",
+    status: "PLAYING",
+    gameType: "herd_mentality",
+    herdMentality: { roundNumber: 1, phase: "REVIEW_ANSWERS" }
+  };
+  const hmResults = {
+    roomCode: "MOOO",
+    status: "PLAYING",
+    gameType: "herd_mentality",
+    herdMentality: { roundNumber: 1, phase: "ROUND_RESULTS" }
+  };
+  const hmOver = {
+    roomCode: "MOOO",
+    status: "PLAYING",
+    gameType: "herd_mentality",
+    herdMentality: { roundNumber: 1, phase: "GAME_OVER" }
+  };
+
+  assert.equal(determineRoomChimeType(hmLobby, hmWrite), "action_ready");
+  assert.equal(determineRoomChimeType(hmWrite, hmReview), "all_ready");
+  assert.equal(determineRoomChimeType(hmReview, hmResults), "all_ready");
+  assert.equal(determineRoomChimeType(hmReview, hmOver), "round_done");
+});
+

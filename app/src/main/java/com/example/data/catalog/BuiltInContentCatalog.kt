@@ -1158,6 +1158,7 @@ object BuiltInContentCatalog {
                     word = prompt
                 )
             }
-        )
+        ),
+        HERD_MENTALITY_CLASSIC_PACK
     )
 }

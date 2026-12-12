@@ -7,6 +7,7 @@ import com.example.data.model.QuestionItem
 import com.example.data.model.WordItem
 import com.example.data.model.clueStemKey
 import com.example.data.model.isActYourAgeQuestionValid
+import com.example.data.model.isHerdMentalityQuestionValid
 import com.example.data.model.isSimpleNumberQuestion
 import com.example.data.model.isSingleWordClueValid
 import kotlinx.coroutines.Dispatchers
@@ -111,6 +112,7 @@ fun parseCatalogPayload(jsonText: String): RemoteCatalogPayload {
             val targetGame = when (mode) {
                 GameMode.QUESTIONS -> PackTargetGame.IMPOSTER
                 GameMode.AGE_QUESTIONS -> PackTargetGame.ACT_YOUR_AGE
+                GameMode.HERD_QUESTIONS -> PackTargetGame.HERD_MENTALITY
                 GameMode.WORDS -> parsedTarget
             }
             val category = obj.optString("category", title).trim().ifEmpty { title }
@@ -176,6 +178,43 @@ fun parseCatalogPayload(jsonText: String): RemoteCatalogPayload {
                                 add(
                                     WordItem(
                                         id = pId.ifEmpty { "gh_aya_${id}_$pIdx" },
+                                        category = category,
+                                        word = rawText
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (prompts.isNotEmpty()) {
+                        add(
+                            RemoteCatalogPack(
+                                id = id,
+                                title = title,
+                                description = description,
+                                mode = mode,
+                                targetGame = targetGame,
+                                category = category,
+                                words = prompts
+                            )
+                        )
+                    }
+                }
+                GameMode.HERD_QUESTIONS -> {
+                    val promptArray = obj.optJSONArray("prompts") ?: obj.optJSONArray("words") ?: continue
+                    val seenKeys = mutableSetOf<String>()
+                    val prompts = buildList {
+                        for (pIdx in 0 until promptArray.length()) {
+                            val pObj = promptArray.optJSONObject(pIdx)
+                            val pId = pObj?.optString("id", "")?.trim().orEmpty()
+                            val rawText = pObj?.optString("question", "")?.trim()
+                                ?.ifEmpty { pObj.optString("word", "").trim() }
+                                ?: promptArray.optString(pIdx, "").trim()
+                            if (!isHerdMentalityQuestionValid(rawText)) continue
+                            val key = normalizePromptKey(rawText)
+                            if (key.isNotEmpty() && seenKeys.add(key)) {
+                                add(
+                                    WordItem(
+                                        id = pId.ifEmpty { "gh_hm_${id}_$pIdx" },
                                         category = category,
                                         word = rawText
                                     )

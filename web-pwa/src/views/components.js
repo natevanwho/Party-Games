@@ -246,6 +246,38 @@ export function showGuideModal(game) {
         ]
       ]
     },
+    herd_mentality: {
+      title: "Herd Mentality · How to Play",
+      badge: "3–20 Players",
+      overviewTitle: "What Is Herd Mentality? (Game Overview)",
+      introText:
+        "A hilarious think-alike party game where the goal isn't to be right—it's to guess what everyone else in your group will write! If your answer matches the biggest group, you earn a Cow token. Be the odd one out and you get stuck with the Silly Pink Cow.",
+      goalText:
+        "Goal & Official Rules: Everyone secretly writes one answer to the same prompt. The single largest matching group (size 2+) earns +1 Cow each. If there is only 1 sole odd-one-out player, they take the Pink Cow (which moos randomly!). You CANNOT win while holding the Pink Cow—first Pink-Cow-free player to reach 8 Cows wins!",
+      flowSummary: "Prompt → Secret Answers → Group & Merge → +1 Cow / Pink Cow → First to 8 Wins",
+      rows: [
+        [
+          svg.touch,
+          "1. Own-Device QR Room or Pass & Play",
+          "Play on everyone's own phone via QR Room (recommended) or pass one phone around the circle. Everyone answers the exact same prompt simultaneously in secret."
+        ],
+        [
+          svg.sparkle,
+          "2. Smart Grouping & Host Merge/Split",
+          "Close matches like \"Fries\" and \"French fries\" auto-group together. During Review, the Host can tap two groups to merge them or tap any player chip in a multi-person group to split them out."
+        ],
+        [
+          svg.forum,
+          "3. Majority Cows & The Pink Cow",
+          "Only the strictly largest group of 2+ players gets +1 Cow each (ties or all-unique answers award 0 Cows). The Pink Cow only moves when there is exactly ONE lone solo answer—0 or 2+ odd ones out leave the Pink Cow where it stays!"
+        ],
+        [
+          svg.howToVote,
+          "4. Winning at 8 Cows & Tiebreaker",
+          "Even with 8+ Cows, you cannot win if you hold the Pink Cow! Keep playing until someone without the Pink Cow hits 8 Cows—or if multiple Pink-Cow-free players tie at the top, sudden-death extends the target by +1 Cow."
+        ]
+      ]
+    },
     werewolf: {
       title: "One Night Ultimate Werewolf · How to Play",
       badge: "3–10 Players · Male Voice Host",

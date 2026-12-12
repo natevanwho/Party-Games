@@ -46,6 +46,7 @@ import com.example.R
 import com.example.data.model.ContentPack
 import com.example.ui.components.ActYourAgeGameBadge
 import com.example.ui.components.EmpireGameBadge
+import com.example.ui.components.HerdMentalityGameBadge
 import com.example.ui.components.ImposterGameBadge
 import com.example.ui.components.JustOneGameBadge
 import com.example.ui.components.MafiaGameBadge
@@ -62,6 +63,7 @@ fun HomeDashboardScreen(
     onOpenEmpire: () -> Unit,
     onOpenMafia: () -> Unit,
     onOpenActYourAge: () -> Unit,
+    onOpenHerdMentality: () -> Unit,
     onOpenPacks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -73,6 +75,9 @@ fun HomeDashboardScreen(
     }
     val totalActYourAgeCards = remember(allPacks) {
         allPacks.filter { it.isForActYourAge() }.sumOf { it.itemCount }
+    }
+    val totalFreshHerdQuestions = remember(allPacks) {
+        allPacks.filter { it.isForHerdMentality() }.sumOf { it.unplayedCount }
     }
 
     Box(
@@ -194,7 +199,29 @@ fun HomeDashboardScreen(
                 )
             }
 
-            // Game 4: Empire
+            // Game 4: Herd Mentality
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.herd_mentality_title),
+                    tagline = stringResource(R.string.herd_mentality_subtitle),
+                    description = "Answer prompts to match the majority (+1 cow), dodge being the sole odd one out with the loud Pink Cow, and reach 8 cows free of it to win!",
+                    badges = listOf(
+                        "3–20 Players",
+                        "QR Room Primary",
+                        "8 Cows to Win",
+                        "$totalFreshHerdQuestions fresh questions"
+                    ),
+                    buttonLabel = "Play Herd Mentality",
+                    badgeIcon = { HerdMentalityGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.primary,
+                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
+                    onClick = onOpenHerdMentality,
+                    testTag = "dashboard_herd_mentality_card"
+                )
+            }
+
+            // Game 5: Empire
             item {
                 DashboardGameCard(
                     title = stringResource(R.string.empire_title),
@@ -209,14 +236,14 @@ fun HomeDashboardScreen(
                     buttonLabel = "Play Empire",
                     badgeIcon = { EmpireGameBadge(size = 58.dp) },
                     containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.primary,
-                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
+                    buttonColor = MaterialTheme.colorScheme.secondary,
+                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
                     onClick = onOpenEmpire,
                     testTag = "dashboard_empire_card"
                 )
             }
 
-            // Game 5: Mafia
+            // Game 6: Mafia
             item {
                 DashboardGameCard(
                     title = stringResource(R.string.mafia_title),
@@ -231,8 +258,8 @@ fun HomeDashboardScreen(
                     buttonLabel = "Play Mafia",
                     badgeIcon = { MafiaGameBadge(size = 58.dp) },
                     containerColor = MaterialTheme.colorScheme.surface,
-                    buttonColor = MaterialTheme.colorScheme.secondary,
-                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    buttonColor = MaterialTheme.colorScheme.tertiary,
+                    buttonContentColor = MaterialTheme.colorScheme.onTertiary,
                     onClick = onOpenMafia,
                     testTag = "dashboard_mafia_card"
                 )

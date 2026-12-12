@@ -1246,3 +1246,214 @@ button, input, textarea, select {
   background: var(--muted);
   opacity: 0.5;
 }
+
+/* Herd Mentality & Silly Pink Cow */
+.game-badge.herd-mentality .game-badge-back {
+  background: #FDE4EC;
+  border: 1px solid color-mix(in srgb, #E94E87 38%, transparent);
+  transform: translateX(7px) rotate(10deg);
+}
+.game-badge.herd-mentality .game-badge-front {
+  background: #E94E87;
+  color: #FFFFFF;
+  transform: translateX(-3px) rotate(-6deg);
+}
+
+.btn-pink-cow {
+  background: #E94E87;
+  color: #FFFFFF;
+}
+
+.pill.pink-cow {
+  background: #FCE0EA;
+  color: #881B45;
+  border: 1px solid color-mix(in srgb, #E94E87 40%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pill.pink-cow {
+    background: #5B1F37;
+    color: #FFD9E6;
+    border-color: #E94E87;
+  }
+}
+
+.chip.selected-pink {
+  background: #FCE0EA;
+  color: #881B45;
+  border-color: #E94E87;
+}
+
+@media (prefers-color-scheme: dark) {
+  .chip.selected-pink {
+    background: #5B1F37;
+    color: #FFD9E6;
+    border-color: #F48FB1;
+  }
+}
+
+@keyframes cow-idle-bob {
+  0%, 100% { transform: translateY(0px) rotate(-1deg); }
+  50% { transform: translateY(-3px) rotate(1.5deg); }
+}
+
+@keyframes cow-moo-wiggle {
+  0% { transform: scale(1) rotate(0deg); }
+  15% { transform: scale(1.1) rotate(-7deg); }
+  32% { transform: scale(1.13) rotate(7deg); }
+  50% { transform: scale(1.1) rotate(-6deg); }
+  70% { transform: scale(1.06) rotate(5deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.pink-cow-companion-banner {
+  background: linear-gradient(135deg, #FFF0F5 0%, #FFE0EC 100%);
+  border: 2px solid #E94E87;
+  border-radius: 20px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #5C1130;
+  box-shadow: 0 6px 18px rgba(233, 78, 135, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pink-cow-companion-banner {
+    background: linear-gradient(135deg, #471A2D 0%, #371322 100%);
+    border-color: #F48FB1;
+    color: #FFE4EE;
+  }
+}
+
+.pink-cow-companion-tap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.pink-cow-avatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: cow-idle-bob 2.8s ease-in-out infinite;
+}
+
+.pink-cow-companion-banner.is-mooing .pink-cow-avatar {
+  animation: cow-moo-wiggle 0.65s ease-in-out infinite;
+}
+
+.pink-cow-holder-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, #FCE0EA 65%, var(--surface));
+  border: 1px solid color-mix(in srgb, #E94E87 38%, var(--outline-variant));
+  font-size: 13px;
+  font-weight: 700;
+  color: #7D1B41;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pink-cow-holder-pill {
+    background: color-mix(in srgb, #471A2D 75%, var(--surface));
+    border-color: color-mix(in srgb, #F48FB1 40%, var(--outline-variant));
+    color: #FFD6E5;
+  }
+}
+
+.cow-stack-hud {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease, transform 0.1s ease;
+}
+
+.cow-stack-hud:active {
+  transform: scale(0.99);
+}
+
+.cow-token-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.herd-group-card {
+  background: var(--surface);
+  border: 1.5px solid var(--outline-variant);
+  border-radius: 18px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.herd-group-card.winning {
+  background: color-mix(in srgb, var(--secondary-container) 55%, var(--surface));
+  border-color: var(--secondary);
+}
+
+.herd-group-card.solo-pink {
+  background: color-mix(in srgb, #FCE0EA 48%, var(--surface));
+  border-color: #E94E87;
+}
+
+@media (prefers-color-scheme: dark) {
+  .herd-group-card.solo-pink {
+    background: color-mix(in srgb, #471A2D 65%, var(--surface));
+    border-color: #F48FB1;
+  }
+}
+
+.herd-group-card.merge-selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.herd-member-chip {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-variant);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+button.herd-member-chip {
+  cursor: pointer;
+}
+
+button.herd-member-chip:active {
+  background: var(--primary-container);
+  border-color: var(--primary);
+}
+

@@ -106,6 +106,21 @@ fun determineRoomChimeType(
         }
     }
 
+    if (next.gameType == RoomGameType.HERD_MENTALITY && next.herdMentality != null) {
+        val hm = next.herdMentality
+        val prevKey = prev.herdMentality?.let { "${it.roundNumber}_${it.phase}" } ?: prev.status
+        val nextKey = "${hm.roundNumber}_${hm.phase}"
+        if (prevKey == nextKey) return null
+
+        return when (hm.phase) {
+            "WRITE_ANSWERS" -> RoomChimeType.ACTION_READY
+            "REVIEW_ANSWERS" -> RoomChimeType.ALL_READY
+            "ROUND_RESULTS" -> RoomChimeType.ALL_READY
+            "GAME_OVER" -> RoomChimeType.ROUND_DONE
+            else -> null
+        }
+    }
+
     return null
 }
 

@@ -8585,6 +8585,616 @@
           "question": "How do you usually celebrate the very first snowfall of the winter season?"
         }
       ]
+    },
+    {
+      "id": "builtin_herd_mentality_classic",
+      "title": "Classic Herd Prompts",
+      "description": "150 fast, all-ages consensus prompts — think like the herd to earn cows and dodge the Pink Cow.",
+      "mode": "HERD_QUESTIONS",
+      "targetGame": "HERD_MENTALITY",
+      "category": "Herd Mentality",
+      "prompts": [
+        {
+          "id": "hm1",
+          "question": "Name a pizza topping everyone agrees on."
+        },
+        {
+          "id": "hm2",
+          "question": "What is the best flavor of ice cream?"
+        },
+        {
+          "id": "hm3",
+          "question": "Name a classic breakfast food."
+        },
+        {
+          "id": "hm4",
+          "question": "What is the most popular pet besides a dog or cat?"
+        },
+        {
+          "id": "hm5",
+          "question": "Name a color of the rainbow that people pick first."
+        },
+        {
+          "id": "hm6",
+          "question": "What fruit goes best in a smoothie?"
+        },
+        {
+          "id": "hm7",
+          "question": "Name a classic board game for family night."
+        },
+        {
+          "id": "hm8",
+          "question": "What is the best dipping sauce for french fries?"
+        },
+        {
+          "id": "hm9",
+          "question": "Name something you always pack for a beach trip."
+        },
+        {
+          "id": "hm10",
+          "question": "What is the most popular hot drink in winter?"
+        },
+        {
+          "id": "hm11",
+          "question": "Name a superhero everyone knows."
+        },
+        {
+          "id": "hm12",
+          "question": "What is the best topping for pancakes?"
+        },
+        {
+          "id": "hm13",
+          "question": "Name a musical instrument often played in school band."
+        },
+        {
+          "id": "hm14",
+          "question": "What is the tastiest potato chip flavor?"
+        },
+        {
+          "id": "hm15",
+          "question": "Name a big city people dream about visiting."
+        },
+        {
+          "id": "hm16",
+          "question": "What animal do you definitely see at a zoo?"
+        },
+        {
+          "id": "hm17",
+          "question": "Name a chore kids hate doing most."
+        },
+        {
+          "id": "hm18",
+          "question": "What is the best movie snack besides popcorn?"
+        },
+        {
+          "id": "hm19",
+          "question": "Name something you keep in the glovebox of a car."
+        },
+        {
+          "id": "hm20",
+          "question": "What is a classic sandwich everyone has eaten?"
+        },
+        {
+          "id": "hm21",
+          "question": "Name a sport played with a round ball."
+        },
+        {
+          "id": "hm22",
+          "question": "What is the best season of the year?"
+        },
+        {
+          "id": "hm23",
+          "question": "Name a dessert you bring to a backyard cookout."
+        },
+        {
+          "id": "hm24",
+          "question": "What is the first thing people check on their phone in the morning?"
+        },
+        {
+          "id": "hm25",
+          "question": "Name something you buy at a bakery."
+        },
+        {
+          "id": "hm26",
+          "question": "What is a fast-food restaurant known for burgers?"
+        },
+        {
+          "id": "hm27",
+          "question": "Name a holiday that involves special food."
+        },
+        {
+          "id": "hm28",
+          "question": "What is something soft you find on a bed?"
+        },
+        {
+          "id": "hm29",
+          "question": "Name a wild animal with stripes or spots."
+        },
+        {
+          "id": "hm30",
+          "question": "What is the best kind of cookie?"
+        },
+        {
+          "id": "hm31",
+          "question": "Name a hobby people do indoors on a rainy day."
+        },
+        {
+          "id": "hm32",
+          "question": "What is a vegetable kids usually push to the side of the plate?"
+        },
+        {
+          "id": "hm33",
+          "question": "Name something you take on a camping trip."
+        },
+        {
+          "id": "hm34",
+          "question": "What is the best kind of pie?"
+        },
+        {
+          "id": "hm35",
+          "question": "Name a fictional mouse, bear, or duck."
+        },
+        {
+          "id": "hm36",
+          "question": "What is something you look forward to on weekends?"
+        },
+        {
+          "id": "hm37",
+          "question": "Name a flavor of soda or sparkling water."
+        },
+        {
+          "id": "hm38",
+          "question": "What is a classic card game?"
+        },
+        {
+          "id": "hm39",
+          "question": "Name something that melts when it gets warm."
+        },
+        {
+          "id": "hm40",
+          "question": "What is the best topping on a baked potato?"
+        },
+        {
+          "id": "hm41",
+          "question": "Name an ocean creature people love seeing at an aquarium."
+        },
+        {
+          "id": "hm42",
+          "question": "What is a famous cartoon cat or dog?"
+        },
+        {
+          "id": "hm43",
+          "question": "Name something you lose around the house all the time."
+        },
+        {
+          "id": "hm44",
+          "question": "What is the best noodle or pasta shape?"
+        },
+        {
+          "id": "hm45",
+          "question": "Name a flower people give as a gift."
+        },
+        {
+          "id": "hm46",
+          "question": "What is a classic campfire treat?"
+        },
+        {
+          "id": "hm47",
+          "question": "Name something you see in the sky at night."
+        },
+        {
+          "id": "hm48",
+          "question": "What is the best cheese for a grilled cheese sandwich?"
+        },
+        {
+          "id": "hm49",
+          "question": "Name an item you always need in a kitchen."
+        },
+        {
+          "id": "hm50",
+          "question": "What is a fun playground game from elementary school?"
+        },
+        {
+          "id": "hm51",
+          "question": "Name something loud at a sports stadium."
+        },
+        {
+          "id": "hm52",
+          "question": "What is the best topping for nachos?"
+        },
+        {
+          "id": "hm53",
+          "question": "Name a country in Europe people visit on vacation."
+        },
+        {
+          "id": "hm54",
+          "question": "What is something people collect as a hobby?"
+        },
+        {
+          "id": "hm55",
+          "question": "Name a classic Disney or Pixar animated movie."
+        },
+        {
+          "id": "hm56",
+          "question": "What is the best soup on a cold day?"
+        },
+        {
+          "id": "hm57",
+          "question": "Name something yellow."
+        },
+        {
+          "id": "hm58",
+          "question": "What is a popular flavor of yogurt or frozen yogurt?"
+        },
+        {
+          "id": "hm59",
+          "question": "Name a sound you hear early in the morning."
+        },
+        {
+          "id": "hm60",
+          "question": "What is the best taco filling?"
+        },
+        {
+          "id": "hm61",
+          "question": "Name something people put on toast."
+        },
+        {
+          "id": "hm62",
+          "question": "What is a classic flavor of jelly beans or gummy candy?"
+        },
+        {
+          "id": "hm63",
+          "question": "Name a job that requires wearing a uniform."
+        },
+        {
+          "id": "hm64",
+          "question": "What is the best fast-food side order?"
+        },
+        {
+          "id": "hm65",
+          "question": "Name an insect you see in the backyard during summer."
+        },
+        {
+          "id": "hm66",
+          "question": "What is a song everyone knows the chorus to?"
+        },
+        {
+          "id": "hm67",
+          "question": "Name something you hang on a wall at home."
+        },
+        {
+          "id": "hm68",
+          "question": "What is the best kind of doughnut?"
+        },
+        {
+          "id": "hm69",
+          "question": "Name a bird that cannot fly—or barely flies."
+        },
+        {
+          "id": "hm70",
+          "question": "What is something you only use when it rains?"
+        },
+        {
+          "id": "hm71",
+          "question": "Name a classic cereal from the grocery store."
+        },
+        {
+          "id": "hm72",
+          "question": "What is the best milkshake flavor?"
+        },
+        {
+          "id": "hm73",
+          "question": "Name a planet in our solar system besides Earth."
+        },
+        {
+          "id": "hm74",
+          "question": "What is something people forget to pack on vacation?"
+        },
+        {
+          "id": "hm75",
+          "question": "Name a type of hat people wear."
+        },
+        {
+          "id": "hm76",
+          "question": "What is the best appetizer to share at a restaurant?"
+        },
+        {
+          "id": "hm77",
+          "question": "Name a farm animal."
+        },
+        {
+          "id": "hm78",
+          "question": "What is something you wear on your feet indoors?"
+        },
+        {
+          "id": "hm79",
+          "question": "Name a classic fairy tale."
+        },
+        {
+          "id": "hm80",
+          "question": "What is the best ingredient in trail mix?"
+        },
+        {
+          "id": "hm81",
+          "question": "Name a musical genre."
+        },
+        {
+          "id": "hm82",
+          "question": "What is something you see at a carnival or state fair?"
+        },
+        {
+          "id": "hm83",
+          "question": "Name a snack you pack in a school or work lunchbox."
+        },
+        {
+          "id": "hm84",
+          "question": "What is the best sauce or condiment in your fridge?"
+        },
+        {
+          "id": "hm85",
+          "question": "Name a famous landmark anyone would recognize."
+        },
+        {
+          "id": "hm86",
+          "question": "What is something green you eat?"
+        },
+        {
+          "id": "hm87",
+          "question": "Name a tree people recognize by its leaves or shape."
+        },
+        {
+          "id": "hm88",
+          "question": "What is the best cake flavor for a birthday?"
+        },
+        {
+          "id": "hm89",
+          "question": "Name a superpower everyone wishes they had."
+        },
+        {
+          "id": "hm90",
+          "question": "What is something tiny that causes big annoyance?"
+        },
+        {
+          "id": "hm91",
+          "question": "Name a winter activity outdoors."
+        },
+        {
+          "id": "hm92",
+          "question": "What is the best bagel flavor or topping?"
+        },
+        {
+          "id": "hm93",
+          "question": "Name an appliance in a laundry room or kitchen."
+        },
+        {
+          "id": "hm94",
+          "question": "What is a classic toy every kid had?"
+        },
+        {
+          "id": "hm95",
+          "question": "What is the best salad dressing?"
+        },
+        {
+          "id": "hm96",
+          "question": "Name a furry animal that lives in the forest."
+        },
+        {
+          "id": "hm97",
+          "question": "What is something that smells amazing right out of the oven?"
+        },
+        {
+          "id": "hm98",
+          "question": "Name a day of the week people look forward to most."
+        },
+        {
+          "id": "hm99",
+          "question": "What is the best flavor of popsicle or ice pop?"
+        },
+        {
+          "id": "hm100",
+          "question": "Name an item on an office or school desk."
+        },
+        {
+          "id": "hm101",
+          "question": "What is a classic slumber party activity?"
+        },
+        {
+          "id": "hm102",
+          "question": "What is the best thing to grill at a barbecue?"
+        },
+        {
+          "id": "hm103",
+          "question": "Name a mode of public transportation."
+        },
+        {
+          "id": "hm104",
+          "question": "What is something bright red?"
+        },
+        {
+          "id": "hm105",
+          "question": "Name a subject people remember most from school."
+        },
+        {
+          "id": "hm106",
+          "question": "What is the best midnight snack?"
+        },
+        {
+          "id": "hm107",
+          "question": "Name a cold drink you order at a cafe."
+        },
+        {
+          "id": "hm108",
+          "question": "What is something sticky?"
+        },
+        {
+          "id": "hm109",
+          "question": "Name a type of weather people complain about."
+        },
+        {
+          "id": "hm110",
+          "question": "What is the best potato dish?"
+        },
+        {
+          "id": "hm111",
+          "question": "Name an accessory people wear in winter."
+        },
+        {
+          "id": "hm112",
+          "question": "What is a popular video game character?"
+        },
+        {
+          "id": "hm113",
+          "question": "What is the best cheese on a burger?"
+        },
+        {
+          "id": "hm114",
+          "question": "Name something you bring to a picnic."
+        },
+        {
+          "id": "hm115",
+          "question": "What is a classic dance move everyone tries at weddings?"
+        },
+        {
+          "id": "hm116",
+          "question": "What is the best kind of cracker or pretzel snack?"
+        },
+        {
+          "id": "hm117",
+          "question": "Name an animal known for being super fast."
+        },
+        {
+          "id": "hm118",
+          "question": "What is something round you see in the kitchen?"
+        },
+        {
+          "id": "hm119",
+          "question": "Name a flavor of muffin."
+        },
+        {
+          "id": "hm120",
+          "question": "What is the best thing to dip in chocolate?"
+        },
+        {
+          "id": "hm121",
+          "question": "Name a place where you have to whisper or stay quiet."
+        },
+        {
+          "id": "hm122",
+          "question": "What is something people leave plugged in all day?"
+        },
+        {
+          "id": "hm123",
+          "question": "Name a fruit that grows on a tree."
+        },
+        {
+          "id": "hm124",
+          "question": "What is the best board or party game icebreaker?"
+        },
+        {
+          "id": "hm125",
+          "question": "Name a scent used in candles or soap."
+        },
+        {
+          "id": "hm126",
+          "question": "What is something that squeaks?"
+        },
+        {
+          "id": "hm127",
+          "question": "Name a type of shoe people own too many pairs of."
+        },
+        {
+          "id": "hm128",
+          "question": "What is the best thing to put on waffles?"
+        },
+        {
+          "id": "hm129",
+          "question": "Name a month with great weather."
+        },
+        {
+          "id": "hm130",
+          "question": "What is a classic road trip snack?"
+        },
+        {
+          "id": "hm131",
+          "question": "What is the best kind of sandwich bread?"
+        },
+        {
+          "id": "hm132",
+          "question": "Name an animal that lives near water or ponds."
+        },
+        {
+          "id": "hm133",
+          "question": "What is something people frame or put in a photo album?"
+        },
+        {
+          "id": "hm134",
+          "question": "Name a flavor of jam or jelly."
+        },
+        {
+          "id": "hm135",
+          "question": "What is the best topping on an ice cream sundae?"
+        },
+        {
+          "id": "hm136",
+          "question": "Name a sound a pet makes when happy or hungry."
+        },
+        {
+          "id": "hm137",
+          "question": "What is something that bounces?"
+        },
+        {
+          "id": "hm138",
+          "question": "Name a classic mystery or detective character."
+        },
+        {
+          "id": "hm139",
+          "question": "What is the best way to cook eggs?"
+        },
+        {
+          "id": "hm140",
+          "question": "Name something people decorate for holidays."
+        },
+        {
+          "id": "hm141",
+          "question": "What is a warm comfort food after a long day?"
+        },
+        {
+          "id": "hm142",
+          "question": "Name a famous mountain, river, or ocean."
+        },
+        {
+          "id": "hm143",
+          "question": "What is something you always find in a couch cushion?"
+        },
+        {
+          "id": "hm144",
+          "question": "Name a type of pasta dish."
+        },
+        {
+          "id": "hm145",
+          "question": "What is the best seat on an airplane or road trip car?"
+        },
+        {
+          "id": "hm146",
+          "question": "Name something spicy people love adding to food."
+        },
+        {
+          "id": "hm147",
+          "question": "What is a fun prize you win at an arcade?"
+        },
+        {
+          "id": "hm148",
+          "question": "What is the best pizza crust style?"
+        },
+        {
+          "id": "hm149",
+          "question": "Name an animal with big ears."
+        },
+        {
+          "id": "hm150",
+          "question": "What is one thing nobody wants to run out of at home?"
+        }
+      ]
     }
   ]
 }

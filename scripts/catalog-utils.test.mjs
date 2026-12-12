@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   collectCrossGameWords,
   isAgeQuestionValid,
+  isHerdQuestionValid,
   isQuestionPairValid,
   isSimpleNumberQuestion,
   isSingleWordClueValid,
@@ -132,14 +133,15 @@ test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs
     { id: "j1", mode: "WORDS", targetGame: "JUST_ONE" },
     { id: "j2", mode: "WORDS", targetGame: "JUST_ONE" },
     { id: "q1", mode: "QUESTIONS", targetGame: "IMPOSTER" },
-    { id: "a1", mode: "AGE_QUESTIONS", targetGame: "ACT_YOUR_AGE" }
+    { id: "a1", mode: "AGE_QUESTIONS", targetGame: "ACT_YOUR_AGE" },
+    { id: "h1", mode: "HERD_QUESTIONS", targetGame: "HERD_MENTALITY" }
   ];
 
   const batches = pairPacksIntoBatches(packs, 2);
-  assert.equal(batches.length, 5);
+  assert.equal(batches.length, 6);
   assert.deepEqual(
     batches.map((b) => b.packs.map((p) => p.id)),
-    [["w1", "w2"], ["w3"], ["j1", "j2"], ["q1"], ["a1"]]
+    [["w1", "w2"], ["w3"], ["j1", "j2"], ["q1"], ["a1"], ["h1"]]
   );
   assert.deepEqual(
     collectCrossGameWords(
@@ -149,4 +151,43 @@ test("pairPacksIntoBatches groups same-mode and same-targetGame packs into pairs
     ["Campfire"]
   );
   assert.deepEqual(collectCrossGameWords(packs, "ACT_YOUR_AGE"), []);
+  assert.deepEqual(collectCrossGameWords(packs, "HERD_MENTALITY"), []);
+});
+
+test("mergePackRefresh supports HERD_QUESTIONS up to 150 prompts and deduplicates prompts", () => {
+  assert.equal(isHerdQuestionValid("Short"), false);
+  assert.equal(isHerdQuestionValid("What is the best pizza topping?"), true);
+
+  const pack = {
+    id: "builtin_herd_mentality_classic",
+    title: "Classic Herd Prompts",
+    mode: "HERD_QUESTIONS",
+    targetGame: "HERD_MENTALITY",
+    prompts: Array.from({ length: 140 }, (_, idx) => ({
+      id: `hm${idx + 1}`,
+      question: `Sample consensus question number ${idx + 1}?`
+    }))
+  };
+
+  const candidates = [
+    "Sample consensus question number 10?", // duplicate -> blocked
+    "Too short", // blocked
+    ...Array.from({ length: 15 }, (_, idx) => `Fresh consensus snack prompt #${idx + 1}?`)
+  ];
+
+  const { updatedPack, addedCount } = mergePackRefresh({
+    pack,
+    candidates,
+    historyKeys: [],
+    maxPerPack: 150,
+    maxHistory: 400,
+    stamp: 1700000000
+  });
+
+  assert.equal(addedCount, 15);
+  assert.equal(updatedPack.prompts.length, 150);
+  assert.equal(
+    updatedPack.prompts.some((p) => p.question === "Fresh consensus snack prompt #15?"),
+    true
+  );
 });

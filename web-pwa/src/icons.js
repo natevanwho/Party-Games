@@ -78,6 +78,99 @@ export function badgeWerewolf(small = false) {
   `;
 }
 
+export function badgeHerdMentality(small = false) {
+  return `
+    <div class="game-badge herd-mentality ${small ? "sm" : ""}" aria-hidden="true">
+      <div class="game-badge-back"></div>
+      <div class="game-badge-front">
+        <svg width="${small ? 22 : 30}" height="${small ? 22 : 30}" viewBox="0 0 24 24" fill="none">
+          <path d="M7.5 6.8 C6 4.4 7.8 3 9.4 5.2 Z" fill="currentColor" opacity="0.88"/>
+          <path d="M16.5 6.8 C18 4.4 16.2 3 14.6 5.2 Z" fill="currentColor" opacity="0.88"/>
+          <ellipse cx="4.8" cy="10.2" rx="2.3" ry="1.4" transform="rotate(-18 4.8 10.2)" fill="currentColor"/>
+          <ellipse cx="19.2" cy="10.2" rx="2.3" ry="1.4" transform="rotate(18 19.2 10.2)" fill="currentColor"/>
+          <rect x="6" y="6.2" width="12" height="10.4" rx="4.8" fill="currentColor"/>
+          <ellipse cx="12" cy="15.8" rx="6.2" ry="4.1" fill="#FDE4EC" stroke="currentColor" stroke-width="1.2"/>
+          <circle cx="9.6" cy="10.6" r="1.2" fill="#2B1F27"/>
+          <circle cx="14.4" cy="10.6" r="1.2" fill="#2B1F27"/>
+          <circle cx="10.1" cy="15.7" r="0.95" fill="#9D2955"/>
+          <circle cx="13.9" cy="15.7" r="0.95" fill="#9D2955"/>
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+export function sillyPinkCowSvg(isMooing = false) {
+  return `
+    <svg width="64" height="58" viewBox="0 0 64 58" fill="none" aria-hidden="true" class="silly-pink-cow-svg">
+      <!-- Floppy Ears -->
+      <ellipse cx="10" cy="21" rx="8" ry="4.5" transform="rotate(-22 10 21)" fill="#FF8AB3" stroke="#9D2955" stroke-width="1.8"/>
+      <ellipse cx="54" cy="21" rx="8" ry="4.5" transform="rotate(22 54 21)" fill="#FF8AB3" stroke="#9D2955" stroke-width="1.8"/>
+      <!-- Little Cream Horns -->
+      <path d="M20 14 C16 6 22 4 24 12 Z" fill="#FFF1C9" stroke="#9D2955" stroke-width="1.6"/>
+      <path d="M44 14 C48 6 42 4 40 12 Z" fill="#FFF1C9" stroke="#9D2955" stroke-width="1.6"/>
+      <!-- Head -->
+      <rect x="14" y="11" width="36" height="30" rx="14" fill="#FFACC8" stroke="#9D2955" stroke-width="2"/>
+      <!-- Silly Cow Spot -->
+      <path d="M36 12 C44 13 48 18 46 24 C42 26 37 22 36 12 Z" fill="#E64F86" opacity="0.6"/>
+      <!-- Goofy Googly Eyes -->
+      <circle cx="24" cy="23" r="5" fill="#FFFFFF" stroke="#9D2955" stroke-width="1.5"/>
+      <circle cx="40" cy="23" r="5.5" fill="#FFFFFF" stroke="#9D2955" stroke-width="1.5"/>
+      <circle cx="25.2" cy="23.5" r="2.2" fill="#231920"/>
+      <circle cx="39.0" cy="22.0" r="2.4" fill="#231920"/>
+      <circle cx="26" cy="22.5" r="0.8" fill="#FFFFFF"/>
+      <circle cx="38.2" cy="21" r="0.8" fill="#FFFFFF"/>
+      <!-- Big Snout -->
+      <ellipse cx="32" cy="39" rx="17" ry="11.5" fill="#FFD1E1" stroke="#9D2955" stroke-width="2"/>
+      <circle cx="26" cy="36.5" r="2.3" fill="#9D2955"/>
+      <circle cx="38" cy="36.5" r="2.3" fill="#9D2955"/>
+      ${
+        isMooing
+          ? `
+        <!-- Open Mooing Mouth & Tongue -->
+        <ellipse cx="32" cy="44.5" rx="6.2" ry="4.4" fill="#7A183B"/>
+        <ellipse cx="32" cy="46.2" rx="4.1" ry="2.2" fill="#FF6E9C"/>
+      `
+          : `
+        <!-- Cheeky Grin & Side Tongue -->
+        <path d="M26 43 Q32 47 38 43" stroke="#9D2955" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <path d="M35 44 C36 48 40 48 39 43 Z" fill="#FF5E93" stroke="#9D2955" stroke-width="1.2"/>
+      `
+      }
+      <!-- Cute Bell -->
+      <circle cx="32" cy="53.5" r="3.4" fill="#F6C84C" stroke="#9D2955" stroke-width="1.4"/>
+    </svg>
+  `;
+}
+
+export function miniPinkCowSvg(size = 20) {
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <ellipse cx="4.5" cy="9" rx="2.5" ry="1.5" transform="rotate(-20 4.5 9)" fill="#FF8AB3" stroke="#9D2955" stroke-width="1.3"/>
+      <ellipse cx="19.5" cy="9" rx="2.5" ry="1.5" transform="rotate(20 19.5 9)" fill="#FF8AB3" stroke="#9D2955" stroke-width="1.3"/>
+      <rect x="6" y="5.5" width="12" height="10" rx="4.5" fill="#FFACC8" stroke="#9D2955" stroke-width="1.4"/>
+      <circle cx="9.6" cy="9.8" r="1.1" fill="#231920"/>
+      <circle cx="14.4" cy="9.8" r="1.1" fill="#231920"/>
+      <ellipse cx="12" cy="15.5" rx="6" ry="3.8" fill="#FFD1E1" stroke="#9D2955" stroke-width="1.4"/>
+      <circle cx="10" cy="15.4" r="0.9" fill="#9D2955"/>
+      <circle cx="14" cy="15.4" r="0.9" fill="#9D2955"/>
+    </svg>
+  `;
+}
+
+export function cowTokenSvg(size = 20) {
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" fill="#FFFDF8" stroke="#5A4E46" stroke-width="1.6"/>
+      <circle cx="8.5" cy="8.5" r="2.3" fill="#4B3E38"/>
+      <circle cx="15.6" cy="13.8" r="2.7" fill="#4B3E38"/>
+      <ellipse cx="12" cy="15.8" rx="4.2" ry="2.5" fill="#FFD2DF" stroke="#5A4E46" stroke-width="1.1"/>
+      <circle cx="10.7" cy="15.7" r="0.65" fill="#5A4E46"/>
+      <circle cx="13.3" cy="15.7" r="0.65" fill="#5A4E46"/>
+    </svg>
+  `;
+}
+
 export const svg = {
   back: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
   forward: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,

@@ -5,7 +5,9 @@ import {
   getPackItemCount,
   getPackUnplayedCount,
   isActYourAgeQuestionValid,
+  isHerdMentalityQuestionValid,
   isPackForActYourAge,
+  isPackForHerdMentality,
   isPackForImposter,
   isPackForJustOne
 } from "../logic.js";
@@ -39,7 +41,8 @@ export function renderPacksScreen(state) {
       filterTarget === "ALL" ||
       (filterTarget === "IMPOSTER" && isPackForImposter(p)) ||
       (filterTarget === "JUST_ONE" && isPackForJustOne(p)) ||
-      (filterTarget === "ACT_YOUR_AGE" && isPackForActYourAge(p));
+      (filterTarget === "ACT_YOUR_AGE" && isPackForActYourAge(p)) ||
+      (filterTarget === "HERD_MENTALITY" && isPackForHerdMentality(p));
     const modeMatch =
       filterMode === "ALL" ||
       (filterMode === "WORDS" && p.mode === GameMode.WORDS) ||
@@ -128,6 +131,7 @@ export function renderPacksScreen(state) {
               <button type="button" class="chip ${filterTarget === "IMPOSTER" ? "selected" : ""}" data-packs-target="IMPOSTER">Imposter</button>
               <button type="button" class="chip ${filterTarget === "JUST_ONE" ? "selected-secondary" : ""}" data-packs-target="JUST_ONE">Just One</button>
               <button type="button" class="chip ${filterTarget === "ACT_YOUR_AGE" ? "selected-secondary" : ""}" data-packs-target="ACT_YOUR_AGE">Act Your Age</button>
+              <button type="button" class="chip ${filterTarget === "HERD_MENTALITY" ? "selected-pink" : ""}" data-packs-target="HERD_MENTALITY">Herd Mentality</button>
             </div>
             ${
               state.persisted.playedKeys.length > 0
@@ -137,7 +141,7 @@ export function renderPacksScreen(state) {
           </div>
 
           ${
-            filterTarget !== "ACT_YOUR_AGE"
+            filterTarget !== "ACT_YOUR_AGE" && filterTarget !== "HERD_MENTALITY"
               ? `
             <div class="flow-row">
               <button type="button" class="chip ${filterMode === "WORDS" ? "selected" : ""}" data-packs-mode="WORDS">Words</button>
@@ -154,25 +158,31 @@ export function renderPacksScreen(state) {
               const total = getPackItemCount(pack);
               const unplayed = getPackUnplayedCount(pack, playedSet);
               const isAgeDeck = isPackForActYourAge(pack);
+              const isHerdDeck = isPackForHerdMentality(pack);
               const isShared = pack.targetGame === PackTargetGame.SHARED;
-              const targetLabel = isAgeDeck
+              const targetLabel = isHerdDeck
+                ? "Herd Mentality"
+                : isAgeDeck
                 ? "Act Your Age"
                 : isShared
                 ? "Both Games"
                 : isPackForJustOne(pack)
                 ? "Just One"
                 : "Imposter";
-              const targetPillClass = isAgeDeck || isPackForJustOne(pack)
+              const targetPillClass = isHerdDeck
+                ? "pink-cow"
+                : isAgeDeck || isPackForJustOne(pack)
                 ? "secondary"
                 : isShared
                 ? "buttercream"
                 : "primary";
-              const modeLabel =
-                pack.mode === GameMode.AGE_QUESTIONS
-                  ? "Age Deck"
-                  : pack.mode === GameMode.WORDS
-                  ? "Words"
-                  : "Questions";
+              const modeLabel = isHerdDeck
+                ? "Herd Prompts"
+                : pack.mode === GameMode.AGE_QUESTIONS
+                ? "Age Deck"
+                : pack.mode === GameMode.WORDS
+                ? "Words"
+                : "Questions";
               const countLabel = isAgeDeck ? `${total} cards` : `${unplayed}/${total} fresh`;
 
               return `
@@ -325,6 +335,7 @@ function openGitHubSourceModal(state, actions) {
 function openPackDetailModal(pack, state, actions) {
   const playedSet = new Set(state.persisted.playedKeys);
   const isAgeDeck = isPackForActYourAge(pack);
+  const isHerdDeck = isPackForHerdMentality(pack);
 
   let itemsHtml = "";
   if (pack.mode === GameMode.QUESTIONS) {
@@ -338,17 +349,21 @@ function openPackDetailModal(pack, state, actions) {
         `
       )
       .join("");
-  } else if (isAgeDeck) {
+  } else if (isAgeDeck || isHerdDeck) {
     itemsHtml = pack.wordItems
       .map(
-        (w, idx) => `
-          <div class="card low" style="padding:10px 12px; gap:4px;">
+        (w, idx) => {
+          const played = isHerdDeck && playedSet.has(`W:${w.id}`);
+          return `
+          <div class="card low" style="padding:10px 12px; gap:4px; ${played ? "opacity:0.6;" : ""}">
             <div class="row-gap" style="gap:8px; align-items:flex-start;">
-              <span class="order-badge secondary" style="width:24px; height:24px; font-size:11px;">${idx + 1}</span>
-              <div style="font-size:14px; font-weight:600; flex:1;">${escapeHtml(w.word)}</div>
+              <span class="order-badge ${isHerdDeck ? "" : "secondary"}" style="width:24px; height:24px; font-size:11px; ${isHerdDeck ? "background:#FCE0EA; color:#881B45;" : ""}">${idx + 1}</span>
+              <div style="font-size:14px; font-weight:600; flex:1; ${played ? "text-decoration:line-through;" : ""}">${escapeHtml(w.word)}</div>
+              ${played ? `<span class="pill">Played</span>` : ""}
             </div>
           </div>
-        `
+        `;
+        }
       )
       .join("");
   } else {
@@ -362,11 +377,11 @@ function openPackDetailModal(pack, state, actions) {
 
   showModal({
     title: pack.title,
-    badgeHtml: `<span class="pill ${isAgeDeck || isPackForJustOne(pack) ? "secondary" : "primary"}">${getPackItemCount(pack)} items</span>`,
+    badgeHtml: `<span class="pill ${isHerdDeck ? "pink-cow" : isAgeDeck || isPackForJustOne(pack) ? "secondary" : "primary"}">${getPackItemCount(pack)} items</span>`,
     bodyHtml: `
       <div style="display:flex; flex-direction:column; gap:12px;">
         <div class="muted-text">${escapeHtml(pack.description)}</div>
-        <div class="${pack.mode === GameMode.WORDS && !isAgeDeck ? "flow-row" : ""}" style="${pack.mode !== GameMode.WORDS || isAgeDeck ? "display:flex; flex-direction:column; gap:8px;" : ""}">
+        <div class="${pack.mode === GameMode.WORDS && !isAgeDeck && !isHerdDeck ? "flow-row" : ""}" style="${pack.mode !== GameMode.WORDS || isAgeDeck || isHerdDeck ? "display:flex; flex-direction:column; gap:8px;" : ""}">
           ${itemsHtml}
         </div>
       </div>
@@ -401,6 +416,7 @@ function openPackEditorModal(existingPack, actions) {
 
   const render = () => {
     const isAgeTarget = targetGame === PackTargetGame.ACT_YOUR_AGE;
+    const isHerdTarget = targetGame === PackTargetGame.HERD_MENTALITY;
     const isJustOneTarget = targetGame === PackTargetGame.JUST_ONE;
     const isSharedTarget = targetGame === PackTargetGame.SHARED;
 
@@ -427,6 +443,7 @@ function openPackEditorModal(existingPack, actions) {
               <button type="button" class="chip ${isJustOneTarget ? "selected-secondary" : ""}" data-ed-tg="JUST_ONE">Just One</button>
               <button type="button" class="chip ${isSharedTarget ? "selected" : ""}" data-ed-tg="SHARED">Both Games</button>
               <button type="button" class="chip ${isAgeTarget ? "selected-secondary" : ""}" data-ed-tg="ACT_YOUR_AGE">Act Your Age</button>
+              <button type="button" class="chip ${isHerdTarget ? "selected-pink" : ""}" data-ed-tg="HERD_MENTALITY">Herd Mentality</button>
             </div>
           </div>
           ${
@@ -455,6 +472,13 @@ function openPackEditorModal(existingPack, actions) {
             <div>
               <label class="field-label" for="ed-words">Act Your Age Questions (one per line, no direct age giveaways)</label>
               <textarea id="ed-words" class="field textarea-field" placeholder="What does your ideal Saturday morning look like?&#10;What was your favorite way to get around town?">${escapeHtml(wordLines)}</textarea>
+            </div>
+          `
+              : isHerdTarget
+              ? `
+            <div>
+              <label class="field-label" for="ed-words">Herd Mentality Prompts (one per line, 10–150 characters)</label>
+              <textarea id="ed-words" class="field textarea-field" placeholder="Name a food people eat with ketchup.&#10;What is the best movie snack?">${escapeHtml(wordLines)}</textarea>
             </div>
           `
               : `
@@ -490,7 +514,9 @@ function openPackEditorModal(existingPack, actions) {
               mode = GameMode.WORDS;
             } else if (targetGame === PackTargetGame.ACT_YOUR_AGE) {
               mode = GameMode.AGE_QUESTIONS;
-            } else if (mode === GameMode.AGE_QUESTIONS) {
+            } else if (targetGame === PackTargetGame.HERD_MENTALITY) {
+              mode = GameMode.HERD_QUESTIONS;
+            } else if (mode === GameMode.AGE_QUESTIONS || mode === GameMode.HERD_QUESTIONS) {
               mode = GameMode.WORDS;
             }
             render();
@@ -548,14 +574,24 @@ function openPackEditorModal(existingPack, actions) {
             const filtered =
               mode === GameMode.AGE_QUESTIONS
                 ? rawLines.filter(isActYourAgeQuestionValid)
+                : mode === GameMode.HERD_QUESTIONS
+                ? rawLines.filter(isHerdMentalityQuestionValid)
                 : rawLines;
             if (!filtered.length) {
               errEl.textContent =
                 mode === GameMode.AGE_QUESTIONS
                   ? "Add valid non-giveaway Act Your Age questions (10–150 characters)."
+                  : mode === GameMode.HERD_QUESTIONS
+                  ? "Add valid Herd Mentality prompts (10–150 characters)."
                   : "Add at least one word.";
               return;
             }
+            const prefix =
+              mode === GameMode.AGE_QUESTIONS
+                ? "ca"
+                : mode === GameMode.HERD_QUESTIONS
+                ? "chm"
+                : "cw";
             const packObj = {
               id: existingPack?.id ?? `custom_${stamp}`,
               title: cleanTitle,
@@ -563,11 +599,13 @@ function openPackEditorModal(existingPack, actions) {
                 description.trim() ||
                 (mode === GameMode.AGE_QUESTIONS
                   ? `Custom ${cleanTitle} age deck.`
+                  : mode === GameMode.HERD_QUESTIONS
+                  ? `Custom ${cleanTitle} herd prompts.`
                   : `Custom ${cleanTitle} pack.`),
               mode,
               targetGame,
               wordItems: filtered.map((word, idx) => ({
-                id: `${mode === GameMode.AGE_QUESTIONS ? "ca" : "cw"}_${stamp}_${idx}`,
+                id: `${prefix}_${stamp}_${idx}`,
                 category: cleanCategory,
                 word
               })),

@@ -19,7 +19,7 @@ const MODEL_CANDIDATES = [
 ].filter(Boolean);
 
 const SYSTEM_INSTRUCTION = [
-  "You create clean, clever, all-ages prompts for a social party game hub called Party Games (Imposter, Just One & Act Your Age).",
+  "You create clean, clever, all-ages prompts for a social party game hub called Party Games (Imposter, Just One, Act Your Age & Herd Mentality).",
   "STRICT CONTENT RULES:",
   "- Everything MUST be 100% clean, PG, and suitable for friends, families, teens, and classrooms.",
   "- ZERO profanity, crude humor, adult themes, dating/romance innuendo, alcohol/drugs, politics, or dark/violent topics.",
@@ -260,13 +260,38 @@ function buildAgeQuestionsPrompt(packs, countPerPack, historyMap) {
   ].join("\n");
 }
 
+function buildHerdQuestionsPrompt(packs, countPerPack, historyMap) {
+  const specs = packs
+    .map((pack) => {
+      const currentAvoid = (pack.prompts ?? [])
+        .slice(-45)
+        .map((p) => p.question ?? p.word ?? "");
+      const historyAvoid = (historyMap[pack.id] ?? []).slice(-60);
+      const avoidList = Array.from(new Set([...currentAvoid, ...historyAvoid]))
+        .slice(-80)
+        .join(" | ");
+      return `- packId="${pack.id}", theme="${pack.title}" (${pack.description}), avoid=[${avoidList}]`;
+    })
+    .join("\n");
+
+  return [
+    `Generate ${countPerPack} fresh, clean consensus question prompts for the party game Herd Mentality for EACH of the following pack(s).`,
+    "HOW THE GAME WORKS: Everyone secretly writes down the FIRST popular answer that pops into their head to match the majority ('the herd') and avoid being the odd one out with the Pink Cow.",
+    "RULES FOR EVERY PROMPT:",
+    "1. Short, punchy questions inviting a 1-to-3 word concrete answer (e.g., 'What is the best pizza topping?', 'Name a yellow fruit.', 'What is a classic road trip snack?').",
+    "2. Broad enough to produce fun agreement OR funny splits — never niche trivia with only one factual right answer.",
+    "3. Keep every prompt 10-120 chars, 100% clean PG/all-ages, and completely distinct from the avoid list:",
+    specs
+  ].join("\n");
+}
+
 async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap, crossGameWords }) {
   const prompt = whenPrompt(mode, packs, countPerPack, historyMap, crossGameWords);
 
   const schema =
     mode === "WORDS"
       ? GROUPED_WORDS_SCHEMA
-      : mode === "AGE_QUESTIONS"
+      : mode === "AGE_QUESTIONS" || mode === "HERD_QUESTIONS"
         ? GROUPED_AGE_QUESTIONS_SCHEMA
         : GROUPED_QUESTIONS_SCHEMA;
   const parsed = await callGemini({ apiKey, prompt, responseSchema: schema });
@@ -279,7 +304,7 @@ async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap,
     const candidates =
       mode === "WORDS"
         ? group?.words
-        : mode === "AGE_QUESTIONS"
+        : mode === "AGE_QUESTIONS" || mode === "HERD_QUESTIONS"
           ? group?.questions
           : group?.pairs;
     if (Array.isArray(candidates) && candidates.length > 0) {
@@ -292,6 +317,7 @@ async function generateBatchMap({ apiKey, mode, packs, countPerPack, historyMap,
 function whenPrompt(mode, packs, countPerPack, historyMap, crossGameWords) {
   if (mode === "WORDS") return buildWordsPrompt(packs, countPerPack, historyMap, crossGameWords);
   if (mode === "AGE_QUESTIONS") return buildAgeQuestionsPrompt(packs, countPerPack, historyMap);
+  if (mode === "HERD_QUESTIONS") return buildHerdQuestionsPrompt(packs, countPerPack, historyMap);
   return buildQuestionsPrompt(packs, countPerPack, historyMap);
 }
 
@@ -336,8 +362,17 @@ async function main() {
     const batchItemsPerPack =
       batch.mode === "AGE_QUESTIONS" ? Math.max(options.itemsPerPack, 35) : options.itemsPerPack;
     const batchMaxPerPack =
-      batch.mode === "AGE_QUESTIONS" ? Math.max(options.maxPerPack, 250) : options.maxPerPack;
-    const batchMaxHistory = batch.mode === "AGE_QUESTIONS" ? 500 : 360;
+      batch.mode === "AGE_QUESTIONS"
+        ? Math.max(options.maxPerPack, 250)
+        : batch.mode === "HERD_QUESTIONS"
+          ? Math.max(options.maxPerPack, 150)
+          : options.maxPerPack;
+    const batchMaxHistory =
+      batch.mode === "AGE_QUESTIONS"
+        ? 500
+        : batch.mode === "HERD_QUESTIONS"
+          ? 400
+          : 360;
 
     let candidateMap = new Map();
     try {
@@ -389,7 +424,7 @@ async function main() {
         const poolLen =
           batch.mode === "WORDS"
             ? merged.updatedPack.words.length
-            : batch.mode === "AGE_QUESTIONS"
+            : batch.mode === "AGE_QUESTIONS" || batch.mode === "HERD_QUESTIONS"
               ? merged.updatedPack.prompts.length
               : merged.updatedPack.questions.length;
         console.log(`  -> ${pack.title}: +${merged.addedCount} accepted (pool size ${poolLen}/${batchMaxPerPack})`);

@@ -261,6 +261,7 @@ class PartyRoomSocketClient(
         }
         val joObj = obj.optJSONObject("justOne")
         val ayaObj = obj.optJSONObject("actYourAge")
+        val hmObj = obj.optJSONObject("herdMentality")
 
         return RoomStateProjection(
             roomCode = obj.optString("roomCode"),
@@ -272,7 +273,8 @@ class PartyRoomSocketClient(
             isHost = obj.optBoolean("isHost"),
             seats = seats,
             justOne = joObj?.let { parseJustOne(it) },
-            actYourAge = ayaObj?.let { parseActYourAge(it) }
+            actYourAge = ayaObj?.let { parseActYourAge(it) },
+            herdMentality = hmObj?.let { parseHerdMentality(it) }
         )
     }
 
@@ -429,6 +431,96 @@ class PartyRoomSocketClient(
                     exactBonusesAsActor = p.optInt("exactBonusesAsActor")
                 )
             }
+        )
+    }
+
+    private fun parseHerdMentality(obj: JSONObject): HerdMentalityRoomProjection {
+        val evalObj = obj.optJSONObject("liveEvaluation")
+        val lastRoundObj = obj.optJSONObject("lastRoundResult")
+        return HerdMentalityRoomProjection(
+            phase = obj.optString("phase", "WRITE_ANSWERS"),
+            roundNumber = obj.optInt("roundNumber", 1),
+            winTargetCows = obj.optInt("winTargetCows", 8),
+            questionId = obj.optString("questionId"),
+            questionCategory = obj.optString("questionCategory", "Herd Mentality"),
+            question = obj.optString("question"),
+            pinkCowHolderId = obj.optNullableString("pinkCowHolderId"),
+            pinkCowHolderName = obj.optNullableString("pinkCowHolderName"),
+            isMePinkCowHolder = obj.optBoolean("isMePinkCowHolder"),
+            players = obj.optJSONArray("players").toObjectList().map { p ->
+                HerdMentalityRoomPlayer(
+                    id = p.optString("id"),
+                    name = p.optString("name"),
+                    circleIndex = p.optInt("circleIndex"),
+                    cows = p.optInt("cows"),
+                    roundsWon = p.optInt("roundsWon"),
+                    pinkCowPickups = p.optInt("pinkCowPickups"),
+                    hasPinkCow = p.optBoolean("hasPinkCow")
+                )
+            },
+            submissionStatuses = obj.optJSONArray("submissionStatuses").toObjectList().map { s ->
+                HerdMentalityRoomSubmissionStatus(
+                    playerId = s.optString("playerId"),
+                    name = s.optString("name"),
+                    submitted = s.optBoolean("submitted")
+                )
+            },
+            hasSubmitted = obj.optBoolean("hasSubmitted"),
+            mySubmittedAnswer = obj.optNullableString("mySubmittedAnswer"),
+            answerGroups = obj.optJSONArray("answerGroups").toObjectList().map { g ->
+                HerdMentalityRoomAnswerGroup(
+                    groupId = g.optString("groupId"),
+                    displayLabel = g.optString("displayLabel"),
+                    members = g.optJSONArray("members").toObjectList().map { m ->
+                        HerdMentalityRoomAnswerMember(
+                            playerId = m.optString("playerId"),
+                            playerName = m.optString("playerName"),
+                            rawAnswer = m.optString("rawAnswer")
+                        )
+                    }
+                )
+            },
+            liveEvaluation = evalObj?.let { ev ->
+                HerdMentalityRoomLiveEval(
+                    winningGroupId = ev.optNullableString("winningGroupId"),
+                    winningLabel = ev.optNullableString("winningLabel"),
+                    cowWinnerIds = ev.optJSONArray("cowWinnerIds").toStringList(),
+                    cowWinnerNames = ev.optJSONArray("cowWinnerNames").toStringList(),
+                    isMajorityTie = ev.optBoolean("isMajorityTie"),
+                    allUnique = ev.optBoolean("allUnique"),
+                    pinkCowRecipientId = ev.optNullableString("pinkCowRecipientId"),
+                    pinkCowRecipientName = ev.optNullableString("pinkCowRecipientName"),
+                    nextPinkCowHolderId = ev.optNullableString("nextPinkCowHolderId"),
+                    nextPinkCowHolderName = ev.optNullableString("nextPinkCowHolderName"),
+                    pinkCowChanged = ev.optBoolean("pinkCowChanged"),
+                    soloAnswerPlayerIds = ev.optJSONArray("soloAnswerPlayerIds").toStringList()
+                )
+            },
+            lastRoundResult = lastRoundObj?.let { parseHerdRoundRecord(it) },
+            winnerPlayerId = obj.optNullableString("winnerPlayerId"),
+            winnerName = obj.optNullableString("winnerName"),
+            history = obj.optJSONArray("history").toObjectList().map { parseHerdRoundRecord(it) }
+        )
+    }
+
+    private fun parseHerdRoundRecord(obj: JSONObject): HerdMentalityRoomRoundRecord {
+        return HerdMentalityRoomRoundRecord(
+            roundNumber = obj.optInt("roundNumber"),
+            question = obj.optString("question"),
+            winningGroupId = obj.optNullableString("winningGroupId"),
+            winningLabel = obj.optNullableString("winningLabel"),
+            cowWinnerIds = obj.optJSONArray("cowWinnerIds").toStringList(),
+            cowWinnerNames = obj.optJSONArray("cowWinnerNames").toStringList(),
+            isMajorityTie = obj.optBoolean("isMajorityTie"),
+            allUnique = obj.optBoolean("allUnique"),
+            pinkCowRecipientId = obj.optNullableString("pinkCowRecipientId"),
+            pinkCowRecipientName = obj.optNullableString("pinkCowRecipientName"),
+            pinkCowChanged = obj.optBoolean("pinkCowChanged"),
+            pinkCowHolderIdAfter = obj.optNullableString("pinkCowHolderIdAfter"),
+            pinkCowHolderNameAfter = obj.optNullableString("pinkCowHolderNameAfter"),
+            tiebreakerTriggered = obj.optBoolean("tiebreakerTriggered"),
+            winTargetAfter = obj.optInt("winTargetAfter", 8),
+            groupsSummary = obj.optJSONArray("groupsSummary").toStringList()
         )
     }
 

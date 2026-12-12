@@ -26,7 +26,8 @@ const DEFAULT_PERSISTED = {
     relayUrl: DEFAULT_ROOM_RELAY_URL,
     guestBaseUrl: "",
     soundEnabled: true,
-    hapticsEnabled: true
+    hapticsEnabled: true,
+    mooEnabled: true
   },
   werewolfVoiceConfig: {
     geminiVoiceEnabled: false,
@@ -175,7 +176,9 @@ function mergeDefaults(raw) {
       soundEnabled:
         raw?.roomConfig?.soundEnabled !== undefined ? Boolean(raw.roomConfig.soundEnabled) : true,
       hapticsEnabled:
-        raw?.roomConfig?.hapticsEnabled !== undefined ? Boolean(raw.roomConfig.hapticsEnabled) : true
+        raw?.roomConfig?.hapticsEnabled !== undefined ? Boolean(raw.roomConfig.hapticsEnabled) : true,
+      mooEnabled:
+        raw?.roomConfig?.mooEnabled !== undefined ? Boolean(raw.roomConfig.mooEnabled) : true
     },
     werewolfVoiceConfig: {
       geminiVoiceEnabled: Boolean(raw?.werewolfVoiceConfig?.geminiVoiceEnabled),
