@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.audio.GameStingKind
 import com.example.data.model.BLANK_SLATE_MAX_ANSWER_LEN
 import com.example.data.model.getBlankSlateAnswerValidationError
 import com.example.data.room.BlankSlateRoomProjection
@@ -56,6 +59,7 @@ import com.example.ui.components.BlankSlateHowToPlaySheet
 import com.example.ui.components.BlankSlateScoreboardHud
 import com.example.ui.components.BlankSlateStandingDisplay
 import com.example.ui.components.BlankSlateStandingsBottomSheet
+import com.example.ui.components.ExactPairSparkleBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 
@@ -71,7 +75,9 @@ fun RoomBlankSlateContent(
     onConfirmRound: () -> Unit,
     onNextRound: () -> Unit,
     onPlayAgain: () -> Unit,
-    onEndRoom: () -> Unit
+    onSwitchGame: () -> Unit = {},
+    onEndRoom: () -> Unit,
+    onPlaySting: (GameStingKind) -> Unit = {}
 ) {
     var showStandingsSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
@@ -267,6 +273,11 @@ fun RoomBlankSlateContent(
 
             "REVIEW_ANSWERS" -> {
                 val eval = bs.liveEvaluation
+                LaunchedEffect(bs.roundNumber, bs.phase) {
+                    if (bs.answerGroups.any { it.pointsEach == 3 }) {
+                        onPlaySting(GameStingKind.BLANK_SLATE_PAIR)
+                    }
+                }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -359,23 +370,23 @@ fun RoomBlankSlateContent(
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        PastelPill(
-                                            text = when {
-                                                isExactPair -> "Pair · +3 pts"
-                                                isCrowd -> "Crowd (${group.size}) · +1 pt"
-                                                else -> "Solo · 0 pts"
-                                            },
-                                            containerColor = when {
-                                                isExactPair -> MaterialTheme.colorScheme.secondary
-                                                isCrowd -> MaterialTheme.colorScheme.primary
-                                                else -> MaterialTheme.colorScheme.surfaceVariant
-                                            },
-                                            contentColor = when {
-                                                isExactPair -> MaterialTheme.colorScheme.onSecondary
-                                                isCrowd -> MaterialTheme.colorScheme.onPrimary
-                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
-                                        )
+                                        if (isExactPair) {
+                                            ExactPairSparkleBadge()
+                                        } else {
+                                            PastelPill(
+                                                text = if (isCrowd) "Crowd (${group.size}) · +1 pt" else "Solo · 0 pts",
+                                                containerColor = if (isCrowd) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                },
+                                                contentColor = if (isCrowd) {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        }
                                     }
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -599,29 +610,45 @@ fun RoomBlankSlateContent(
                     }
                 }
                 if (room.isHost) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = onPlayAgain,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("room_bs_play_again_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play Again")
+                            Button(
+                                onClick = onPlayAgain,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("room_bs_play_again_button")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play Again")
+                            }
+                            OutlinedButton(
+                                onClick = onEndRoom,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("room_bs_end_room_button")
+                            ) {
+                                Text("End Room")
+                            }
                         }
                         OutlinedButton(
-                            onClick = onEndRoom,
+                            onClick = onSwitchGame,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("room_bs_end_room_button")
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("room_bs_switch_game_button")
                         ) {
-                            Text("End Room")
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Switch Game (Keep Same Circle)")
                         }
                     }
                 }

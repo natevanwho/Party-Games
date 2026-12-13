@@ -38,8 +38,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,12 +51,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.GameStingKind
+import com.example.audio.RoomChimePlayer
+import com.example.audio.RoomChimePreferences
 import com.example.data.model.JustOneInputMode
 import com.example.data.model.JustOneOutcome
 import com.example.data.model.JustOnePhase
 import com.example.data.model.JustOneRoundRecord
 import com.example.data.model.getJustOneClueValidationError
 import com.example.data.model.isHyphenatedJustOneClue
+import com.example.ui.components.CanceledRubberStamp
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.JustOneActiveState
@@ -338,8 +346,19 @@ private fun RoundOutcomeContent(
     onAdvanceAfterOutcome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val stingPlayer = remember { RoomChimePlayer() }
+    DisposableEffect(Unit) {
+        onDispose { stingPlayer.release() }
+    }
     val outcome = activeState.lastOutcome ?: JustOneOutcome.SKIPPED
     val chosenWord = activeState.currentCard?.chosenWord
+
+    LaunchedEffect(activeState.cardNumberInGame, outcome) {
+        if (outcome == JustOneOutcome.CORRECT && RoomChimePreferences.isEnabled(context)) {
+            stingPlayer.playGameSting(GameStingKind.JUST_ONE_SPARKLE)
+        }
+    }
 
     val (containerColor, contentColor, headingText, explanation) = when (outcome) {
         JustOneOutcome.CORRECT -> OutcomeVisuals(
@@ -499,19 +518,15 @@ private fun RoundOutcomeContent(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        PastelPill(
-                                            text = badgeText,
-                                            containerColor = if (isCanceled) {
-                                                MaterialTheme.colorScheme.tertiary
-                                            } else {
-                                                MaterialTheme.colorScheme.secondary
-                                            },
-                                            contentColor = if (isCanceled) {
-                                                MaterialTheme.colorScheme.onTertiary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSecondary
-                                            }
-                                        )
+                                        if (isCanceled) {
+                                            CanceledRubberStamp(text = badgeText.uppercase())
+                                        } else {
+                                            PastelPill(
+                                                text = badgeText,
+                                                containerColor = MaterialTheme.colorScheme.secondary,
+                                                contentColor = MaterialTheme.colorScheme.onSecondary
+                                            )
+                                        }
                                     }
                                 }
                             }

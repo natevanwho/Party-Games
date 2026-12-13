@@ -114,9 +114,10 @@ export function badgeBlankSlate(small = false) {
   `;
 }
 
-export function sillyPinkCowSvg(isMooing = false) {
+export function sillyPinkCowSvg(isMooing = false, width = 64) {
+  const height = Math.round((width * 58) / 64);
   return `
-    <svg width="64" height="58" viewBox="0 0 64 58" fill="none" aria-hidden="true" class="silly-pink-cow-svg">
+    <svg width="${width}" height="${height}" viewBox="0 0 64 58" fill="none" aria-hidden="true" class="silly-pink-cow-svg">
       <!-- Floppy Ears -->
       <ellipse cx="10" cy="21" rx="8" ry="4.5" transform="rotate(-22 10 21)" fill="#FF8AB3" stroke="#9D2955" stroke-width="1.8"/>
       <ellipse cx="54" cy="21" rx="8" ry="4.5" transform="rotate(22 54 21)" fill="#FF8AB3" stroke="#9D2955" stroke-width="1.8"/>
@@ -154,6 +155,68 @@ export function sillyPinkCowSvg(isMooing = false) {
       <!-- Cute Bell -->
       <circle cx="32" cy="53.5" r="3.4" fill="#F6C84C" stroke="#9D2955" stroke-width="1.4"/>
     </svg>
+  `;
+}
+
+export function susSpySvg(variant = "investigate", size = 76) {
+  const hatColor =
+    variant === "caught" ? "#2E7D5B" : variant === "escaped" ? "#B3261E" : "#3F3D56";
+  const coatColor =
+    variant === "caught" ? "#459B74" : variant === "escaped" ? "#D6453D" : "#565378";
+  const badgeText =
+    variant === "caught" ? "BUSTED" : variant === "escaped" ? "SLIPPED" : "SUS?";
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 72 72" fill="none" aria-hidden="true" class="sus-spy-svg">
+      <!-- Trenchcoat Shoulders -->
+      <path d="M16 64 C16 51 24 44 36 44 C48 44 56 51 56 64 Z" fill="${coatColor}" stroke="#231F32" stroke-width="2"/>
+      <path d="M26 45 L36 58 L46 45" fill="#F9F4EA" stroke="#231F32" stroke-width="1.8" stroke-linejoin="round"/>
+      <!-- Sneaky Head -->
+      <circle cx="36" cy="31" r="13.5" fill="#FFE2C6" stroke="#231F32" stroke-width="2"/>
+      <!-- Big Fedora -->
+      <path d="M14 23 C22 25 50 25 58 23 C54 20 18 20 14 23 Z" fill="${hatColor}" stroke="#231F32" stroke-width="2"/>
+      <path d="M23 22 L27 10 L36 12.5 L45 10 L49 22 Z" fill="${hatColor}" stroke="#231F32" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="24" y="18.5" width="24" height="3.2" fill="#F6C84C"/>
+      <!-- Dark Spy Shades -->
+      <rect x="24" y="25.5" width="10.5" height="6.2" rx="2.5" fill="#1F1B2E"/>
+      <rect x="37.5" y="25.5" width="10.5" height="6.2" rx="2.5" fill="#1F1B2E"/>
+      <path d="M34.5 28 H37.5" stroke="#1F1B2E" stroke-width="2"/>
+      ${
+        variant === "caught"
+          ? `<path d="M30 38 Q36 34 42 38" stroke="#7A183B" stroke-width="2.2" stroke-linecap="round" fill="none"/>`
+          : variant === "escaped"
+          ? `<path d="M29 36 Q36 42 43 35" stroke="#231F32" stroke-width="2.2" stroke-linecap="round" fill="none"/>`
+          : `<path d="M31 37.5 H42" stroke="#231F32" stroke-width="2.2" stroke-linecap="round"/>`
+      }
+      <!-- Magnifying Glass -->
+      <circle cx="55" cy="49" r="8" fill="#E8F6FF" stroke="#231F32" stroke-width="2"/>
+      <line x1="60.5" y1="54.8" x2="66.5" y2="61" stroke="#7C4D2B" stroke-width="3.2" stroke-linecap="round"/>
+      <text x="55" y="51.2" text-anchor="middle" font-size="5" font-weight="800" fill="#231F32">${badgeText}</text>
+    </svg>
+  `;
+}
+
+export function ageBracketBadgeHtml(age) {
+  const n = Number(age) || 30;
+  let label = "Adult";
+  let iconSvg = "";
+  if (n <= 9) {
+    label = "Little Kid (1–9)";
+    iconSvg = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="9" r="5" fill="#FFACC8" stroke="#6B2040" stroke-width="1.6"/><path d="M9.5 14 L14.5 14 L13 21 L11 21 Z" fill="#F6C84C" stroke="#6B2040" stroke-width="1.5"/></svg>`;
+  } else if (n <= 19) {
+    label = "Teenager (10–19)";
+    iconSvg = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 14 V12 A7 7 0 0 1 19 12 V14" stroke="#3F51B5" stroke-width="2.2" stroke-linecap="round"/><rect x="3.5" y="13" width="3.5" height="6" rx="1.5" fill="#5C6BC0"/><rect x="17" y="13" width="3.5" height="6" rx="1.5" fill="#5C6BC0"/></svg>`;
+  } else if (n <= 59) {
+    label = "Adult (20–59)";
+    iconSvg = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 9 H16 V15 A5 5 0 0 1 5 15 Z" fill="#FFF8EE" stroke="#5A4032" stroke-width="1.8"/><path d="M16 10.5 H18.5 A2 2 0 0 1 18.5 14.5 H16" stroke="#5A4032" stroke-width="1.8"/><path d="M8 5 C8 3.8 9.2 3.8 9.2 5 M12 5 C12 3.8 13.2 3.8 13.2 5" stroke="#8D6E63" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+  } else {
+    label = "Senior (60–100)";
+    iconSvg = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="13" r="4" fill="#FFFDF8" stroke="#4E4259" stroke-width="1.8"/><circle cx="16" cy="13" r="4" fill="#FFFDF8" stroke="#4E4259" stroke-width="1.8"/><path d="M12 13 H12.1 M4 11 L6 7 M20 11 L18 7" stroke="#4E4259" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  }
+  return `
+    <span class="age-bracket-pill">
+      ${iconSvg}
+      <span>${label}</span>
+    </span>
   `;
 }
 

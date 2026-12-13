@@ -2,6 +2,8 @@
 // Pass & Play does not use this module.
 
 let sharedAudioCtx = null;
+let audioUnlockedByGesture = false;
+let audioStateListener = null;
 
 function getAudioContext() {
   if (typeof window === "undefined") return null;
@@ -10,6 +12,11 @@ function getAudioContext() {
   if (!sharedAudioCtx) {
     try {
       sharedAudioCtx = new Ctx();
+      sharedAudioCtx.addEventListener?.("statechange", () => {
+        if (sharedAudioCtx?.state === "running" && audioUnlockedByGesture) {
+          audioStateListener?.();
+        }
+      });
     } catch {
       return null;
     }
@@ -17,12 +24,48 @@ function getAudioContext() {
   return sharedAudioCtx;
 }
 
-export function unlockRoomAudio() {
+export function setRoomAudioStateListener(listener) {
+  audioStateListener = typeof listener === "function" ? listener : null;
+}
+
+export function unlockRoomAudioFromTap() {
   const ctx = getAudioContext();
-  if (!ctx) return;
-  if (ctx.state === "suspended") {
-    ctx.resume().catch(() => {});
+  if (!ctx) return false;
+  const wasUnlocked = audioUnlockedByGesture && ctx.state === "running";
+  try {
+    // Play a 1-sample silent buffer synchronously inside the tap/click/touchend handler
+    // so iOS Safari and iOS Home Screen PWAs unlock Web Audio for subsequent socket callbacks.
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Ignore on restricted environments
   }
+  audioUnlockedByGesture = true;
+  if (ctx.state === "suspended") {
+    ctx
+      .resume()
+      .then(() => {
+        if (!wasUnlocked) audioStateListener?.();
+      })
+      .catch(() => {});
+  } else if (!wasUnlocked) {
+    audioStateListener?.();
+  }
+  return ctx.state === "running";
+}
+
+export function unlockRoomAudio() {
+  return unlockRoomAudioFromTap();
+}
+
+export function needsRoomAudioUnlock() {
+  if (typeof window === "undefined") return false;
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  return !audioUnlockedByGesture || ctx.state !== "running";
 }
 
 /**
@@ -131,6 +174,28 @@ export function determineRoomChimeType(prev, next) {
     }
   }
 
+  if (next.gameType === "imposter" && next.imposter) {
+    const imp = next.imposter;
+    const prevKey = prev.imposter
+      ? `${prev.imposter.roundNumber}_${prev.imposter.phase}`
+      : prev.status;
+    const nextKey = `${imp.roundNumber}_${imp.phase}`;
+    if (prevKey === nextKey) return null;
+
+    switch (imp.phase) {
+      case "ROLE_VIEW":
+        return "action_ready";
+      case "DISCUSSION":
+        return "all_ready";
+      case "VOTING":
+        return "action_ready";
+      case "RESULTS":
+        return "round_done";
+      default:
+        return null;
+    }
+  }
+
   return null;
 }
 
@@ -152,22 +217,70 @@ const CHIME_PATTERNS = {
   ]
 };
 
-export function playRoomChime(kind) {
-  const pattern = CHIME_PATTERNS[kind];
-  if (!pattern) return;
+const STING_PATTERNS = {
+  // Imposter SFX stings ONLY (zero music)
+  imposter_caught: [
+    { freq: 523.25, offset: 0, duration: 0.11, gain: 0.15, wave: "triangle" }, // C5
+    { freq: 659.25, offset: 0.09, duration: 0.11, gain: 0.15, wave: "triangle" }, // E5
+    { freq: 783.99, offset: 0.18, duration: 0.13, gain: 0.16, wave: "triangle" }, // G5
+    { freq: 1046.5, offset: 0.29, duration: 0.34, gain: 0.18, wave: "triangle" } // C6
+  ],
+  imposter_escaped: [
+    { freq: 311.13, freqEnd: 293.66, offset: 0, duration: 0.22, gain: 0.14, wave: "sawtooth" }, // Eb4 -> D4
+    { freq: 277.18, freqEnd: 261.63, offset: 0.23, duration: 0.22, gain: 0.14, wave: "sawtooth" }, // C#4 -> C4
+    { freq: 246.94, freqEnd: 185.0, offset: 0.46, duration: 0.48, gain: 0.15, wave: "sawtooth" } // Wah-wah-waaaah
+  ],
+  just_one_cancel: [
+    { freq: 215, freqEnd: 155, offset: 0, duration: 0.18, gain: 0.14, wave: "sawtooth" }
+  ],
+  just_one_sparkle: [
+    { freq: 659.25, offset: 0, duration: 0.09, gain: 0.12, wave: "sine" },
+    { freq: 783.99, offset: 0.07, duration: 0.09, gain: 0.12, wave: "sine" },
+    { freq: 987.77, offset: 0.14, duration: 0.11, gain: 0.13, wave: "sine" },
+    { freq: 1318.5, offset: 0.22, duration: 0.26, gain: 0.14, wave: "sine" }
+  ],
+  age_child: [
+    { freq: 783.99, offset: 0, duration: 0.09, gain: 0.12, wave: "sine" },
+    { freq: 1046.5, offset: 0.08, duration: 0.12, gain: 0.13, wave: "sine" },
+    { freq: 1318.5, offset: 0.16, duration: 0.18, gain: 0.12, wave: "sine" }
+  ],
+  age_teen: [
+    { freq: 440, offset: 0, duration: 0.08, gain: 0.12, wave: "triangle" },
+    { freq: 587.33, offset: 0.08, duration: 0.1, gain: 0.13, wave: "triangle" },
+    { freq: 783.99, offset: 0.16, duration: 0.18, gain: 0.14, wave: "triangle" }
+  ],
+  age_adult: [
+    { freq: 392, offset: 0, duration: 0.1, gain: 0.12, wave: "triangle" },
+    { freq: 493.88, offset: 0.09, duration: 0.18, gain: 0.13, wave: "triangle" }
+  ],
+  age_senior: [
+    { freq: 293.66, offset: 0, duration: 0.14, gain: 0.13, wave: "sine" },
+    { freq: 261.63, offset: 0.13, duration: 0.14, gain: 0.13, wave: "sine" },
+    { freq: 329.63, offset: 0.26, duration: 0.24, gain: 0.14, wave: "sine" }
+  ],
+  blank_slate_pair: [
+    { freq: 987.77, offset: 0, duration: 0.13, gain: 0.14, wave: "sine" }, // B5 ding
+    { freq: 1318.51, offset: 0.12, duration: 0.28, gain: 0.15, wave: "sine" } // E6 ding!
+  ]
+};
+
+function scheduleSynthNotes(pattern) {
   const ctx = getAudioContext();
-  if (!ctx) return;
+  if (!ctx || !pattern) return;
 
   const trigger = () => {
     const startAt = ctx.currentTime + 0.015;
     for (const note of pattern) {
       const osc = ctx.createOscillator();
       const env = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(note.freq, startAt + note.offset);
-
+      osc.type = note.wave || "triangle";
       const t0 = startAt + note.offset;
       const tEnd = t0 + note.duration;
+      osc.frequency.setValueAtTime(note.freq, t0);
+      if (note.freqEnd) {
+        osc.frequency.exponentialRampToValueAtTime(note.freqEnd, tEnd);
+      }
+
       env.gain.setValueAtTime(0.0001, t0);
       env.gain.linearRampToValueAtTime(note.gain, t0 + 0.014);
       env.gain.exponentialRampToValueAtTime(0.0001, tEnd);
@@ -175,7 +288,7 @@ export function playRoomChime(kind) {
       osc.connect(env);
       env.connect(ctx.destination);
       osc.start(t0);
-      osc.stop(tEnd + 0.02);
+      osc.stop(tEnd + 0.025);
     }
   };
 
@@ -184,6 +297,22 @@ export function playRoomChime(kind) {
   } else {
     trigger();
   }
+}
+
+export function playRoomChime(kind) {
+  scheduleSynthNotes(CHIME_PATTERNS[kind]);
+}
+
+export function playGameSting(kind) {
+  scheduleSynthNotes(STING_PATTERNS[kind]);
+}
+
+export function ageBracketStingKey(age) {
+  const n = Number(age) || 30;
+  if (n <= 9) return "age_child";
+  if (n <= 19) return "age_teen";
+  if (n <= 59) return "age_adult";
+  return "age_senior";
 }
 
 const HAPTIC_PATTERNS = {

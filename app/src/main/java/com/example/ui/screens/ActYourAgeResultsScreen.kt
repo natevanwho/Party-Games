@@ -38,19 +38,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.audio.GameStingKind
+import com.example.audio.RoomChimePlayer
+import com.example.audio.RoomChimePreferences
 import com.example.data.model.ActYourAgeTurnResult
 import com.example.data.model.ageBracketLabelAndTip
+import com.example.ui.components.AgeBracketBadge
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.PastelCard
@@ -89,6 +96,22 @@ fun ActYourAgeTurnResultsScreen(
         roundState.players[(roundState.currentTurnIndex + 1) % roundState.players.size].name
     } else {
         ""
+    }
+    val context = LocalContext.current
+    val stingPlayer = remember { RoomChimePlayer() }
+    DisposableEffect(Unit) {
+        onDispose { stingPlayer.release() }
+    }
+    LaunchedEffect(result.turnNumber, result.secretAge) {
+        if (RoomChimePreferences.isEnabled(context)) {
+            val sting = when {
+                result.secretAge <= 9 -> GameStingKind.AGE_CHILD
+                result.secretAge <= 19 -> GameStingKind.AGE_TEEN
+                result.secretAge <= 59 -> GameStingKind.AGE_ADULT
+                else -> GameStingKind.AGE_SENIOR
+            }
+            stingPlayer.playGameSting(sting)
+        }
     }
 
     Box(
@@ -164,6 +187,7 @@ fun ActYourAgeTurnResultsScreen(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.testTag("aya_revealed_age_text")
                             )
+                            AgeBracketBadge(age = result.secretAge)
                             Text(
                                 text = bracketLabel,
                                 style = MaterialTheme.typography.titleMedium,

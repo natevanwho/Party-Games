@@ -61,15 +61,10 @@ export function generateToken(randomFn = Math.random) {
   return bytes.join("");
 }
 
+const SUPPORTED_QR_GAMES = ["just_one", "act_your_age", "herd_mentality", "blank_slate", "imposter"];
+
 export function createInitialRoomState({ roomCode, gameType, hostName, randomFn = Math.random }) {
-  const cleanGameType =
-    gameType === "act_your_age"
-      ? "act_your_age"
-      : gameType === "herd_mentality"
-        ? "herd_mentality"
-        : gameType === "blank_slate"
-          ? "blank_slate"
-          : "just_one";
+  const cleanGameType = SUPPORTED_QR_GAMES.includes(gameType) ? gameType : "just_one";
   const cleanHostName = String(hostName ?? "Host").trim() || "Host";
   const hostToken = generateToken(randomFn);
   const hostId = "seat_0";
@@ -95,7 +90,8 @@ export function createInitialRoomState({ roomCode, gameType, hostName, randomFn 
     justOne: null,
     actYourAge: null,
     herdMentality: null,
-    blankSlate: null
+    blankSlate: null,
+    imposter: null
   };
 }
 
@@ -151,7 +147,11 @@ export function joinOrReconnectSeat(room, { name, token, reclaim = false }, rand
     throw new Error("Game already started—ask the Host to start a new game or reclaim your previous seat.");
   }
   const maxSeats =
-    room.gameType === "herd_mentality" || room.gameType === "blank_slate" ? 20 : 12;
+    room.gameType === "herd_mentality" ||
+    room.gameType === "blank_slate" ||
+    room.gameType === "imposter"
+      ? 20
+      : 12;
   if (room.seats.length >= maxSeats) {
     throw new Error(`Room is full (max ${maxSeats} players).`);
   }
@@ -525,6 +525,194 @@ function startBlankSlateSession(room, { cues, winTargetPoints }, randomFn = Math
   };
 }
 
+function drawNextImposterPrompt(imp, randomFn = Math.random) {
+  const used = new Set(imp.usedPromptIds ?? []);
+  let unused = imp.promptPool.filter((p) => !used.has(p.id));
+  if (unused.length === 0) {
+    used.clear();
+    unused = shuffleArray(imp.promptPool, randomFn);
+  }
+  const nextPrompt = unused[0];
+  if (nextPrompt) used.add(nextPrompt.id);
+  imp.usedPromptIds = [...used];
+  return nextPrompt;
+}
+
+function chooseImposterCount(playerCount, { imposterCountOption, isRandomImposterCount }, randomFn = Math.random) {
+  if (isRandomImposterCount) {
+    const maxCap = Math.max(1, Math.min(playerCount, Math.ceil(playerCount / 2)));
+    const roll = randomFn();
+    if (roll < 0.08) return 0;
+    if (maxCap >= 2 && roll > 0.72) return 2;
+    return 1;
+  }
+  const parsed = Number(imposterCountOption);
+  if (!Number.isInteger(parsed)) return 1;
+  return Math.max(0, Math.min(playerCount, parsed));
+}
+
+function setupImposterRound(room, imp, roundNumber, randomFn = Math.random) {
+  const prompt = drawNextImposterPrompt(imp, randomFn);
+  const count = chooseImposterCount(room.seats.length, imp, randomFn);
+  const shuffledIds = shuffleArray(room.seats.map((s) => s.playerId), randomFn);
+  const imposterIds = shuffledIds.slice(0, count);
+  const startingPlayer = room.seats[Math.floor(randomFn() * room.seats.length)] ?? room.seats[0];
+
+  imp.roundNumber = roundNumber;
+  imp.phase = "ROLE_VIEW";
+  imp.currentPrompt = prompt;
+  imp.imposterIds = imposterIds;
+  imp.startingPlayerId = startingPlayer?.playerId ?? room.hostPlayerId;
+  imp.readyPlayerIds = [];
+  imp.submittedAnswersByPlayerId = {};
+  imp.mainQuestionRevealed = false;
+  imp.discussionEndsAtMs = null;
+  imp.votesByPlayerId = {};
+  imp.lastResult = null;
+  return imp;
+}
+
+function finalizeImposterVoting(room, imp) {
+  const voteCounts = {};
+  const votersBySuspectId = {};
+  let noImpostersVotes = 0;
+  const noImpostersVoterNames = [];
+  const seatById = new Map(room.seats.map((s) => [s.playerId, s]));
+
+  for (const s of room.seats) {
+    voteCounts[s.playerId] = 0;
+    votersBySuspectId[s.playerId] = [];
+  }
+
+  for (const [voterId, ballot] of Object.entries(imp.votesByPlayerId)) {
+    const voterName = seatById.get(voterId)?.playerName ?? "";
+    if (ballot?.noImposters) {
+      noImpostersVotes += 1;
+      if (voterName) noImpostersVoterNames.push(voterName);
+    } else if (Array.isArray(ballot?.suspectIds)) {
+      for (const suspectId of ballot.suspectIds) {
+        if (suspectId in voteCounts) {
+          voteCounts[suspectId] += 1;
+          if (voterName) votersBySuspectId[suspectId].push(voterName);
+        }
+      }
+    }
+  }
+
+  const maxSuspectVotes = Math.max(0, ...Object.values(voteCounts));
+  let votedNoImposters = false;
+  let accusedIds = [];
+
+  if (maxSuspectVotes === 0 || noImpostersVotes > maxSuspectVotes) {
+    votedNoImposters = true;
+  } else {
+    const ranked = Object.entries(voteCounts)
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const targetSlots = Math.max(1, imp.imposterIds.length);
+    const cutoffVotes = ranked[Math.min(targetSlots - 1, ranked.length - 1)]?.[1] ?? maxSuspectVotes;
+    accusedIds = ranked.filter(([, count]) => count >= cutoffVotes).map(([id]) => id);
+  }
+
+  const actualSet = new Set(imp.imposterIds);
+  const accusedSet = new Set(accusedIds);
+  const actualNames = imp.imposterIds.map((id) => seatById.get(id)?.playerName ?? "").filter(Boolean);
+  const sameSet =
+    actualSet.size === accusedSet.size && [...actualSet].every((id) => accusedSet.has(id));
+  const overlapCount = [...accusedSet].filter((id) => actualSet.has(id)).length;
+
+  let headline;
+  let subline;
+  let crewWon;
+  if (actualSet.size === 0 && votedNoImposters) {
+    headline = "Spot On!";
+    subline = "There really were zero imposters this round.";
+    crewWon = true;
+  } else if (actualSet.size === 0) {
+    headline = "Plot Twist!";
+    subline = "There were zero imposters in the circle!";
+    crewWon = false;
+  } else if (sameSet) {
+    headline = actualNames.length === 1 ? "Imposter Caught!" : "All Imposters Caught!";
+    subline = `The circle spotted ${actualNames.join(", ")}.`;
+    crewWon = true;
+  } else if (overlapCount > 0) {
+    headline = "Partial Catch!";
+    subline = `You caught some, while ${actualNames.join(", ")} slipped past.`;
+    crewWon = false;
+  } else {
+    headline = actualNames.length === 1 ? "Imposter Escaped!" : "Imposters Escaped!";
+    subline = `${actualNames.join(", ")} blended right in.`;
+    crewWon = false;
+  }
+
+  imp.lastResult = {
+    headline,
+    subline,
+    crewWon,
+    votedNoImposters,
+    accusedIds,
+    voteCounts,
+    votersBySuspectId,
+    noImpostersVotes,
+    noImpostersVoterNames
+  };
+  imp.phase = "RESULTS";
+}
+
+function startImposterSession(
+  room,
+  { mode, imposterCountOption, isRandomImposterCount, discussionSeconds, prompts },
+  randomFn = Math.random
+) {
+  if (room.seats.length < 3) {
+    throw new Error("Need at least 3 players in the room to start Imposter.");
+  }
+  const cleanMode = mode === "QUESTIONS" ? "QUESTIONS" : "WORDS";
+  const cleanPrompts = (Array.isArray(prompts) ? prompts : [])
+    .map((p, idx) => {
+      if (cleanMode === "WORDS") {
+        return {
+          id: String(p?.id ?? `imp_w_${idx}`),
+          category: String(p?.category ?? "Mixed"),
+          word: String(p?.word ?? "").trim()
+        };
+      }
+      return {
+        id: String(p?.id ?? `imp_q_${idx}`),
+        category: String(p?.category ?? "Questions"),
+        mainQuestion: String(p?.mainQuestion ?? "").trim(),
+        imposterQuestion: String(p?.imposterQuestion ?? "").trim()
+      };
+    })
+    .filter((p) => (cleanMode === "WORDS" ? p.word.length > 0 : p.mainQuestion.length > 0 && p.imposterQuestion.length > 0));
+
+  if (cleanPrompts.length === 0) {
+    throw new Error("Select at least one Imposter pack with prompts before starting.");
+  }
+
+  const parsedTimer = Number(discussionSeconds);
+  const clampedTimer =
+    Number.isInteger(parsedTimer) && parsedTimer >= 0 && parsedTimer <= 300 ? parsedTimer : 0;
+
+  room.status = "PLAYING";
+  room.imposter = setupImposterRound(
+    room,
+    {
+      mode: cleanMode,
+      imposterCountOption: Number.isInteger(Number(imposterCountOption))
+        ? Number(imposterCountOption)
+        : 1,
+      isRandomImposterCount: Boolean(isRandomImposterCount),
+      discussionSeconds: clampedTimer,
+      promptPool: shuffleArray(cleanPrompts, randomFn),
+      usedPromptIds: []
+    },
+    1,
+    randomFn
+  );
+}
+
 export function applyRoomCommand(room, token, message, randomFn = Math.random) {
   const seat = findSeatByToken(room, token);
   if (!seat) {
@@ -585,7 +773,24 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         room.actYourAge = null;
         room.herdMentality = null;
         room.blankSlate = null;
+        room.imposter = null;
       }
+      return;
+    }
+
+    case "SWITCH_GAME": {
+      assertHost(room, token);
+      const nextGameType = String(message.gameType ?? "").trim();
+      if (!SUPPORTED_QR_GAMES.includes(nextGameType)) {
+        throw new Error("Unsupported game type for QR room switching.");
+      }
+      room.gameType = nextGameType;
+      room.status = "LOBBY";
+      room.justOne = null;
+      room.actYourAge = null;
+      room.herdMentality = null;
+      room.blankSlate = null;
+      room.imposter = null;
       return;
     }
 
@@ -627,6 +832,15 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       return;
     }
 
+    case "START_IMPOSTER": {
+      assertHost(room, token);
+      if (room.gameType !== "imposter") {
+        throw new Error("Room is not configured for Imposter.");
+      }
+      startImposterSession(room, message, randomFn);
+      return;
+    }
+
     case "PLAY_AGAIN": {
       assertHost(room, token);
       if (room.gameType === "just_one" && room.justOne) {
@@ -653,6 +867,18 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
           {
             cues: room.blankSlate.sourceCues,
             winTargetPoints: room.blankSlate.winTargetPoints
+          },
+          randomFn
+        );
+      } else if (room.gameType === "imposter" && room.imposter) {
+        startImposterSession(
+          room,
+          {
+            mode: room.imposter.mode,
+            imposterCountOption: room.imposter.imposterCountOption,
+            isRandomImposterCount: room.imposter.isRandomImposterCount,
+            discussionSeconds: room.imposter.discussionSeconds,
+            prompts: room.imposter.promptPool
           },
           randomFn
         );
@@ -689,10 +915,11 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error("The active Guesser cannot submit clues.");
       }
       const required = room.seats.length === 3 ? 2 : 1;
+      const mysteryWord = jo.currentCard.words[jo.currentCard.chosenIndex]?.word ?? "";
       const rawClues = Array.isArray(message.clues) ? message.clues.slice(0, required) : [];
       const cleaned = rawClues.map((c) => String(c ?? "").trim()).filter(Boolean);
-      const firstErr = cleaned.map((c) => getJustOneClueValidationError(c)).find(Boolean);
-      if (cleaned.length !== required || !cleaned.every(isSingleWordClueValid)) {
+      const firstErr = cleaned.map((c) => getJustOneClueValidationError(c, mysteryWord)).find(Boolean);
+      if (cleaned.length !== required || !cleaned.every((c) => isSingleWordClueValid(c, mysteryWord))) {
         throw new Error(
           firstErr ||
             (required === 2
@@ -1204,6 +1431,133 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       return;
     }
 
+    // ==================== IMPOSTER COMMANDS ====================
+
+    case "IMP_MARK_READY": {
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "ROLE_VIEW") return;
+      const set = new Set(imp.readyPlayerIds);
+      if (message.ready === false) set.delete(seat.playerId);
+      else set.add(seat.playerId);
+      imp.readyPlayerIds = [...set];
+      if (
+        imp.mode === "WORDS" &&
+        room.seats.every((s) => set.has(s.playerId))
+      ) {
+        imp.phase = "DISCUSSION";
+        imp.discussionEndsAtMs =
+          imp.discussionSeconds > 0 ? Date.now() + imp.discussionSeconds * 1000 : null;
+      }
+      return;
+    }
+
+    case "IMP_SUBMIT_ANSWER": {
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "ROLE_VIEW") {
+        throw new Error("Not accepting secret answers right now.");
+      }
+      if (imp.mode !== "QUESTIONS") {
+        throw new Error("Written answers are only used in Questions mode.");
+      }
+      const clean = String(message.answer ?? "").trim().replace(/\s+/g, " ");
+      if (!clean) {
+        throw new Error("Enter an answer before locking in.");
+      }
+      if (clean.length > 80) {
+        throw new Error("Keep your answer to 80 characters or fewer.");
+      }
+      imp.submittedAnswersByPlayerId[seat.playerId] = clean;
+      if (!imp.readyPlayerIds.includes(seat.playerId)) {
+        imp.readyPlayerIds = [...imp.readyPlayerIds, seat.playerId];
+      }
+      if (room.seats.every((s) => Boolean(imp.submittedAnswersByPlayerId[s.playerId]))) {
+        imp.phase = "DISCUSSION";
+        imp.discussionEndsAtMs =
+          imp.discussionSeconds > 0 ? Date.now() + imp.discussionSeconds * 1000 : null;
+      }
+      return;
+    }
+
+    case "IMP_START_DISCUSSION": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "ROLE_VIEW") return;
+      imp.phase = "DISCUSSION";
+      imp.discussionEndsAtMs =
+        imp.discussionSeconds > 0 ? Date.now() + imp.discussionSeconds * 1000 : null;
+      return;
+    }
+
+    case "IMP_REROLL_STARTER": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "DISCUSSION") return;
+      const others = room.seats.filter((s) => s.playerId !== imp.startingPlayerId);
+      const pool = others.length ? others : room.seats;
+      const picked = pool[Math.floor(randomFn() * pool.length)] ?? room.seats[0];
+      imp.startingPlayerId = picked?.playerId ?? imp.startingPlayerId;
+      return;
+    }
+
+    case "IMP_TOGGLE_MAIN_QUESTION": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "DISCUSSION" || imp.mode !== "QUESTIONS") return;
+      imp.mainQuestionRevealed = !imp.mainQuestionRevealed;
+      return;
+    }
+
+    case "IMP_START_VOTING": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "DISCUSSION") return;
+      imp.votesByPlayerId = {};
+      imp.phase = "VOTING";
+      return;
+    }
+
+    case "IMP_CAST_VOTE": {
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "VOTING") {
+        throw new Error("Voting is not open right now.");
+      }
+      const noImposters = Boolean(message.noImposters);
+      const validIds = new Set(room.seats.map((s) => s.playerId));
+      const suspectIds = Array.isArray(message.suspectIds)
+        ? [...new Set(message.suspectIds.map((id) => String(id)).filter((id) => validIds.has(id)))]
+        : [];
+      if (!noImposters && suspectIds.length === 0) {
+        throw new Error("Select at least one suspect or choose No Imposters.");
+      }
+      imp.votesByPlayerId[seat.playerId] = {
+        noImposters,
+        suspectIds: noImposters ? [] : suspectIds
+      };
+      if (room.seats.every((s) => Boolean(imp.votesByPlayerId[s.playerId]))) {
+        finalizeImposterVoting(room, imp);
+      }
+      return;
+    }
+
+    case "IMP_LOCK_RESULTS": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "VOTING") return;
+      if (Object.keys(imp.votesByPlayerId).length === 0) {
+        throw new Error("Wait for at least 1 player to cast a vote first.");
+      }
+      finalizeImposterVoting(room, imp);
+      return;
+    }
+
+    case "IMP_NEXT_ROUND": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || imp.phase !== "RESULTS") return;
+      setupImposterRound(room, imp, imp.roundNumber + 1, randomFn);
+      return;
+    }
+
     default:
       return;
   }
@@ -1231,7 +1585,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
     justOne: null,
     actYourAge: null,
     herdMentality: null,
-    blankSlate: null
+    blankSlate: null,
+    imposter: null
   };
 
   if (room.gameType === "just_one" && room.justOne) {
@@ -1546,6 +1901,81 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       winnerPlayerId: bs.winnerPlayerId,
       winnerName,
       history: bs.history
+    };
+  }
+
+  if (room.gameType === "imposter" && room.imposter) {
+    const imp = room.imposter;
+    const isViewerImposter = Boolean(viewerPlayerId && imp.imposterIds.includes(viewerPlayerId));
+    const prompt = imp.currentPrompt || {};
+    const startingSeat = room.seats.find((s) => s.playerId === imp.startingPlayerId) ?? room.seats[0];
+    const readySet = new Set(imp.readyPlayerIds);
+    const isResults = imp.phase === "RESULTS";
+    const showRolesNow = isResults;
+
+    const myQuestion =
+      imp.mode === "QUESTIONS"
+        ? isViewerImposter
+          ? prompt.imposterQuestion ?? ""
+          : prompt.mainQuestion ?? ""
+        : null;
+
+    const myWord =
+      imp.mode === "WORDS"
+        ? isViewerImposter
+          ? null
+          : prompt.word ?? ""
+        : null;
+
+    const showMainQuestionNow =
+      imp.mode === "QUESTIONS" && (isResults || (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed) || (imp.phase === "VOTING" && imp.mainQuestionRevealed));
+
+    const myVote = viewerPlayerId ? imp.votesByPlayerId[viewerPlayerId] ?? null : null;
+
+    base.imposter = {
+      mode: imp.mode,
+      phase: imp.phase,
+      roundNumber: imp.roundNumber,
+      discussionSeconds: imp.discussionSeconds,
+      discussionEndsAtMs: imp.discussionEndsAtMs,
+      category: prompt.category ?? "Mixed",
+      isMeImposter:
+        isResults || imp.mode === "WORDS"
+          ? isViewerImposter
+          : null,
+      myWord,
+      myQuestion,
+      secretWord: isResults && imp.mode === "WORDS" ? prompt.word ?? null : null,
+      mainQuestion: showMainQuestionNow ? prompt.mainQuestion ?? null : null,
+      imposterQuestion: isResults && imp.mode === "QUESTIONS" ? prompt.imposterQuestion ?? null : null,
+      mainQuestionRevealed: Boolean(imp.mainQuestionRevealed),
+      startingPlayerId: imp.startingPlayerId,
+      startingPlayerName: startingSeat?.playerName ?? "",
+      isMeReady: Boolean(viewerPlayerId && readySet.has(viewerPlayerId)),
+      mySubmittedAnswer:
+        viewerPlayerId && imp.submittedAnswersByPlayerId[viewerPlayerId]
+          ? imp.submittedAnswersByPlayerId[viewerPlayerId]
+          : null,
+      myVoteNoImposters: Boolean(myVote?.noImposters),
+      myVoteSuspectIds: Array.isArray(myVote?.suspectIds) ? myVote.suspectIds : [],
+      hasVoted: Boolean(myVote),
+      playerStatuses: room.seats.map((s) => ({
+        playerId: s.playerId,
+        playerName: s.playerName,
+        seatIndex: s.seatIndex,
+        ready: readySet.has(s.playerId),
+        answerSubmitted: Boolean(imp.submittedAnswersByPlayerId[s.playerId]),
+        submittedAnswer:
+          (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed) || isResults
+            ? imp.submittedAnswersByPlayerId[s.playerId] ?? null
+            : null,
+        hasVoted: Boolean(imp.votesByPlayerId[s.playerId]),
+        isImposter: showRolesNow ? imp.imposterIds.includes(s.playerId) : null,
+        wasAccused: isResults ? Boolean(imp.lastResult?.accusedIds?.includes(s.playerId)) : false,
+        voteCount: isResults ? imp.lastResult?.voteCounts?.[s.playerId] ?? 0 : 0,
+        voters: isResults ? imp.lastResult?.votersBySuspectId?.[s.playerId] ?? [] : []
+      })),
+      results: isResults ? imp.lastResult : null
     };
   }
 

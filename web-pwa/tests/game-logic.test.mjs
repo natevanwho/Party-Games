@@ -28,6 +28,7 @@ import {
   computeJustOneTierTitle,
   dealMafiaPlayers,
   dealWerewolfGame,
+  doesJustOneClueContainMysteryWord,
   evaluateBlankSlateRound,
   evaluateHerdRound,
   evaluateMafiaWinner,
@@ -89,6 +90,8 @@ import {
 } from "../src/room-chime.js";
 import { loadPersistedData } from "../src/storage.js";
 import {
+  DEFAULT_SPEECH_PITCH,
+  DEFAULT_SPEECH_RATE,
   ONUW_CUE_DAWN_WAKE,
   ONUW_CUE_MORNING_INTRO,
   ONUW_CUE_NIGHT_INTRO,
@@ -97,7 +100,10 @@ import {
   computeVoiceCacheKey,
   decodeGeminiAudioPayload,
   extractGeminiErrorMessage,
-  getWerewolfVoiceStatusLabel
+  getWerewolfVoiceStatusLabel,
+  isRoboticNoveltyVoice,
+  listNaturalSpeechVoices,
+  selectBestSpeechVoice
 } from "../src/werewolf-voice.js";
 
 test("built-in catalog has 22 packs with disjoint Imposter/Just One words, 160 AYA cards, 150+ Herd prompts, and 160 Blank Slate cues", () => {
@@ -966,5 +972,81 @@ test("blank slate validation, grouping, merge/split, scoring (+3/+1/0), tiebreak
   assert.equal(determineRoomChimeType(bsWrite, bsReview), "all_ready");
   assert.equal(determineRoomChimeType(bsReview, bsOver), "round_done");
 });
+
+test("just one blocks clues containing or inside mystery word and imposter room chimes transition cleanly", () => {
+  assert.equal(doesJustOneClueContainMysteryWord("snowman", "snow"), true);
+  assert.equal(doesJustOneClueContainMysteryWord("snow", "snowman"), true);
+  assert.equal(doesJustOneClueContainMysteryWord("iceberg", "snow"), false);
+
+  assert.ok(getJustOneClueValidationError("snowman", "snow"));
+  assert.ok(getJustOneClueValidationError("snow", "snowman"));
+  assert.equal(isSingleWordClueValid("snowman", "snow"), false);
+  assert.equal(isSingleWordClueValid("frost", "snow"), true);
+  assert.equal(getJustOneClueValidationError("frost", "snow"), null);
+
+  const impLobby = { roomCode: "SUS1", status: "LOBBY", gameType: "imposter", seats: [] };
+  const impRole = {
+    roomCode: "SUS1",
+    status: "PLAYING",
+    gameType: "imposter",
+    imposter: { roundNumber: 1, phase: "ROLE_VIEW" }
+  };
+  const impDiscuss = {
+    roomCode: "SUS1",
+    status: "PLAYING",
+    gameType: "imposter",
+    imposter: { roundNumber: 1, phase: "DISCUSSION" }
+  };
+  const impVote = {
+    roomCode: "SUS1",
+    status: "PLAYING",
+    gameType: "imposter",
+    imposter: { roundNumber: 1, phase: "VOTING" }
+  };
+  const impResults = {
+    roomCode: "SUS1",
+    status: "PLAYING",
+    gameType: "imposter",
+    imposter: { roundNumber: 1, phase: "RESULTS" }
+  };
+
+  assert.equal(determineRoomChimeType(impLobby, impRole), "action_ready");
+  assert.equal(determineRoomChimeType(impRole, impDiscuss), "all_ready");
+  assert.equal(determineRoomChimeType(impDiscuss, impVote), "action_ready");
+  assert.equal(determineRoomChimeType(impVote, impResults), "round_done");
+});
+
+test("werewolf voice ranking filters robotic novelty voices, prefers natural Apple/Enhanced voices, and keeps natural pitch", async () => {
+  const persisted = await loadPersistedData();
+  assert.equal(persisted.werewolfVoiceConfig.preferredVoiceURI, "");
+  assert.equal(DEFAULT_SPEECH_PITCH, 1.0);
+  assert.equal(DEFAULT_SPEECH_RATE, 0.97);
+  assert.equal(getWerewolfVoiceStatusLabel("NATURAL"), "Natural Voice");
+
+  assert.equal(isRoboticNoveltyVoice({ name: "Fred" }), true);
+  assert.equal(isRoboticNoveltyVoice({ name: "Reed (English)" }), true);
+  assert.equal(isRoboticNoveltyVoice({ name: "Zarvox" }), true);
+  assert.equal(isRoboticNoveltyVoice({ name: "Daniel (Enhanced)" }), false);
+  assert.equal(isRoboticNoveltyVoice({ name: "Aaron" }), false);
+
+  const mockVoices = [
+    { voiceURI: "com.apple.speech.synthesis.voice.Fred", name: "Fred", lang: "en-US", localService: true },
+    { voiceURI: "com.apple.voice.compact.en-US.Samantha", name: "Samantha", lang: "en-US", localService: true },
+    { voiceURI: "com.apple.voice.enhanced.en-US.Aaron", name: "Aaron (Enhanced)", lang: "en-US", localService: true },
+    { voiceURI: "fr-FR-voice", name: "Thomas", lang: "fr-FR", localService: true }
+  ];
+
+  const listed = listNaturalSpeechVoices(mockVoices);
+  assert.equal(listed.some((v) => v.name === "Fred"), false);
+  assert.equal(listed.some((v) => v.lang === "fr-FR"), false);
+  assert.equal(listed[0].name, "Aaron (Enhanced)");
+
+  const autoBest = selectBestSpeechVoice("", mockVoices);
+  assert.equal(autoBest?.name, "Aaron (Enhanced)");
+
+  const explicit = selectBestSpeechVoice("com.apple.voice.compact.en-US.Samantha", mockVoices);
+  assert.equal(explicit?.name, "Samantha");
+});
+
 
 

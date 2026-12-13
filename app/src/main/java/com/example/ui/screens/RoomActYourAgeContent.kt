@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +46,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.audio.GameStingKind
 import com.example.data.model.MAX_ACT_YOUR_AGE
 import com.example.data.model.MIN_ACT_YOUR_AGE
 import com.example.data.room.ActYourAgeRoomProjection
 import com.example.data.room.RoomStateProjection
+import com.example.ui.components.AgeBracketBadge
 import com.example.ui.components.HoldToUnlockCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
@@ -68,7 +72,9 @@ fun RoomActYourAgeContent(
     onForceScoreTurn: () -> Unit,
     onNextTurn: () -> Unit,
     onPlayAgain: () -> Unit,
-    onEndRoom: () -> Unit
+    onSwitchGame: () -> Unit = {},
+    onEndRoom: () -> Unit,
+    onPlaySting: (GameStingKind) -> Unit = {}
 ) {
     val ageSecretKey = "aya_age_${aya.turnNumber}"
     val isAgeUnlocked = unlockedSecretKey == ageSecretKey
@@ -611,6 +617,18 @@ fun RoomActYourAgeContent(
 
             "TURN_RESULTS" -> {
                 val res = aya.lastTurnResult
+                val revealedAge = res?.secretAge ?: aya.secretAge
+                LaunchedEffect(aya.turnNumber, aya.phase, revealedAge) {
+                    if (revealedAge != null) {
+                        val sting = when {
+                            revealedAge <= 9 -> GameStingKind.AGE_CHILD
+                            revealedAge <= 19 -> GameStingKind.AGE_TEEN
+                            revealedAge <= 59 -> GameStingKind.AGE_ADULT
+                            else -> GameStingKind.AGE_SENIOR
+                        }
+                        onPlaySting(sting)
+                    }
+                }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -621,12 +639,20 @@ fun RoomActYourAgeContent(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = "${res?.secretAge ?: aya.secretAge ?: "?"}",
-                            style = MaterialTheme.typography.displayMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "${revealedAge ?: "?"}",
+                                style = MaterialTheme.typography.displayMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (revealedAge != null) {
+                                AgeBracketBadge(age = revealedAge)
+                            }
+                        }
                         if (res?.exactMatchAwardedToActor == true) {
                             PastelPill(
                                 text = "Exact Hit! Actor ${aya.actorName} +1 Bonus",
@@ -682,29 +708,45 @@ fun RoomActYourAgeContent(
             "GAME_OVER" -> {
                 ActYourAgeRoomLeaderboardCard(aya, isFinal = true)
                 if (room.isHost) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = onPlayAgain,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("room_aya_play_again_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play Again")
+                            Button(
+                                onClick = onPlayAgain,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("room_aya_play_again_button")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play Again")
+                            }
+                            OutlinedButton(
+                                onClick = onEndRoom,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("room_aya_end_room_button")
+                            ) {
+                                Text("End Room")
+                            }
                         }
                         OutlinedButton(
-                            onClick = onEndRoom,
+                            onClick = onSwitchGame,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("room_aya_end_room_button")
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("room_aya_switch_game_button")
                         ) {
-                            Text("End Room")
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Switch Game (Keep Same Circle)")
                         }
                     }
                 }
@@ -741,12 +783,18 @@ private fun SecretAgeRevealedCard(
                     Text("Hide")
                 }
             }
-            Text(
-                text = secretAge.toString(),
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = secretAge.toString(),
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                AgeBracketBadge(age = secretAge)
+            }
             if (bracketTitle.isNotBlank()) {
                 Text(
                     text = bracketTitle,

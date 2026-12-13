@@ -5,9 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -37,10 +41,12 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,7 +78,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.audio.GameStingKind
+import com.example.audio.RoomChimePlayer
+import com.example.audio.RoomChimePreferences
+import com.example.audio.RoomChimeType
+import com.example.audio.determineRoomChimeType
 import com.example.data.model.ACT_YOUR_AGE_HAND_SIZE
+import com.example.data.model.GameMode
 import com.example.data.room.QrCodeBitmapGenerator
 import com.example.data.room.RoomConnectionStatus
 import com.example.data.room.RoomGameType
@@ -82,14 +94,11 @@ import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
-import com.example.audio.RoomChimePlayer
-import com.example.audio.RoomChimePreferences
-import com.example.audio.RoomChimeType
-import com.example.audio.determineRoomChimeType
 import com.example.ui.components.RoomRelaySettingsDialog
 import com.example.ui.viewmodel.RoomHostUiState
 import com.example.ui.viewmodel.RoomHostViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomHostScreen(
     roomState: RoomStateProjection?,
@@ -106,6 +115,7 @@ fun RoomHostScreen(
     var showExitConfirm by remember { mutableStateOf(false) }
     var showQrModal by remember { mutableStateOf(false) }
     var showControlsModal by remember { mutableStateOf(false) }
+    var showSwitchGameDialog by remember { mutableStateOf(false) }
     var showRelayDialog by remember { mutableStateOf(false) }
     var copiedBanner by remember { mutableStateOf(false) }
     var chimesEnabled by remember { mutableStateOf(RoomChimePreferences.isEnabled(context)) }
@@ -184,6 +194,79 @@ fun RoomHostScreen(
             initialGuestBaseUrl = uiState.guestBaseUrl,
             onSave = viewModel::saveRelayConfig,
             onDismiss = { showRelayDialog = false }
+        )
+    }
+
+    if (showSwitchGameDialog && roomState != null) {
+        val gameChoices = listOf(
+            RoomGameType.IMPOSTER to "Imposter",
+            RoomGameType.JUST_ONE to "Just One",
+            RoomGameType.ACT_YOUR_AGE to "Act Your Age",
+            RoomGameType.HERD_MENTALITY to "Herd Mentality",
+            RoomGameType.BLANK_SLATE to "Blank Slate"
+        )
+        AlertDialog(
+            onDismissRequest = { showSwitchGameDialog = false },
+            title = { Text("Switch Game (Keep Circle)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Everyone stays seated in room ${roomState.roomCode}. Switching returns the room to the Lobby for the next game.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    gameChoices.forEach { (gameType, label) ->
+                        val isCurrent = roomState.gameType == gameType
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    showSwitchGameDialog = false
+                                    viewModel.switchGame(gameType)
+                                }
+                                .testTag("switch_game_option_${gameType.wireValue}"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (isCurrent) 1.5.dp else 1.dp,
+                                color = if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Current game",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSwitchGameDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 
@@ -400,6 +483,19 @@ fun RoomHostScreen(
                     OutlinedButton(
                         onClick = {
                             showControlsModal = false
+                            showSwitchGameDialog = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("room_controls_switch_game_button")
+                    ) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Switch Game (Keep Circle)")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showControlsModal = false
                             showRelayDialog = true
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -481,6 +577,7 @@ fun RoomHostScreen(
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         val gameTitle = when (roomState?.gameType) {
+                            RoomGameType.IMPOSTER -> "Imposter"
                             RoomGameType.ACT_YOUR_AGE -> "Act Your Age"
                             RoomGameType.HERD_MENTALITY -> "Herd Mentality"
                             RoomGameType.BLANK_SLATE -> "Blank Slate"
@@ -814,9 +911,168 @@ fun RoomHostScreen(
                             }
                         }
                     }
+
+                    // Imposter Lobby Quick Settings (so mode/count/timer can be adjusted or set after Switch Game)
+                    val pendingDeck = uiState.pendingDeck
+                    if (roomState.gameType == RoomGameType.IMPOSTER && pendingDeck != null) {
+                        item {
+                            PastelCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Imposter Round Settings",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Mode",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = pendingDeck.imposterMode == GameMode.WORDS,
+                                            onClick = {
+                                                viewModel.updatePendingImposterConfig(
+                                                    mode = GameMode.WORDS,
+                                                    imposterCount = pendingDeck.imposterCount,
+                                                    isRandomImposterCount = pendingDeck.isRandomImposterCount,
+                                                    discussionSeconds = pendingDeck.imposterDiscussionSeconds
+                                                )
+                                            },
+                                            label = { Text("Words") },
+                                            modifier = Modifier.testTag("room_lobby_imp_mode_words")
+                                        )
+                                        FilterChip(
+                                            selected = pendingDeck.imposterMode == GameMode.QUESTIONS,
+                                            onClick = {
+                                                viewModel.updatePendingImposterConfig(
+                                                    mode = GameMode.QUESTIONS,
+                                                    imposterCount = pendingDeck.imposterCount,
+                                                    isRandomImposterCount = pendingDeck.isRandomImposterCount,
+                                                    discussionSeconds = pendingDeck.imposterDiscussionSeconds
+                                                )
+                                            },
+                                            label = { Text("Questions") },
+                                            modifier = Modifier.testTag("room_lobby_imp_mode_questions")
+                                        )
+                                    }
+                                    Text(
+                                        text = "Imposters",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        (0..3).forEach { cnt ->
+                                            FilterChip(
+                                                selected = !pendingDeck.isRandomImposterCount && pendingDeck.imposterCount == cnt,
+                                                onClick = {
+                                                    viewModel.updatePendingImposterConfig(
+                                                        mode = pendingDeck.imposterMode,
+                                                        imposterCount = cnt,
+                                                        isRandomImposterCount = false,
+                                                        discussionSeconds = pendingDeck.imposterDiscussionSeconds
+                                                    )
+                                                },
+                                                label = { Text(if (cnt == 0) "0 (Chaos)" else "$cnt") },
+                                                modifier = Modifier.testTag("room_lobby_imp_count_$cnt")
+                                            )
+                                        }
+                                        FilterChip(
+                                            selected = pendingDeck.isRandomImposterCount,
+                                            onClick = {
+                                                viewModel.updatePendingImposterConfig(
+                                                    mode = pendingDeck.imposterMode,
+                                                    imposterCount = pendingDeck.imposterCount,
+                                                    isRandomImposterCount = !pendingDeck.isRandomImposterCount,
+                                                    discussionSeconds = pendingDeck.imposterDiscussionSeconds
+                                                )
+                                            },
+                                            label = { Text("Random") },
+                                            modifier = Modifier.testTag("room_lobby_imp_random")
+                                        )
+                                    }
+                                    Text(
+                                        text = "Discussion Timer",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(0 to "Off", 60 to "1m", 90 to "1.5m", 120 to "2m").forEach { (sec, label) ->
+                                            FilterChip(
+                                                selected = pendingDeck.imposterDiscussionSeconds == sec,
+                                                onClick = {
+                                                    viewModel.updatePendingImposterConfig(
+                                                        mode = pendingDeck.imposterMode,
+                                                        imposterCount = pendingDeck.imposterCount,
+                                                        isRandomImposterCount = pendingDeck.isRandomImposterCount,
+                                                        discussionSeconds = sec
+                                                    )
+                                                },
+                                                label = { Text(label) },
+                                                modifier = Modifier.testTag("room_lobby_imp_timer_$sec")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Switch Game in Lobby
+                    item {
+                        OutlinedButton(
+                            onClick = { showSwitchGameDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("room_lobby_switch_game_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Switch Game (Keep ${roomState.seats.size} Seated)")
+                        }
+                    }
                 } else {
+                    val handlePlaySting: (GameStingKind) -> Unit = { kind ->
+                        if (chimesEnabled) chimePlayer.playGameSting(kind)
+                    }
                     item {
                         when {
+                            roomState.gameType == RoomGameType.IMPOSTER && roomState.imposter != null -> {
+                                RoomImposterContent(
+                                    room = roomState,
+                                    imp = roomState.imposter,
+                                    unlockedSecretKey = uiState.unlockedSecretKey,
+                                    onUnlockSecret = viewModel::unlockSecret,
+                                    onLockSecret = viewModel::clearUnlockedSecret,
+                                    onMarkReady = viewModel::impMarkReady,
+                                    onSubmitAnswer = viewModel::impSubmitAnswer,
+                                    onStartDiscussion = viewModel::impStartDiscussion,
+                                    onRerollStarter = viewModel::impRerollStarter,
+                                    onToggleMainQuestion = viewModel::impToggleMainQuestion,
+                                    onStartVoting = viewModel::impStartVoting,
+                                    onCastVote = viewModel::impCastVote,
+                                    onLockResults = viewModel::impLockResults,
+                                    onNextRound = viewModel::impNextRound,
+                                    onPlayAgain = viewModel::playAgain,
+                                    onSwitchGame = { showSwitchGameDialog = true },
+                                    onEndRoom = {
+                                        viewModel.endRoomAndLeave()
+                                        onExitRoomToSetup()
+                                    },
+                                    onPlaySting = handlePlaySting
+                                )
+                            }
                             roomState.gameType == RoomGameType.JUST_ONE && roomState.justOne != null -> {
                                 RoomJustOneContent(
                                     room = roomState,
@@ -833,10 +1089,12 @@ fun RoomHostScreen(
                                     onRecordOutcome = viewModel::joRecordOutcome,
                                     onNextCard = viewModel::joNextCard,
                                     onPlayAgain = viewModel::playAgain,
+                                    onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
                                         viewModel.endRoomAndLeave()
                                         onExitRoomToSetup()
-                                    }
+                                    },
+                                    onPlaySting = handlePlaySting
                                 )
                             }
                             roomState.gameType == RoomGameType.ACT_YOUR_AGE && roomState.actYourAge != null -> {
@@ -854,10 +1112,12 @@ fun RoomHostScreen(
                                     onForceScoreTurn = viewModel::ayaForceScoreTurn,
                                     onNextTurn = viewModel::ayaNextTurn,
                                     onPlayAgain = viewModel::playAgain,
+                                    onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
                                         viewModel.endRoomAndLeave()
                                         onExitRoomToSetup()
-                                    }
+                                    },
+                                    onPlaySting = handlePlaySting
                                 )
                             }
                             roomState.gameType == RoomGameType.HERD_MENTALITY && roomState.herdMentality != null -> {
@@ -871,6 +1131,7 @@ fun RoomHostScreen(
                                     onConfirmRound = viewModel::hmConfirmRound,
                                     onNextRound = viewModel::hmNextRound,
                                     onPlayAgain = viewModel::playAgain,
+                                    onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
                                         viewModel.endRoomAndLeave()
                                         onExitRoomToSetup()
@@ -888,10 +1149,12 @@ fun RoomHostScreen(
                                     onConfirmRound = viewModel::bsConfirmRound,
                                     onNextRound = viewModel::bsNextRound,
                                     onPlayAgain = viewModel::playAgain,
+                                    onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
                                         viewModel.endRoomAndLeave()
                                         onExitRoomToSetup()
-                                    }
+                                    },
+                                    onPlaySting = handlePlaySting
                                 )
                             }
                         }
@@ -903,6 +1166,7 @@ fun RoomHostScreen(
                 val deck = uiState.pendingDeck
                 val needPlayers = (3 - roomState.seats.size).coerceAtLeast(0)
                 val deckEnough = when (roomState.gameType) {
+                    RoomGameType.IMPOSTER -> (deck?.imposterPrompts?.size ?: 0) >= 1
                     RoomGameType.JUST_ONE -> (deck?.justOneWords?.size ?: 0) >= 5
                     RoomGameType.ACT_YOUR_AGE -> (deck?.actYourAgeCards?.size ?: 0) >= roomState.seats.size * ACT_YOUR_AGE_HAND_SIZE
                     RoomGameType.HERD_MENTALITY -> (deck?.herdQuestions?.size ?: 0) >= 1

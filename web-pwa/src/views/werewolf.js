@@ -18,7 +18,11 @@ import {
   showConfirmModal,
   showModal
 } from "./components.js";
-import { GEMINI_AI_STUDIO_URL, getWerewolfVoiceStatusLabel } from "../werewolf-voice.js";
+import {
+  GEMINI_AI_STUDIO_URL,
+  getWerewolfVoiceStatusLabel,
+  listNaturalSpeechVoices
+} from "../werewolf-voice.js";
 
 function formatClock(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
@@ -560,104 +564,115 @@ export function renderWerewolfScreen(state) {
 
             <div class="row-between">
               <div style="flex:1; padding-right:10px;">
-                <div style="font-weight:750; font-size:15px;">Male Voice Host</div>
-                <div class="muted-text">Uses your browser's calm male voice by default for Night, Pass, and Dawn cues—works free with zero setup.</div>
+                <div style="font-weight:750; font-size:15px;">Voice Host &amp; Sound Cues</div>
+                <div class="muted-text">Uses your phone's clearest natural voice plus atmospheric bell/horn cues for Night, Pass, and Dawn—works free with zero setup.</div>
               </div>
               <button type="button" id="onuw-voice-switch" class="switch-btn ${!onuw.isMuted ? "on" : ""}" role="switch" aria-checked="${!onuw.isMuted}" aria-label="Toggle voice host">
                 <span class="switch-knob"></span>
               </button>
             </div>
 
-            <div class="divider"></div>
-
             ${(() => {
+              const availableVoices = listNaturalSpeechVoices();
+              const selectedUri = String(onuw.preferredVoiceURI || "");
               const geminiOn = Boolean(onuw.geminiVoiceEnabled);
               const geminiKey = String(onuw.geminiApiKey || "").trim();
               const hasKey = geminiKey.length > 0;
+              const showAdvanced = Boolean(onuw.showAdvancedVoice) || (geminiOn && hasKey);
               return `
-                <div class="row-between" style="align-items:flex-start;">
-                  <div style="flex:1; padding-right:10px;">
-                    <div class="flow-row" style="gap:6px; align-items:center;">
-                      <span style="font-weight:750; font-size:15px;">Upgrade Narrator Voice (Charon)</span>
-                      <span class="pill primary" style="font-size:11px; padding:3px 8px;">Optional · 3 Easy Steps</span>
-                    </div>
-                    <div class="muted-text" style="margin-top:3px;">
-                      Want a deeper, studio-quality narrator? Turn this on to set up Gemini Charon in 3 simple steps using your own free Google account—never shares anyone else's account.
-                    </div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <div style="font-weight:700; font-size:13px;">Narrator Voice</div>
+                  <select id="onuw-voice-select" class="field" aria-label="Select narrator voice">
+                    <option value="" ${!selectedUri ? "selected" : ""}>Auto Natural Voice (Recommended)</option>
+                    ${availableVoices
+                      .map(
+                        (v) =>
+                          `<option value="${escapeHtml(v.voiceURI)}" ${selectedUri === v.voiceURI ? "selected" : ""}>${escapeHtml(v.label)}</option>`
+                      )
+                      .join("")}
+                  </select>
+                  <div class="flow-row" style="align-items:center; gap:8px;">
+                    <button type="button" class="btn btn-primary btn-sm" id="onuw-system-voice-test" ${onuw.voiceTestState === "testing" ? "disabled" : ""}>
+                      ${svg.voice}
+                      <span>${onuw.voiceTestState === "testing" ? "Speaking..." : "Test Voice"}</span>
+                    </button>
+                    <span class="pill secondary" style="font-size:11px;">No API key needed</span>
                   </div>
-                  <button type="button" id="onuw-gemini-switch" class="switch-btn ${geminiOn ? "on" : ""}" role="switch" aria-checked="${geminiOn}" aria-label="Toggle optional Gemini Charon voice">
-                    <span class="switch-knob"></span>
-                  </button>
+                  ${
+                    onuw.voiceTestMessage && !(geminiOn && showAdvanced)
+                      ? `<div style="font-size:12px; font-weight:650; color:${onuw.voiceTestState === "error" ? "var(--danger)" : "var(--secondary)"};">${escapeHtml(onuw.voiceTestMessage)}</div>`
+                      : ""
+                  }
+                  <div class="muted-text" style="font-size:11px;">
+                    iPhone/iPad tip: Turn off the side Silent switch. For Apple's richest narrator, download an Enhanced or Siri voice in Settings › Accessibility › Spoken Content › Voices.
+                  </div>
                 </div>
-                ${
-                  geminiOn
-                    ? `
-                  <div class="card low" style="padding:14px; gap:10px; margin-top:4px; border:1px solid var(--outline-variant);">
-                    <div class="row-between" style="gap:8px; flex-wrap:wrap;">
-                      <span style="font-weight:750; font-size:13px; color:var(--primary);">3-Step Personal Setup</span>
-                      <span class="pill secondary" style="font-size:11px; padding:3px 8px;">Saved only on your phone</span>
-                    </div>
-                    <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
-                      <div style="display:flex; gap:8px; align-items:flex-start;">
-                        <span class="order-badge primary" style="width:22px; height:22px; font-size:12px;">1</span>
-                        <div style="flex:1;">
-                          <div>Tap below and sign in with your own Google account.</div>
-                          <a href="${GEMINI_AI_STUDIO_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" id="onuw-open-aistudio" style="margin-top:6px;">
-                            ${svg.link} <span>Open Google AI Studio</span>
+
+                <div class="divider"></div>
+
+                <div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="onuw-advanced-voice-toggle" style="padding-left:0;">
+                    <span>${showAdvanced ? "Hide Advanced Custom Key" : "Advanced: Custom Gemini Key (Optional)"}</span>
+                  </button>
+                  ${
+                    showAdvanced
+                      ? `
+                    <div class="card low" style="padding:14px; gap:10px; margin-top:8px; border:1px solid var(--outline-variant);">
+                      <div class="row-between" style="align-items:flex-start;">
+                        <div style="flex:1; padding-right:10px;">
+                          <div style="font-weight:750; font-size:14px;">Custom Gemini Charon Key</div>
+                          <div class="muted-text" style="font-size:12px;">Optional: paste your own free Google AI Studio key if you want Charon instead of device voice.</div>
+                        </div>
+                        <button type="button" id="onuw-gemini-switch" class="switch-btn ${geminiOn ? "on" : ""}" role="switch" aria-checked="${geminiOn}" aria-label="Toggle optional Gemini Charon voice">
+                          <span class="switch-knob"></span>
+                        </button>
+                      </div>
+                      ${
+                        geminiOn
+                          ? `
+                        <div class="input-row" style="gap:6px;">
+                          <input
+                            id="onuw-gemini-key-input"
+                            class="field"
+                            type="${onuw.showGeminiKey ? "text" : "password"}"
+                            placeholder="Paste Gemini API key (AIza...)"
+                            value="${escapeHtml(onuw.geminiApiKey || "")}"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            style="flex:1; min-width:0;"
+                          />
+                          <button type="button" class="icon-btn" id="onuw-gemini-key-eye" aria-label="${onuw.showGeminiKey ? "Hide API key" : "Show API key"}">
+                            ${onuw.showGeminiKey ? svg.eyeOff : svg.eye}
+                          </button>
+                          ${
+                            hasKey
+                              ? `<button type="button" class="icon-btn" id="onuw-gemini-key-clear" aria-label="Clear saved API key">${svg.trash}</button>`
+                              : ""
+                          }
+                        </div>
+                        <div class="flow-row" style="align-items:center; gap:8px;">
+                          <button type="button" class="btn btn-outline btn-sm" id="onuw-gemini-test" ${onuw.voiceTestState === "testing" ? "disabled" : ""}>
+                            ${svg.voice}
+                            <span>${onuw.voiceTestState === "testing" ? "Testing Charon..." : "Test Charon Key"}</span>
+                          </button>
+                          <a href="${GEMINI_AI_STUDIO_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
+                            ${svg.link} <span>AI Studio</span>
                           </a>
                         </div>
-                      </div>
-                      <div style="display:flex; gap:8px; align-items:flex-start;">
-                        <span class="order-badge primary" style="width:22px; height:22px; font-size:12px;">2</span>
-                        <div style="flex:1;">Tap <strong>Create API key</strong> (free tier, no billing card needed) and copy it.</div>
-                      </div>
-                      <div style="display:flex; gap:8px; align-items:flex-start;">
-                        <span class="order-badge primary" style="width:22px; height:22px; font-size:12px;">3</span>
-                        <div style="flex:1;">Paste your key below and test the voice. Repeated games replay from local phone cache.</div>
-                      </div>
-                    </div>
-                    <div class="input-row" style="gap:6px;">
-                      <input
-                        id="onuw-gemini-key-input"
-                        class="field"
-                        type="${onuw.showGeminiKey ? "text" : "password"}"
-                        placeholder="Paste Gemini API key (AIza...)"
-                        value="${escapeHtml(onuw.geminiApiKey || "")}"
-                        autocomplete="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        style="flex:1; min-width:0;"
-                      />
-                      <button type="button" class="icon-btn" id="onuw-gemini-key-eye" aria-label="${onuw.showGeminiKey ? "Hide API key" : "Show API key"}">
-                        ${onuw.showGeminiKey ? svg.eyeOff : svg.eye}
-                      </button>
-                      ${
-                        hasKey
-                          ? `<button type="button" class="icon-btn" id="onuw-gemini-key-clear" aria-label="Clear saved API key">${svg.trash}</button>`
+                        ${
+                          onuw.voiceTestMessage
+                            ? `<div style="font-size:12px; font-weight:650; color:${onuw.voiceTestState === "error" ? "var(--danger)" : "var(--secondary)"};">${escapeHtml(onuw.voiceTestMessage)}</div>`
+                            : ""
+                        }
+                      `
                           : ""
                       }
                     </div>
-                    <div class="flow-row" style="align-items:center; gap:8px;">
-                      <button type="button" class="btn btn-primary btn-sm" id="onuw-gemini-test" ${onuw.voiceTestState === "testing" ? "disabled" : ""}>
-                        ${svg.voice}
-                        <span>${onuw.voiceTestState === "testing" ? "Testing Charon..." : "Test Charon Voice"}</span>
-                      </button>
-                      ${
-                        hasKey && onuw.voiceTestState === "idle"
-                          ? `<span class="pill secondary" style="font-size:11px;">Key saved on this device</span>`
-                          : ""
-                      }
-                    </div>
-                    ${
-                      onuw.voiceTestMessage
-                        ? `<div style="font-size:12px; font-weight:650; color:${onuw.voiceTestState === "error" ? "var(--danger)" : "var(--secondary)"};">${escapeHtml(onuw.voiceTestMessage)}</div>`
-                        : ""
-                    }
-                    <div class="muted-text" style="font-size:11px;">Tip: On iPhone/iPad, make sure the side Silent switch is off so Charon voice plays aloud. Browser male voice automatically covers if offline or over free rate limits.</div>
-                  </div>
-                `
-                    : ""
-                }
+                  `
+                      : ""
+                  }
+                </div>
               `;
             })()}
           </div>
@@ -852,7 +867,7 @@ export function renderWerewolfScreen(state) {
                   : escapeHtml(
                       onuw.geminiVoiceEnabled && String(onuw.geminiApiKey || "").trim()
                         ? getWerewolfVoiceStatusLabel(onuw.voiceEngineState || "CHARON")
-                        : "Browser Voice"
+                        : "Natural Voice"
                     )
               }
             </span>
@@ -944,7 +959,7 @@ export function renderWerewolfScreen(state) {
                 ? "Voice Host Muted (Tap to Enable)"
                 : onuw.geminiVoiceEnabled && String(onuw.geminiApiKey || "").trim()
                   ? `${getWerewolfVoiceStatusLabel(onuw.voiceEngineState || "CHARON")} Active`
-                  : "Male Voice Host Active"
+                  : "Natural Voice & Cues Active"
             }</span>
           </button>
           <button type="button" class="btn btn-primary full" id="onuw-begin-night" style="margin-top:4px;">
@@ -1176,6 +1191,11 @@ export function bindWerewolfEvents(container, state, actions) {
     document.getElementById("onuw-back-hub")?.addEventListener("click", () => actions.navigate("home"));
     document.getElementById("onuw-setup-mute")?.addEventListener("click", actions.onuwToggleMute);
     document.getElementById("onuw-voice-switch")?.addEventListener("click", actions.onuwToggleMute);
+    document
+      .getElementById("onuw-voice-select")
+      ?.addEventListener("change", (e) => actions.onuwSetPreferredVoiceURI(e.target.value));
+    document.getElementById("onuw-system-voice-test")?.addEventListener("click", actions.onuwTestSystemVoice);
+    document.getElementById("onuw-advanced-voice-toggle")?.addEventListener("click", actions.onuwToggleAdvancedVoice);
     document.getElementById("onuw-gemini-switch")?.addEventListener("click", actions.onuwToggleGeminiVoice);
     document
       .getElementById("onuw-gemini-key-input")

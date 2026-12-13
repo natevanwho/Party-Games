@@ -263,6 +263,7 @@ class PartyRoomSocketClient(
         val ayaObj = obj.optJSONObject("actYourAge")
         val hmObj = obj.optJSONObject("herdMentality")
         val bsObj = obj.optJSONObject("blankSlate")
+        val impObj = obj.optJSONObject("imposter")
 
         return RoomStateProjection(
             roomCode = obj.optString("roomCode"),
@@ -276,7 +277,8 @@ class PartyRoomSocketClient(
             justOne = joObj?.let { parseJustOne(it) },
             actYourAge = ayaObj?.let { parseActYourAge(it) },
             herdMentality = hmObj?.let { parseHerdMentality(it) },
-            blankSlate = bsObj?.let { parseBlankSlate(it) }
+            blankSlate = bsObj?.let { parseBlankSlate(it) },
+            imposter = impObj?.let { parseImposter(it) }
         )
     }
 
@@ -611,6 +613,63 @@ class PartyRoomSocketClient(
         )
     }
 
+    private fun parseImposter(obj: JSONObject): ImposterRoomProjection {
+        val resultsObj = obj.optJSONObject("results")
+        val endsAtMs = if (obj.has("discussionEndsAtMs") && !obj.isNull("discussionEndsAtMs")) {
+            obj.optLong("discussionEndsAtMs")
+        } else {
+            null
+        }
+        return ImposterRoomProjection(
+            mode = obj.optString("mode", "WORDS"),
+            phase = obj.optString("phase", "ROLE_VIEW"),
+            roundNumber = obj.optInt("roundNumber", 1),
+            discussionSeconds = obj.optInt("discussionSeconds", 0),
+            discussionEndsAtMs = endsAtMs,
+            category = obj.optString("category", "Mixed"),
+            isMeImposter = obj.optNullableBoolean("isMeImposter"),
+            myWord = obj.optNullableString("myWord"),
+            myQuestion = obj.optNullableString("myQuestion"),
+            secretWord = obj.optNullableString("secretWord"),
+            mainQuestion = obj.optNullableString("mainQuestion"),
+            imposterQuestion = obj.optNullableString("imposterQuestion"),
+            mainQuestionRevealed = obj.optBoolean("mainQuestionRevealed"),
+            startingPlayerId = obj.optString("startingPlayerId"),
+            startingPlayerName = obj.optString("startingPlayerName"),
+            isMeReady = obj.optBoolean("isMeReady"),
+            mySubmittedAnswer = obj.optNullableString("mySubmittedAnswer"),
+            myVoteNoImposters = obj.optBoolean("myVoteNoImposters"),
+            myVoteSuspectIds = obj.optJSONArray("myVoteSuspectIds").toStringList(),
+            hasVoted = obj.optBoolean("hasVoted"),
+            playerStatuses = obj.optJSONArray("playerStatuses").toObjectList().map { p ->
+                ImposterRoomPlayerStatus(
+                    playerId = p.optString("playerId"),
+                    playerName = p.optString("playerName"),
+                    seatIndex = p.optInt("seatIndex"),
+                    ready = p.optBoolean("ready"),
+                    answerSubmitted = p.optBoolean("answerSubmitted"),
+                    submittedAnswer = p.optNullableString("submittedAnswer"),
+                    hasVoted = p.optBoolean("hasVoted"),
+                    isImposter = p.optNullableBoolean("isImposter"),
+                    wasAccused = p.optBoolean("wasAccused"),
+                    voteCount = p.optInt("voteCount", 0),
+                    voters = p.optJSONArray("voters").toStringList()
+                )
+            },
+            results = resultsObj?.let { r ->
+                ImposterRoomResult(
+                    headline = r.optString("headline"),
+                    subline = r.optString("subline"),
+                    crewWon = r.optBoolean("crewWon"),
+                    votedNoImposters = r.optBoolean("votedNoImposters"),
+                    accusedIds = r.optJSONArray("accusedIds").toStringList(),
+                    noImpostersVotes = r.optInt("noImpostersVotes", 0),
+                    noImpostersVoterNames = r.optJSONArray("noImpostersVoterNames").toStringList()
+                )
+            }
+        )
+    }
+
     private fun JSONArray?.toObjectList(): List<JSONObject> {
         if (this == null) return emptyList()
         return buildList(length()) {
@@ -639,5 +698,10 @@ class PartyRoomSocketClient(
     private fun JSONObject.optNullableInt(key: String): Int? {
         if (!has(key) || isNull(key)) return null
         return optInt(key)
+    }
+
+    private fun JSONObject.optNullableBoolean(key: String): Boolean? {
+        if (!has(key) || isNull(key)) return null
+        return optBoolean(key)
     }
 }

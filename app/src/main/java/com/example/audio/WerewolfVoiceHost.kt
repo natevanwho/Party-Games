@@ -117,8 +117,8 @@ class WerewolfVoiceHost(private val context: Context) {
                     if (deepVoice != null) {
                         instance.voice = deepVoice
                     }
-                    instance.setPitch(0.84f)
-                    instance.setSpeechRate(0.92f)
+                    instance.setPitch(0.96f)
+                    instance.setSpeechRate(0.95f)
                     ttsReady = true
                 }
             }

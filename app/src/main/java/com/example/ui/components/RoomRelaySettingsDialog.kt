@@ -85,16 +85,6 @@ fun PlayStyleSelectorCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 PlayStyleOptionTile(
-                    title = "Pass & Play",
-                    subtitle = "1 shared phone around the circle",
-                    icon = Icons.Rounded.Smartphone,
-                    selected = !ownDeviceMode,
-                    onClick = { onSelectOwnDeviceMode(false) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("${testTagPrefix}_style_pass_play")
-                )
-                PlayStyleOptionTile(
                     title = "QR Room",
                     subtitle = "Everyone on their own phone via browser",
                     icon = Icons.Rounded.QrCode2,
@@ -103,6 +93,16 @@ fun PlayStyleSelectorCard(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("${testTagPrefix}_style_qr_room")
+                )
+                PlayStyleOptionTile(
+                    title = "Pass & Play",
+                    subtitle = "1 shared phone around the circle",
+                    icon = Icons.Rounded.Smartphone,
+                    selected = !ownDeviceMode,
+                    onClick = { onSelectOwnDeviceMode(false) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${testTagPrefix}_style_pass_play")
                 )
             }
         }

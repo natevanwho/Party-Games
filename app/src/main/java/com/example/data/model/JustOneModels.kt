@@ -88,7 +88,30 @@ fun isHyphenatedJustOneClue(clue: String): Boolean {
     return clue.trim().contains('-')
 }
 
-fun getJustOneClueValidationError(clue: String): String? {
+fun doesJustOneClueContainMysteryWord(clue: String, mysteryWord: String): Boolean {
+    val cleanClue = normalizeJustOneClue(clue)
+    val cleanTarget = normalizeJustOneClue(mysteryWord)
+    if (cleanClue.isEmpty() || cleanTarget.isEmpty()) return false
+
+    val targetTokens = buildList {
+        add(cleanTarget)
+        mysteryWord.trim()
+            .split(Regex("[\\s-]+"))
+            .map(::normalizeJustOneClue)
+            .filter { it.isNotEmpty() }
+            .forEach(::add)
+    }
+
+    return targetTokens.any { tok ->
+        tok.isNotEmpty() && (
+            cleanClue == tok ||
+                (tok.length >= 3 && cleanClue.contains(tok)) ||
+                (cleanClue.length >= 3 && tok.contains(cleanClue))
+            )
+    }
+}
+
+fun getJustOneClueValidationError(clue: String, mysteryWord: String = ""): String? {
     val trimmed = clue.trim()
     if (trimmed.isEmpty()) return "Enter a 1-word clue."
     if (WHITESPACE_REGEX.containsMatchIn(trimmed)) {
@@ -107,11 +130,14 @@ fun getJustOneClueValidationError(clue: String): String? {
     if (lettersOnly.length >= 2 && ALL_CAPS_ACRONYM_REGEX.matches(lettersOnly)) {
         return "Not allowed: Acronyms or all-caps abbreviations (like NASA or LOL) aren't allowed. Reminder: write 1 legal full word with no spaces or unnatural hyphenated words."
     }
+    if (mysteryWord.isNotBlank() && doesJustOneClueContainMysteryWord(trimmed, mysteryWord)) {
+        return "Not allowed: Your clue cannot contain or be part of the mystery word. Enter a different legal 1-word clue."
+    }
     return null
 }
 
-fun isSingleWordClueValid(clue: String): Boolean {
-    return getJustOneClueValidationError(clue) == null
+fun isSingleWordClueValid(clue: String, mysteryWord: String = ""): Boolean {
+    return getJustOneClueValidationError(clue, mysteryWord) == null
 }
 
 fun normalizeJustOneClue(raw: String): String {
@@ -244,6 +270,7 @@ fun areJustOneWordsSimilar(first: String, second: String): Boolean {
 }
 
 fun cluesMatchMysteryWord(clue: String, mysteryWord: String): Boolean {
+    if (doesJustOneClueContainMysteryWord(clue, mysteryWord)) return true
     if (areJustOneWordsSimilar(clue, mysteryWord)) return true
     val mysteryTokens = mysteryWord.trim().split(WHITESPACE_REGEX)
         .filter { it.isNotBlank() }
@@ -259,7 +286,8 @@ fun autoFlagDuplicateClues(
             otherIndex != index && areJustOneWordsSimilar(clue.rawText, clues[otherIndex].rawText)
         }
         val matchesTarget = cluesMatchMysteryWord(clue.rawText, mysteryWord)
-        val isInvalidOrHyphen = clue.rawText.contains('-') || getJustOneClueValidationError(clue.rawText) != null
+        val isInvalidOrHyphen = clue.rawText.contains('-') ||
+            getJustOneClueValidationError(clue.rawText, mysteryWord) != null
         clue.copy(
             isAutoCanceled = isDuplicate || matchesTarget || isInvalidOrHyphen,
             isManuallyOverridden = false

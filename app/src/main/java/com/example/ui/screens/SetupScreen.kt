@@ -35,7 +35,9 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.foundation.layout.imePadding
@@ -43,6 +45,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,14 +74,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
 import com.example.data.model.ContentPack
 import com.example.data.model.GameMode
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.HowToPlaySheet
 import com.example.ui.components.ImposterGameBadge
+import com.example.ui.components.OwnDeviceHostSetupCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.PlayStyleSelectorCard
 import com.example.ui.components.QuickAddRecentPlayersSection
+import com.example.ui.components.RoomRelaySettingsDialog
 import com.example.ui.viewmodel.SetupUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -104,9 +112,25 @@ fun SetupScreen(
     onSelectTimerSeconds: (Int) -> Unit,
     onStartRound: () -> Unit,
     onBackToHub: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggleRandomImposters: () -> Unit = {},
+    roomHostName: String = "",
+    onRoomHostNameChange: (String) -> Unit = {},
+    roomRelayUrl: String = "",
+    roomGuestBaseUrl: String = DEFAULT_GUEST_PWA_BASE_URL,
+    roomError: String? = null,
+    isOpeningRoom: Boolean = false,
+    onSaveRelayConfig: (String, String) -> Unit = { _, _ -> },
+    onPrefillHostName: () -> Unit = {},
+    onOpenQrRoom: () -> Unit = {}
 ) {
     var showGuideSheet by remember { mutableStateOf(false) }
+    var ownDeviceMode by remember { mutableStateOf(true) }
+    var showRelayDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        onPrefillHostName()
+    }
 
     val packsForMode = remember(allPacks, setupState.selectedMode) {
         allPacks.filter { it.mode == setupState.selectedMode }
@@ -123,9 +147,18 @@ fun SetupScreen(
         packsForMode.filter { it.id in selectedPackIds }.sumOf { it.unplayedCount }
     }
     val canStart = setupState.circlePlayers.size >= 3 && activeItemCount > 0
+    val canOpenRoom = activeItemCount > 0 && roomRelayUrl.isNotBlank() && !isOpeningRoom
 
     if (showGuideSheet) {
         HowToPlaySheet(onDismiss = { showGuideSheet = false })
+    }
+    if (showRelayDialog) {
+        RoomRelaySettingsDialog(
+            initialRelayUrl = roomRelayUrl,
+            initialGuestBaseUrl = roomGuestBaseUrl,
+            onSave = onSaveRelayConfig,
+            onDismiss = { showRelayDialog = false }
+        )
     }
 
     Box(
@@ -186,7 +219,7 @@ fun SetupScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "Clean pass-and-play social deduction",
+                                text = "Social deduction · QR Room & Pass",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -206,9 +239,35 @@ fun SetupScreen(
                     }
                 }
 
-                // Players in Circle Order
+                // Play Style Selector (QR Room primary vs Pass & Play)
                 item {
-                    PastelCard(modifier = Modifier.fillMaxWidth()) {
+                    PlayStyleSelectorCard(
+                        ownDeviceMode = ownDeviceMode,
+                        onSelectOwnDeviceMode = { enableRoom ->
+                            ownDeviceMode = enableRoom
+                            if (enableRoom) onPrefillHostName()
+                        },
+                        onOpenRelaySettings = { showRelayDialog = true },
+                        testTagPrefix = "imposter"
+                    )
+                }
+
+                // Players in Circle Order OR Host QR Setup Card
+                if (ownDeviceMode) {
+                    item {
+                        OwnDeviceHostSetupCard(
+                            hostName = roomHostName,
+                            onHostNameChange = onRoomHostNameChange,
+                            recentPlayers = recentPlayers,
+                            relayUrl = roomRelayUrl,
+                            roomError = roomError,
+                            onOpenRelaySettings = { showRelayDialog = true },
+                            testTagPrefix = "imposter"
+                        )
+                    }
+                } else {
+                    item {
+                        PastelCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -393,6 +452,7 @@ fun SetupScreen(
                             }
                         }
                     }
+                    }
                 }
 
                 // Imposters & Discussion Timer
@@ -423,8 +483,9 @@ fun SetupScreen(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     val subtitle = when {
+                                        setupState.isRandomImposterCount -> "Random surprise (0–2 imposters) each round"
                                         setupState.imposterCount == 0 -> "No imposters (surprise round!)"
-                                        setupState.circlePlayers.isNotEmpty() &&
+                                        !ownDeviceMode && setupState.circlePlayers.isNotEmpty() &&
                                             setupState.imposterCount >= setupState.circlePlayers.size ->
                                             "Everyone is an imposter!"
                                         setupState.imposterCount == 1 -> "1 imposter hidden in the circle"
@@ -447,7 +508,7 @@ fun SetupScreen(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .clickable(enabled = setupState.imposterCount > 0) {
+                                            .clickable(enabled = !setupState.isRandomImposterCount && setupState.imposterCount > 0) {
                                                 onDecrementImposters()
                                             }
                                             .testTag("decrement_imposter_button")
@@ -456,7 +517,7 @@ fun SetupScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.Remove,
                                                 contentDescription = "Decrease imposters",
-                                                tint = if (setupState.imposterCount > 0) {
+                                                tint = if (!setupState.isRandomImposterCount && setupState.imposterCount > 0) {
                                                     MaterialTheme.colorScheme.onSurface
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
@@ -466,15 +527,15 @@ fun SetupScreen(
                                     }
 
                                     Text(
-                                        text = setupState.imposterCount.toString(),
+                                        text = if (setupState.isRandomImposterCount) "?" else setupState.imposterCount.toString(),
                                         style = MaterialTheme.typography.headlineSmall,
                                         modifier = Modifier
                                             .padding(horizontal = 8.dp)
                                             .testTag("imposter_count_text")
                                     )
 
-                                    val maxAllowed = setupState.circlePlayers.size.coerceAtLeast(1)
-                                    val canIncrement = setupState.imposterCount < maxAllowed
+                                    val maxAllowed = if (ownDeviceMode) 4 else setupState.circlePlayers.size.coerceAtLeast(1)
+                                    val canIncrement = !setupState.isRandomImposterCount && setupState.imposterCount < maxAllowed
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -499,6 +560,23 @@ fun SetupScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = setupState.isRandomImposterCount,
+                                    onClick = onToggleRandomImposters,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Shuffle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text("Random Count") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("imposter_random_toggle")
+                                )
                             }
 
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -706,40 +784,86 @@ fun SetupScreen(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (!canStart) {
-                        val reason = when {
-                            setupState.circlePlayers.size < 3 ->
-                                "Add ${3 - setupState.circlePlayers.size} more player(s) to start"
-                            else -> "Select at least 1 pack with prompts"
+                    if (ownDeviceMode) {
+                        if (!canOpenRoom) {
+                            val reason = when {
+                                roomRelayUrl.isBlank() -> "Configure your Cloudflare Worker URL in Relay Settings to open QR rooms"
+                                isOpeningRoom -> "Connecting to Cloudflare relay…"
+                                else -> "Select at least 1 pack with prompts"
+                            }
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            text = reason,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Button(
-                        onClick = onStartRound,
-                        enabled = canStart,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("start_round_button"),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.setup_start_game),
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Button(
+                            onClick = onOpenQrRoom,
+                            enabled = canOpenRoom,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("imposter_open_qr_room_button"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            if (isOpeningRoom) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCode2,
+                                    contentDescription = null
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isOpeningRoom) "Opening QR Room…" else "Open QR Room",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    } else {
+                        if (!canStart) {
+                            val reason = when {
+                                setupState.circlePlayers.size < 3 ->
+                                    "Add ${3 - setupState.circlePlayers.size} more player(s) to start"
+                                else -> "Select at least 1 pack with prompts"
+                            }
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = onStartRound,
+                            enabled = canStart,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("start_round_button"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.setup_start_game),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
             }

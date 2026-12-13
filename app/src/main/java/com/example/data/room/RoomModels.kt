@@ -6,7 +6,10 @@ import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.WordItem
 
+import com.example.data.model.GameMode
+
 enum class RoomGameType(val wireValue: String) {
+    IMPOSTER("imposter"),
     JUST_ONE("just_one"),
     ACT_YOUR_AGE("act_your_age"),
     HERD_MENTALITY("herd_mentality"),
@@ -14,6 +17,7 @@ enum class RoomGameType(val wireValue: String) {
 
     companion object {
         fun fromWire(value: String?): RoomGameType = when (value) {
+            "imposter" -> IMPOSTER
             "act_your_age" -> ACT_YOUR_AGE
             "herd_mentality" -> HERD_MENTALITY
             "blank_slate" -> BLANK_SLATE
@@ -325,6 +329,63 @@ data class BlankSlateRoomProjection(
     val history: List<BlankSlateRoomRoundRecord>
 )
 
+data class ImposterRoomPromptItem(
+    val id: String,
+    val category: String,
+    val word: String = "",
+    val mainQuestion: String = "",
+    val imposterQuestion: String = ""
+)
+
+data class ImposterRoomPlayerStatus(
+    val playerId: String,
+    val playerName: String,
+    val seatIndex: Int,
+    val ready: Boolean,
+    val answerSubmitted: Boolean,
+    val submittedAnswer: String?,
+    val hasVoted: Boolean,
+    val isImposter: Boolean?,
+    val wasAccused: Boolean,
+    val voteCount: Int,
+    val voters: List<String>
+)
+
+data class ImposterRoomResult(
+    val headline: String,
+    val subline: String,
+    val crewWon: Boolean,
+    val votedNoImposters: Boolean,
+    val accusedIds: List<String>,
+    val noImpostersVotes: Int,
+    val noImpostersVoterNames: List<String>
+)
+
+data class ImposterRoomProjection(
+    val mode: String, // "WORDS" | "QUESTIONS"
+    val phase: String, // "ROLE_VIEW" | "DISCUSSION" | "VOTING" | "RESULTS"
+    val roundNumber: Int,
+    val discussionSeconds: Int,
+    val discussionEndsAtMs: Long?,
+    val category: String,
+    val isMeImposter: Boolean?,
+    val myWord: String?,
+    val myQuestion: String?,
+    val secretWord: String?,
+    val mainQuestion: String?,
+    val imposterQuestion: String?,
+    val mainQuestionRevealed: Boolean,
+    val startingPlayerId: String,
+    val startingPlayerName: String,
+    val isMeReady: Boolean,
+    val mySubmittedAnswer: String?,
+    val myVoteNoImposters: Boolean,
+    val myVoteSuspectIds: List<String>,
+    val hasVoted: Boolean,
+    val playerStatuses: List<ImposterRoomPlayerStatus>,
+    val results: ImposterRoomResult?
+)
+
 data class RoomStateProjection(
     val roomCode: String,
     val gameType: RoomGameType,
@@ -337,7 +398,8 @@ data class RoomStateProjection(
     val justOne: JustOneRoomProjection?,
     val actYourAge: ActYourAgeRoomProjection?,
     val herdMentality: HerdMentalityRoomProjection? = null,
-    val blankSlate: BlankSlateRoomProjection? = null
+    val blankSlate: BlankSlateRoomProjection? = null,
+    val imposter: ImposterRoomProjection? = null
 )
 
 data class PendingRoomDeckConfig(
@@ -348,7 +410,12 @@ data class PendingRoomDeckConfig(
     val actYourAgeCards: List<ActYourAgeQuestionCard> = emptyList(),
     val herdQuestions: List<com.example.data.model.HerdMentalityPromptCard> = emptyList(),
     val blankSlateCues: List<com.example.data.model.BlankSlateCueCard> = emptyList(),
-    val blankSlateWinTarget: Int = com.example.data.model.BLANK_SLATE_DEFAULT_WIN_TARGET
+    val blankSlateWinTarget: Int = com.example.data.model.BLANK_SLATE_DEFAULT_WIN_TARGET,
+    val imposterMode: GameMode = GameMode.WORDS,
+    val imposterCount: Int = 1,
+    val isRandomImposterCount: Boolean = false,
+    val imposterDiscussionSeconds: Int = 90,
+    val imposterPrompts: List<ImposterRoomPromptItem> = emptyList()
 )
 
 fun normalizeRelayHttpUrl(raw: String): String {

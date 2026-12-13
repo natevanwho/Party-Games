@@ -1,4 +1,4 @@
-import { badgeImposter, svg } from "../icons.js";
+import { badgeImposter, susSpySvg, svg } from "../icons.js";
 import {
   GameMode,
   getPackItemCount,
@@ -7,6 +7,7 @@ import {
   getTurnPositionFor,
   isPackForImposter
 } from "../logic.js";
+import { DEFAULT_ROOM_RELAY_URL } from "../room-client.js";
 import {
   attachHoldToReveal,
   bindQuickAddRecentEvents,
@@ -31,8 +32,17 @@ export function renderImposterScreen(state) {
     const modePacks = availablePacks.filter((p) => p.mode === imp.selectedMode && getPackItemCount(p) > 0);
     const selectedIds = imp.selectedMode === GameMode.WORDS ? imp.selectedWordPackIds : imp.selectedQuestionPackIds;
     const totalPrompts = modePacks.filter((p) => selectedIds.has(p.id)).reduce((sum, p) => sum + getPackItemCount(p), 0);
-    const canStart = imp.circlePlayers.length >= 3 && totalPrompts > 0;
+    const isOwnDevice = imp.playStyle === "OWN_DEVICE";
+    const relayUrl = (
+      state.room?.overrideRelayUrl ||
+      state.persisted.roomConfig?.relayUrl ||
+      DEFAULT_ROOM_RELAY_URL
+    ).trim();
+    const canStart = isOwnDevice
+      ? (imp.hostNameInput || "").trim().length > 0 && totalPrompts > 0 && Boolean(relayUrl) && !state.room?.isConnecting
+      : imp.circlePlayers.length >= 3 && totalPrompts > 0;
     const quickNames = recent.filter((r) => !imp.circlePlayers.some((p) => p.toLowerCase() === r.toLowerCase()));
+    const maxImposters = isOwnDevice ? 3 : Math.max(1, imp.circlePlayers.length);
 
     return `
       <div class="screen-frame">
@@ -41,12 +51,43 @@ export function renderImposterScreen(state) {
           ${badgeImposter(true)}
           <div class="top-header-text">
             <h1>Imposter</h1>
-            <div class="subtitle">Clean pass-and-play social deduction</div>
+            <div class="subtitle">Social deduction · Words &amp; Questions</div>
           </div>
           <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
         </div>
 
         <div class="screen-scroll with-sticky-footer">
+          <div class="card primary-tint">
+            <div class="row-between">
+              <div style="font-weight:750; font-size:17px;">Play Style</div>
+              <button type="button" class="btn-text" id="imp-room-settings-btn" style="min-height:36px; padding:4px 8px; color:var(--primary);">${svg.settings} <span>Relay</span></button>
+            </div>
+            <div class="flow-row">
+              <button type="button" class="chip ${isOwnDevice ? "selected" : ""}" data-imp-play-style="OWN_DEVICE">${svg.qrCode} <span>Own-Device Room (QR)</span></button>
+              <button type="button" class="chip ${!isOwnDevice ? "selected" : ""}" data-imp-play-style="PASS_AND_PLAY">Pass &amp; Play (1 Phone)</button>
+            </div>
+            <div class="muted-text">
+              ${
+                isOwnDevice
+                  ? "Host opens a QR room &amp; plays in the circle too—every phone gets its own secret word or private question."
+                  : "Pass one device around the circle (works 100% offline)."
+              }
+            </div>
+          </div>
+
+          ${
+            isOwnDevice
+              ? `
+            <div class="card">
+              <div style="font-weight:750; font-size:17px;">Your Host Name (Plays in Circle)</div>
+              <input id="imp-host-name" class="field" type="text" maxlength="24" placeholder="Enter your name" value="${escapeHtml(imp.hostNameInput)}" autocomplete="off" />
+              <div class="row-between">
+                <span class="muted-text">${relayUrl ? "Cloudflare relay ready" : "Configure Cloudflare Worker URL first"}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="imp-open-relay-modal">${relayUrl ? "Edit Relay" : "Set Relay URL"}</button>
+              </div>
+            </div>
+          `
+              : `
           <div class="card">
             <div class="row-between">
               <div style="font-weight:750; font-size:17px;">Players (Circle Order)</div>
@@ -96,18 +137,31 @@ export function renderImposterScreen(state) {
                 : ""
             }
           </div>
+          `
+          }
 
           <div class="card">
             <div class="row-between">
               <div>
                 <div style="font-weight:750; font-size:17px;">Imposters</div>
-                <div class="muted-text">${imp.imposterCount === 0 ? "Sneaky 0-imposter round!" : "Randomly picked in secret"}</div>
+                <div class="muted-text">${
+                  imp.isRandomImposterCount
+                    ? "Surprise count picked randomly each round (0 to 2)"
+                    : imp.imposterCount === 0
+                    ? "Sneaky 0-imposter round!"
+                    : "Randomly picked in secret"
+                }</div>
               </div>
               <div class="row-gap">
-                <button type="button" class="btn btn-outline btn-sm" id="imp-dec-imposters" ${imp.imposterCount <= 0 ? "disabled" : ""}>−</button>
-                <span style="min-width:26px; text-align:center; font-weight:800; font-size:18px;">${imp.imposterCount}</span>
-                <button type="button" class="btn btn-outline btn-sm" id="imp-inc-imposters" ${imp.imposterCount >= Math.max(1, imp.circlePlayers.length) ? "disabled" : ""}>+</button>
+                <button type="button" class="btn btn-outline btn-sm" id="imp-dec-imposters" ${imp.isRandomImposterCount || imp.imposterCount <= 0 ? "disabled" : ""}>−</button>
+                <span style="min-width:26px; text-align:center; font-weight:800; font-size:18px;">${imp.isRandomImposterCount ? "?" : imp.imposterCount}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="imp-inc-imposters" ${imp.isRandomImposterCount || imp.imposterCount >= maxImposters ? "disabled" : ""}>+</button>
               </div>
+            </div>
+            <div class="flow-row">
+              <button type="button" class="chip ${imp.isRandomImposterCount ? "selected" : ""}" id="imp-random-count">
+                ${svg.shuffle} <span>Random Imposter Count</span>
+              </button>
             </div>
           </div>
 
@@ -153,10 +207,30 @@ export function renderImposterScreen(state) {
         </div>
 
         <div class="sticky-footer">
-          ${!canStart ? `<div class="muted-text">${imp.circlePlayers.length < 3 ? "Add at least 3 players to start." : "Select at least 1 pack."}</div>` : ""}
-          <button type="button" class="btn btn-primary full" id="imp-start-round" ${canStart ? "" : "disabled"}>
-            ${svg.play} <span>Start Round (${totalPrompts} prompts)</span>
-          </button>
+          ${
+            !canStart
+              ? `<div class="muted-text">${
+                  isOwnDevice
+                    ? !relayUrl
+                      ? "Set your Cloudflare Worker URL in Relay Settings to open a QR room."
+                      : !(imp.hostNameInput || "").trim()
+                      ? "Enter your Host name to open the room."
+                      : "Select at least 1 pack."
+                    : imp.circlePlayers.length < 3
+                    ? "Add at least 3 players to start."
+                    : "Select at least 1 pack."
+                }</div>`
+              : ""
+          }
+          ${
+            isOwnDevice
+              ? `<button type="button" class="btn btn-primary full" id="imp-open-qr-room" ${canStart ? "" : "disabled"}>
+                  ${svg.qrCode} <span>${state.room?.isConnecting ? "Creating Room..." : "Open QR Room"}</span>
+                </button>`
+              : `<button type="button" class="btn btn-primary full" id="imp-start-round" ${canStart ? "" : "disabled"}>
+                  ${svg.play} <span>Start Round (${totalPrompts} prompts)</span>
+                </button>`
+          }
         </div>
       </div>
     `;
@@ -433,7 +507,8 @@ export function renderImposterScreen(state) {
         <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="How to play Imposter">${svg.help}</button>
       </div>
       <div class="screen-scroll with-sticky-footer">
-        <div class="card ${crewWon ? "secondary-tint" : "tertiary-tint"}">
+        <div class="card ${crewWon ? "secondary-tint" : "tertiary-tint"}" style="align-items:center; text-align:center;">
+          ${susSpySvg(crewWon ? "caught" : "escaped", 74)}
           <span class="pill ${crewWon ? "secondary" : "tertiary-solid"}">${crewWon ? "Crew Victory" : "Imposter Victory"}</span>
           <div style="font-size:24px; font-weight:850;">
             ${
@@ -511,6 +586,31 @@ export function bindImposterEvents(container, state, actions) {
   });
 
   if (imp.phase === "SETUP") {
+    container.querySelectorAll("[data-imp-play-style]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterSetPlayStyle(btn.getAttribute("data-imp-play-style")));
+    });
+    document.getElementById("imp-room-settings-btn")?.addEventListener("click", () => actions.roomOpenRelaySettings());
+    document.getElementById("imp-open-relay-modal")?.addEventListener("click", () => actions.roomOpenRelaySettings());
+    const hostInput = document.getElementById("imp-host-name");
+    hostInput?.addEventListener("input", (e) => {
+      imp.hostNameInput = e.target.value;
+      const openBtn = document.getElementById("imp-open-qr-room");
+      if (openBtn) {
+        const relayUrl = (
+          state.room?.overrideRelayUrl ||
+          state.persisted.roomConfig?.relayUrl ||
+          DEFAULT_ROOM_RELAY_URL
+        ).trim();
+        const modePacks = state.allPacks.filter(
+          (p) => isPackForImposter(p) && p.mode === imp.selectedMode && getPackItemCount(p) > 0
+        );
+        const selectedIds = imp.selectedMode === GameMode.WORDS ? imp.selectedWordPackIds : imp.selectedQuestionPackIds;
+        const totalPrompts = modePacks.filter((p) => selectedIds.has(p.id)).reduce((sum, p) => sum + getPackItemCount(p), 0);
+        openBtn.disabled = !imp.hostNameInput.trim() || !relayUrl || totalPrompts <= 0 || Boolean(state.room?.isConnecting);
+      }
+    });
+    document.getElementById("imp-open-qr-room")?.addEventListener("click", () => actions.imposterOpenQrRoom());
+
     const input = document.getElementById("imp-player-input");
     input?.addEventListener("input", (e) => actions.imposterSetPlayerInput(e.target.value, false));
     input?.addEventListener("keydown", (e) => {
@@ -538,6 +638,7 @@ export function bindImposterEvents(container, state, actions) {
     document.getElementById("imp-clear-players")?.addEventListener("click", () => actions.imposterClearPlayers());
     document.getElementById("imp-dec-imposters")?.addEventListener("click", () => actions.imposterAdjustCount(-1));
     document.getElementById("imp-inc-imposters")?.addEventListener("click", () => actions.imposterAdjustCount(1));
+    document.getElementById("imp-random-count")?.addEventListener("click", () => actions.imposterToggleRandomCount());
     container.querySelectorAll("[data-imp-mode]").forEach((btn) => {
       btn.addEventListener("click", () => actions.imposterSelectMode(btn.getAttribute("data-imp-mode")));
     });

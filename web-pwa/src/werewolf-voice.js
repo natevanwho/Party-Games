@@ -4,9 +4,21 @@ export const GEMINI_TTS_MODEL = "gemini-3.1-flash-tts-preview";
 export const GEMINI_TTS_VOICE = "Charon";
 export const GEMINI_AI_STUDIO_URL = "https://aistudio.google.com/apikey";
 export const DEFAULT_PCM_SAMPLE_RATE = 24000;
+export const DEFAULT_SPEECH_PITCH = 1.0;
+export const DEFAULT_SPEECH_RATE = 0.97;
 const SYNTHESIS_TIMEOUT_MS = 20000;
 const PREWARM_PACE_MS = 350;
 const RATE_LIMIT_COOLDOWN_MS = 60000;
+const WEBKIT_SPEAK_SETTLE_MS = 60;
+
+// Legacy Mac/iOS novelty & Eloquence voices that sound noticeably robotic
+const ROBOTIC_NOVELTY_VOICE_RE =
+  /\b(fred|reed|rocko|albert|bahh|bells|boing|bubbles|cellos|deranged|good news|bad news|hysterical|jester|junior|kathy|organ|princess|ralph|superstar|trinoids|whisper|wobble|zarvox|eddy|flo|grandma|grandpa|sandy|shelley)\b/i;
+
+const NATURAL_ENHANCED_RE = /\b(premium|enhanced|natural|neural|siri|wavenet|studio)\b/i;
+const NATURAL_PERSONA_RE =
+  /\b(daniel|arthur|aaron|oliver|evan|nathan|matthew|alex|nicky|samantha|ava|allison|karen|serena|martha|victoria|zoe|tessa)\b/i;
+const MODERN_ENGINE_RE = /\b(google\s+us\s+english|microsoft|apple)\b/i;
 
 export const ONUW_CUE_NIGHT_INTRO =
   "Night falls on the village. Keep your eyes down and pass the device around the circle for your secret night turns.";
@@ -25,6 +37,9 @@ let activePlayResolve = null;
 let activeVoiceToken = 0;
 let prewarmToken = 0;
 let rateLimitCooldownUntil = 0;
+let speechPrimedByTap = false;
+let voicesListenerAttached = false;
+let voicesUpdatedCallback = null;
 
 export function getWerewolfVoiceStatusLabel(engineState) {
   switch (engineState) {
@@ -32,8 +47,112 @@ export function getWerewolfVoiceStatusLabel(engineState) {
       return "Charon Voice";
     case "SYNTHESIZING":
       return "Warming Voice";
+    case "NATURAL":
+      return "Natural Voice";
     default:
       return "Browser Voice";
+  }
+}
+
+export function isRoboticNoveltyVoice(voice) {
+  const name = String(voice?.name || "").trim();
+  if (!name) return false;
+  return ROBOTIC_NOVELTY_VOICE_RE.test(name);
+}
+
+export function scoreNaturalSpeechVoice(voice) {
+  if (!voice) return -10000;
+  const name = String(voice.name || "");
+  const lang = String(voice.lang || "");
+  if (isRoboticNoveltyVoice(voice)) return -1000;
+
+  let score = 0;
+  if (NATURAL_ENHANCED_RE.test(name)) score += 120;
+  if (NATURAL_PERSONA_RE.test(name)) score += 85;
+  if (MODERN_ENGINE_RE.test(name)) score += 60;
+  if (/^en[-_](us|gb)/i.test(lang)) score += 30;
+  else if (/^en\b/i.test(lang)) score += 18;
+  if (voice.localService) score += 14;
+  if (voice.default) score += 6;
+  return score;
+}
+
+export function listNaturalSpeechVoices(voicesOverride = null) {
+  let raw = voicesOverride;
+  if (!Array.isArray(raw)) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+    raw = window.speechSynthesis.getVoices?.() ?? [];
+  }
+  const english = raw.filter((v) => /^en\b/i.test(String(v?.lang || "")));
+  const pool = english.length ? english : raw;
+  if (!pool.length) return [];
+
+  const nonNovelty = pool.filter((v) => !isRoboticNoveltyVoice(v));
+  const cleanPool = nonNovelty.length ? nonNovelty : pool;
+
+  const seen = new Set();
+  return [...cleanPool]
+    .sort((a, b) => scoreNaturalSpeechVoice(b) - scoreNaturalSpeechVoice(a))
+    .filter((v) => {
+      const uri = String(v?.voiceURI || v?.name || "");
+      if (!uri || seen.has(uri)) return false;
+      seen.add(uri);
+      return true;
+    })
+    .map((v) => {
+      const name = String(v.name || "System Voice").trim();
+      const lang = String(v.lang || "").trim();
+      const shortLang = lang ? lang.replace(/^en[-_]/i, "").toUpperCase() : "";
+      const suffix = shortLang && !name.toUpperCase().includes(shortLang) ? ` (${shortLang})` : "";
+      return {
+        voiceURI: String(v.voiceURI || name),
+        name,
+        lang,
+        localService: Boolean(v.localService),
+        label: `${name}${suffix}`
+      };
+    });
+}
+
+export function selectBestSpeechVoice(preferredVoiceURI = "", voicesOverride = null) {
+  let raw = voicesOverride;
+  if (!Array.isArray(raw)) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+    raw = window.speechSynthesis.getVoices?.() ?? [];
+  }
+  if (!raw.length) return null;
+
+  const targetUri = String(preferredVoiceURI || "").trim();
+  if (targetUri) {
+    const exact = raw.find((v) => v?.voiceURI === targetUri || v?.name === targetUri);
+    if (exact) return exact;
+  }
+
+  const english = raw.filter((v) => /^en\b/i.test(String(v?.lang || "")));
+  const pool = english.length ? english : raw;
+  const nonNovelty = pool.filter((v) => !isRoboticNoveltyVoice(v));
+  const candidates = nonNovelty.length ? nonNovelty : pool;
+
+  return [...candidates].sort((a, b) => scoreNaturalSpeechVoice(b) - scoreNaturalSpeechVoice(a))[0] ?? null;
+}
+
+export function setWerewolfVoicesUpdatedListener(listener) {
+  voicesUpdatedCallback = typeof listener === "function" ? listener : null;
+  ensureVoiceListReady();
+}
+
+function ensureVoiceListReady() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.getVoices?.();
+    if (!voicesListenerAttached && typeof window.speechSynthesis.addEventListener === "function") {
+      voicesListenerAttached = true;
+      window.speechSynthesis.addEventListener("voiceschanged", () => {
+        voicesUpdatedCallback?.();
+      });
+    }
+  } catch {
+    // Ignore SpeechSynthesis event errors
   }
 }
 
@@ -155,7 +274,7 @@ export function extractGeminiErrorMessage(status, payload) {
   const apiMsg = String(payload?.error?.message || "").trim();
   const apiStatus = String(payload?.error?.status || "").trim();
   if (status === 429 || apiStatus === "RESOURCE_EXHAUSTED") {
-    return "Free Gemini rate limit reached briefly—using browser male voice for now.";
+    return "Free Gemini rate limit reached briefly—using device natural voice for now.";
   }
   if (status === 400 || status === 401 || status === 403) {
     if (/api[_ ]?key|permission|unauthorized/i.test(apiMsg)) {
@@ -182,10 +301,92 @@ function getVoiceAudioContext() {
 }
 
 export function unlockWerewolfAudio() {
+  ensureVoiceListReady();
   const ctx = getVoiceAudioContext();
-  if (!ctx) return;
+  if (ctx) {
+    try {
+      // Synchronously trigger a 1-sample silent buffer inside the user tap so iOS Safari/PWA unlocks Web Audio
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    } catch {
+      // Ignore silent buffer failures
+    }
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+  }
+
+  // Synchronously prime iOS WebKit SpeechSynthesis queue inside tap gesture
+  try {
+    if (
+      !speechPrimedByTap &&
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      typeof SpeechSynthesisUtterance !== "undefined"
+    ) {
+      speechPrimedByTap = true;
+      if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+        const primer = new SpeechSynthesisUtterance(" ");
+        primer.volume = 0;
+        primer.rate = 1.0;
+        primer.pitch = 1.0;
+        window.speechSynthesis.speak(primer);
+      }
+    }
+  } catch {
+    // Ignore SpeechSynthesis unlock errors
+  }
+}
+
+export function playWerewolfCueTone(cueKind = "night") {
+  const ctx = getVoiceAudioContext();
+  if (!ctx) return false;
   if (ctx.state === "suspended") {
     ctx.resume().catch(() => {});
+  }
+  try {
+    const tones = {
+      night: [
+        { freq: 293.66, start: 0, dur: 0.42, gain: 0.14, type: "triangle" },
+        { freq: 220.0, start: 0.16, dur: 0.56, gain: 0.16, type: "sine" }
+      ],
+      morning: [
+        { freq: 329.63, start: 0, dur: 0.24, gain: 0.13, type: "sine" },
+        { freq: 415.3, start: 0.12, dur: 0.34, gain: 0.14, type: "sine" }
+      ],
+      dawn: [
+        { freq: 261.63, start: 0, dur: 0.22, gain: 0.12, type: "triangle" },
+        { freq: 329.63, start: 0.11, dur: 0.24, gain: 0.13, type: "triangle" },
+        { freq: 392.0, start: 0.22, dur: 0.34, gain: 0.15, type: "sine" },
+        { freq: 523.25, start: 0.34, dur: 0.48, gain: 0.15, type: "sine" }
+      ],
+      vote: [
+        { freq: 440.0, start: 0, dur: 0.16, gain: 0.14, type: "triangle" },
+        { freq: 659.25, start: 0.11, dur: 0.28, gain: 0.14, type: "sine" }
+      ],
+      preview: [{ freq: 329.63, start: 0, dur: 0.36, gain: 0.13, type: "sine" }]
+    }[cueKind] || [{ freq: 329.63, start: 0, dur: 0.3, gain: 0.12, type: "sine" }];
+
+    const now = ctx.currentTime;
+    for (const note of tones) {
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      osc.type = note.type;
+      osc.frequency.setValueAtTime(note.freq, now + note.start);
+      amp.gain.setValueAtTime(0.0001, now + note.start);
+      amp.gain.exponentialRampToValueAtTime(note.gain, now + note.start + 0.025);
+      amp.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.dur);
+      osc.connect(amp);
+      amp.connect(ctx.destination);
+      osc.start(now + note.start);
+      osc.stop(now + note.start + note.dur + 0.03);
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -220,44 +421,69 @@ export function stopWerewolfVoiceAudio() {
   stopActiveWebAudioNode();
   try {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     }
   } catch {
     // Ignore SpeechSynthesis environment errors
   }
 }
 
-function selectMaleSpeechVoice() {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices?.() ?? [];
-  const english = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith("en"));
-  const pool = english.length ? english : voices;
-  if (!pool.length) return null;
-  const maleHint = /\b(daniel|alex|aaron|arthur|fred|rishi|oliver|george|david|mark|james|thomas|guy|male|reed|rocko)\b/i;
-  const femaleHint = /\b(samantha|victoria|karen|moira|tessa|fiona|allison|ava|susan|zira|female|hazel|serena|kate|veena)\b/i;
-  return (
-    pool.find((v) => maleHint.test(v.name) && !femaleHint.test(v.name)) ||
-    pool.find((v) => !femaleHint.test(v.name)) ||
-    pool[0]
-  );
-}
-
-function speakBrowserVoice(text, { wait = false, token = activeVoiceToken } = {}) {
+export function speakBrowserVoice(
+  text,
+  { wait = false, token = activeVoiceToken, preferredVoiceURI = "" } = {}
+) {
   if (!text) return Promise.resolve();
-  if (!wait) {
+  if (
+    typeof window === "undefined" ||
+    !("speechSynthesis" in window) ||
+    typeof SpeechSynthesisUtterance === "undefined"
+  ) {
+    return Promise.resolve();
+  }
+
+  ensureVoiceListReady();
+  const synth = window.speechSynthesis;
+  const hadActiveSpeech = Boolean(synth.speaking || synth.pending);
+  if (hadActiveSpeech) {
     try {
-      if (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "en-US";
-        utterance.pitch = 0.85;
-        utterance.rate = 0.92;
-        const maleVoice = selectMaleSpeechVoice();
-        if (maleVoice) utterance.voice = maleVoice;
-        window.speechSynthesis.speak(utterance);
-      }
+      synth.cancel();
     } catch {
-      // Ignore SpeechSynthesis errors
+      // Ignore cancel error
+    }
+  }
+
+  const dispatchUtterance = (onDone) => {
+    if (token !== activeVoiceToken) {
+      onDone?.();
+      return;
+    }
+    try {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      utterance.pitch = DEFAULT_SPEECH_PITCH;
+      utterance.rate = DEFAULT_SPEECH_RATE;
+      const chosenVoice = selectBestSpeechVoice(preferredVoiceURI);
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
+        if (chosenVoice.lang) utterance.lang = chosenVoice.lang;
+      }
+      if (onDone) {
+        utterance.onend = onDone;
+        utterance.onerror = onDone;
+      }
+      synth.speak(utterance);
+    } catch {
+      onDone?.();
+    }
+  };
+
+  if (!wait) {
+    if (hadActiveSpeech) {
+      setTimeout(() => dispatchUtterance(null), WEBKIT_SPEAK_SETTLE_MS);
+    } else {
+      dispatchUtterance(null);
     }
     return Promise.resolve();
   }
@@ -272,32 +498,15 @@ function speakBrowserVoice(text, { wait = false, token = activeVoiceToken } = {}
     const fallbackMs = Math.max(2200, Math.min(8500, text.length * 75));
     const fallbackTimer = setTimeout(finish, fallbackMs);
 
-    try {
-      if (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "en-US";
-        utterance.pitch = 0.85;
-        utterance.rate = 0.92;
-        const maleVoice = selectMaleSpeechVoice();
-        if (maleVoice) utterance.voice = maleVoice;
-        utterance.onend = () => {
-          clearTimeout(fallbackTimer);
-          if (token === activeVoiceToken || settled) finish();
-          else finish();
-        };
-        utterance.onerror = () => {
-          clearTimeout(fallbackTimer);
-          finish();
-        };
-        window.speechSynthesis.speak(utterance);
-      } else {
-        clearTimeout(fallbackTimer);
-        finish();
-      }
-    } catch {
+    const onSpeechEnd = () => {
       clearTimeout(fallbackTimer);
       finish();
+    };
+
+    if (hadActiveSpeech) {
+      setTimeout(() => dispatchUtterance(onSpeechEnd), WEBKIT_SPEAK_SETTLE_MS);
+    } else {
+      dispatchUtterance(onSpeechEnd);
     }
   });
 }
@@ -361,7 +570,7 @@ async function fetchCharonClipFromGemini(text, apiKey) {
     return decodeGeminiAudioPayload(audioPart.inlineData.data, audioPart.inlineData.mimeType || "");
   } catch (err) {
     if (err?.name === "AbortError") {
-      throw new Error("Gemini voice timed out—using browser male narrator.");
+      throw new Error("Gemini voice timed out—using device natural voice.");
     }
     throw err;
   } finally {
@@ -390,7 +599,7 @@ async function getOrSynthesizeCharonClip(text, apiKey, { ignoreCooldown = false 
     }
 
     if (!ignoreCooldown && Date.now() < rateLimitCooldownUntil) {
-      const err = new Error("Free Gemini rate limit cooldown active—using browser voice.");
+      const err = new Error("Free Gemini rate limit cooldown active—using device voice.");
       err.status = 429;
       throw err;
     }
@@ -496,7 +705,7 @@ export async function prewarmWerewolfCharonPhrases(
       }
     } catch (err) {
       if (err?.status === 400 || err?.status === 401 || err?.status === 403 || err?.status === 429) {
-        onStateChange?.("BROWSER_FALLBACK", err.message);
+        onStateChange?.("NATURAL", err.message);
         return;
       }
     }
@@ -509,19 +718,24 @@ export async function prewarmWerewolfCharonPhrases(
 
 export async function speakWerewolfText(
   text,
-  { apiKey = "", enabled = false, isMuted = false, wait = false, onStateChange } = {}
+  {
+    apiKey = "",
+    enabled = false,
+    isMuted = false,
+    wait = false,
+    preferredVoiceURI = "",
+    cueTone = null,
+    onStateChange
+  } = {}
 ) {
   const cleanText = String(text || "").trim();
   if (!cleanText || isMuted) return;
 
   const myToken = ++activeVoiceToken;
   stopActiveWebAudioNode();
-  try {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-  } catch {
-    // Ignore SpeechSynthesis cancel failures
+
+  if (cueTone) {
+    playWerewolfCueTone(cueTone);
   }
 
   const cleanKey = String(apiKey || "").trim();
@@ -537,14 +751,35 @@ export async function speakWerewolfText(
       }
     } catch (err) {
       if (myToken !== activeVoiceToken) return;
-      onStateChange?.("BROWSER_FALLBACK", err?.message || "Using browser male voice fallback.");
+      onStateChange?.("NATURAL", err?.message || "Using device natural voice.");
     }
   } else {
-    onStateChange?.("BROWSER_FALLBACK", null);
+    onStateChange?.("NATURAL", null);
   }
 
   if (myToken !== activeVoiceToken) return;
-  await speakBrowserVoice(cleanText, { wait, token: myToken });
+  await speakBrowserVoice(cleanText, { wait, token: myToken, preferredVoiceURI });
+}
+
+export async function testWerewolfSystemVoice(preferredVoiceURI = "", onStateChange = null) {
+  unlockWerewolfAudio();
+  const chosen = selectBestSpeechVoice(preferredVoiceURI);
+  onStateChange?.("NATURAL", null);
+  await speakWerewolfText(ONUW_VOICE_TEST_PHRASE, {
+    enabled: false,
+    isMuted: false,
+    wait: true,
+    preferredVoiceURI,
+    cueTone: "preview",
+    onStateChange
+  });
+  return {
+    ok: true,
+    voiceName: chosen?.name || "System Default",
+    message: chosen?.name
+      ? `Playing "${chosen.name}". (On iPhone, turn off the side Silent switch.)`
+      : "Playing device voice. (On iPhone, turn off the side Silent switch.)"
+  };
 }
 
 export async function testWerewolfCharonVoice(apiKey, onStateChange) {
@@ -578,8 +813,8 @@ export async function testWerewolfCharonVoice(apiKey, onStateChange) {
       message: "Charon voice ready and cached on this device!"
     };
   } catch (err) {
-    const msg = err?.message || "Could not play Gemini Charon—browser voice will cover instead.";
-    onStateChange?.("BROWSER_FALLBACK", msg);
+    const msg = err?.message || "Could not play Gemini Charon—device voice will cover instead.";
+    onStateChange?.("NATURAL", msg);
     return {
       ok: false,
       usedCharon: false,

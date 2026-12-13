@@ -433,4 +433,241 @@ test("Blank Slate room enforces 1-word rules, supports merge/split, awards +3/+1
   assert.equal(room.blankSlate.winnerPlayerId, room.hostPlayerId);
 });
 
+test("Just One rejects clues containing or contained within the mystery word", () => {
+  const room = createInitialRoomState({
+    roomCode: "SNOW",
+    gameType: "just_one",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+
+  const snowDeck = Array.from({ length: 10 }, (_, i) => ({
+    id: `snow_${i}`,
+    category: "Winter",
+    word: "Snowman"
+  }));
+  applyRoomCommand(room, hostToken, {
+    type: "START_JUST_ONE",
+    deckLengthMode: "CLASSIC_13",
+    words: snowDeck
+  });
+
+  // Guesser is Alice (seat 0). Bob & Carol are writers with mystery word "Snowman".
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Snow", "Winter"] }),
+    /cannot contain or be part of the mystery word/i
+  );
+  assert.throws(
+    () => applyRoomCommand(room, carol.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Snowman", "Frosty"] }),
+    /cannot contain or be part of the mystery word/i
+  );
+
+  // Also test shorter mystery word inside longer clues: "Snow" vs "Snowman" & "Snowy"
+  room.justOne.currentCard.words[room.justOne.currentCard.chosenIndex].word = "Snow";
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Snowman", "Winter"] }),
+    /cannot contain or be part of the mystery word/i
+  );
+  assert.throws(
+    () => applyRoomCommand(room, carol.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Snowy", "Winter"] }),
+    /cannot contain or be part of the mystery word/i
+  );
+
+  // Valid clues still succeed
+  applyRoomCommand(room, bob.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Frosty", "Winter"] });
+  assert.equal(room.justOne.writerStatuses.find((w) => w.playerId === bob.playerId).cluesSubmitted, true);
+});
+
+test("SWITCH_GAME preserves room code, seats, and tokens while resetting game state", () => {
+  const room = createInitialRoomState({
+    roomCode: "SWCH",
+    gameType: "just_one",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+
+  const sampleWords = Array.from({ length: 10 }, (_, i) => ({
+    id: `w_${i}`,
+    category: "Everyday",
+    word: `Word${i}`
+  }));
+  applyRoomCommand(room, hostToken, {
+    type: "START_JUST_ONE",
+    deckLengthMode: "CLASSIC_13",
+    words: sampleWords
+  });
+  assert.equal(room.status, "PLAYING");
+  assert.ok(room.justOne !== null);
+
+  // Non-host cannot switch game
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "SWITCH_GAME", gameType: "imposter" }),
+    /Only the room Host/i
+  );
+
+  // Host switches from Just One to Imposter
+  applyRoomCommand(room, hostToken, { type: "SWITCH_GAME", gameType: "imposter" });
+  assert.equal(room.roomCode, "SWCH");
+  assert.equal(room.gameType, "imposter");
+  assert.equal(room.status, "LOBBY");
+  assert.equal(room.justOne, null);
+  assert.deepEqual(
+    room.seats.map((s) => ({ id: s.playerId, name: s.playerName, tok: s.playerToken })),
+    [
+      { id: room.hostPlayerId, name: "Alice", tok: hostToken },
+      { id: bob.playerId, name: "Bob", tok: bob.playerToken },
+      { id: carol.playerId, name: "Carol", tok: carol.playerToken }
+    ]
+  );
+
+  // Switch across blank_slate, herd_mentality, act_your_age
+  for (const nextType of ["blank_slate", "herd_mentality", "act_your_age", "just_one"]) {
+    applyRoomCommand(room, hostToken, { type: "SWITCH_GAME", gameType: nextType });
+    assert.equal(room.gameType, nextType);
+    assert.equal(room.status, "LOBBY");
+  }
+});
+
+test("Imposter QR room protects roles/words/questions, runs voting, and supports Words & Questions modes", () => {
+  const room = createInitialRoomState({
+    roomCode: "SUSY",
+    gameType: "imposter",
+    hostName: "Alice"
+  });
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob" }).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol" }).seat;
+
+  // Deterministic RNG picks first entry or deterministic shuffle
+  const fixedRng = () => 0.1;
+
+  // 1) Words Mode
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_IMPOSTER",
+      mode: "WORDS",
+      imposterCountOption: 1,
+      isRandomImposterCount: false,
+      discussionSeconds: 90,
+      prompts: [
+        { id: "imp_w_1", category: "Food", word: "Tiramisu" },
+        { id: "imp_w_2", category: "Space", word: "Comet" }
+      ]
+    },
+    fixedRng
+  );
+
+  assert.equal(room.status, "PLAYING");
+  assert.equal(room.imposter.phase, "ROLE_VIEW");
+  assert.equal(room.imposter.imposterIds.length, 1);
+
+  const impId = room.imposter.imposterIds[0];
+  const crewSeat = room.seats.find((s) => s.playerId !== impId);
+  const impSeat = room.seats.find((s) => s.playerId === impId);
+
+  const crewView = projectRoomForSeat(room, crewSeat.playerId);
+  const impView = projectRoomForSeat(room, impSeat.playerId);
+
+  assert.equal(crewView.imposter.isMeImposter, false);
+  assert.ok(typeof crewView.imposter.myWord === "string" && crewView.imposter.myWord.length > 0);
+  assert.equal(crewView.imposter.secretWord, null);
+
+  // Critical anti-cheat check: Imposter MUST NOT see myWord or secretWord before RESULTS
+  assert.equal(impView.imposter.isMeImposter, true);
+  assert.equal(impView.imposter.myWord, null);
+  assert.equal(impView.imposter.secretWord, null);
+
+  // All 3 mark ready -> auto-advances to DISCUSSION
+  applyRoomCommand(room, hostToken, { type: "IMP_MARK_READY", ready: true });
+  applyRoomCommand(room, bob.playerToken, { type: "IMP_MARK_READY", ready: true });
+  applyRoomCommand(room, carol.playerToken, { type: "IMP_MARK_READY", ready: true });
+  assert.equal(room.imposter.phase, "DISCUSSION");
+
+  const prevStarter = room.imposter.startingPlayerId;
+  applyRoomCommand(room, hostToken, { type: "IMP_REROLL_STARTER" }, () => 0.9);
+  assert.notEqual(room.imposter.startingPlayerId, prevStarter);
+
+  // Voting: everyone votes for impId -> Crew Victory
+  applyRoomCommand(room, hostToken, { type: "IMP_START_VOTING" });
+  assert.equal(room.imposter.phase, "VOTING");
+  applyRoomCommand(room, hostToken, { type: "IMP_CAST_VOTE", suspectIds: [impId], noImposters: false });
+  applyRoomCommand(room, bob.playerToken, { type: "IMP_CAST_VOTE", suspectIds: [impId], noImposters: false });
+  applyRoomCommand(room, carol.playerToken, { type: "IMP_CAST_VOTE", suspectIds: [impId], noImposters: false });
+
+  assert.equal(room.imposter.phase, "RESULTS");
+  const resultsView = projectRoomForSeat(room, hostToken ? room.hostPlayerId : impSeat.playerId);
+  assert.equal(resultsView.imposter.results.crewWon, true);
+  assert.ok(resultsView.imposter.secretWord !== null);
+  assert.equal(
+    resultsView.imposter.playerStatuses.find((p) => p.playerId === impId).isImposter,
+    true
+  );
+
+  // 2) Questions Mode (Imposter doesn't know their role!)
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_IMPOSTER",
+      mode: "QUESTIONS",
+      imposterCountOption: 1,
+      isRandomImposterCount: false,
+      discussionSeconds: 0,
+      prompts: [
+        {
+          id: "imp_q_1",
+          category: "Habits",
+          mainQuestion: "How many cups of coffee do you drink daily?",
+          imposterQuestion: "How many hours do you sleep each night?"
+        }
+      ]
+    },
+    fixedRng
+  );
+
+  const qImpId = room.imposter.imposterIds[0];
+  const qCrewSeat = room.seats.find((s) => s.playerId !== qImpId);
+  const qImpSeat = room.seats.find((s) => s.playerId === qImpId);
+
+  const qCrewView = projectRoomForSeat(room, qCrewSeat.playerId);
+  const qImpView = projectRoomForSeat(room, qImpSeat.playerId);
+  assert.equal(qCrewView.imposter.isMeImposter, null);
+  assert.equal(qImpView.imposter.isMeImposter, null);
+  assert.equal(qCrewView.imposter.myQuestion, "How many cups of coffee do you drink daily?");
+  assert.equal(qImpView.imposter.myQuestion, "How many hours do you sleep each night?");
+  assert.equal(qImpView.imposter.mainQuestion, null);
+
+  // Submit secret answers -> DISCUSSION
+  applyRoomCommand(room, hostToken, { type: "IMP_SUBMIT_ANSWER", answer: "2" });
+  applyRoomCommand(room, bob.playerToken, { type: "IMP_SUBMIT_ANSWER", answer: "8" });
+  applyRoomCommand(room, carol.playerToken, { type: "IMP_SUBMIT_ANSWER", answer: "1" });
+  assert.equal(room.imposter.phase, "DISCUSSION");
+
+  // Group question hidden until Host toggles it on
+  assert.equal(projectRoomForSeat(room, qImpSeat.playerId).imposter.mainQuestion, null);
+  applyRoomCommand(room, hostToken, { type: "IMP_TOGGLE_MAIN_QUESTION" });
+  assert.equal(
+    projectRoomForSeat(room, qImpSeat.playerId).imposter.mainQuestion,
+    "How many cups of coffee do you drink daily?"
+  );
+
+  // Wrong vote -> Imposter Escaped!
+  applyRoomCommand(room, hostToken, { type: "IMP_START_VOTING" });
+  applyRoomCommand(room, hostToken, { type: "IMP_CAST_VOTE", suspectIds: [qCrewSeat.playerId], noImposters: false });
+  applyRoomCommand(room, bob.playerToken, { type: "IMP_CAST_VOTE", suspectIds: [qCrewSeat.playerId], noImposters: false });
+  applyRoomCommand(room, carol.playerToken, { type: "IMP_CAST_VOTE", suspectIds: [qCrewSeat.playerId], noImposters: false });
+  assert.equal(room.imposter.phase, "RESULTS");
+  assert.equal(projectRoomForSeat(room, room.hostPlayerId).imposter.results.crewWon, false);
+});
+
+
 

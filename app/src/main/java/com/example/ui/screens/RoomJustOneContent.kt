@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.example.audio.GameStingKind
 import com.example.data.model.areJustOneWordsSimilar
 import com.example.data.model.cluesMatchMysteryWord
 import com.example.data.model.getJustOneClueValidationError
@@ -59,6 +61,7 @@ import com.example.data.room.JustOneRoomClue
 import com.example.data.room.JustOneRoomProjection
 import com.example.data.room.JustOneRoomSurvivingClue
 import com.example.data.room.RoomStateProjection
+import com.example.ui.components.CanceledRubberStamp
 import com.example.ui.components.HoldToUnlockCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
@@ -80,7 +83,9 @@ fun RoomJustOneContent(
     onRecordOutcome: (String) -> Unit,
     onNextCard: () -> Unit,
     onPlayAgain: () -> Unit,
-    onEndRoom: () -> Unit
+    onSwitchGame: () -> Unit = {},
+    onEndRoom: () -> Unit,
+    onPlaySting: (GameStingKind) -> Unit = {}
 ) {
     val cardSecretKey = "jo_card_${jo.cardNumberInGame}"
     val isSecretUnlocked = unlockedSecretKey == cardSecretKey
@@ -289,9 +294,14 @@ fun RoomJustOneContent(
 
                     val clue1Trim = clue1.trim()
                     val clue2Trim = clue2.trim()
-                    val clue1Error = if (clue1Trim.isNotEmpty()) getJustOneClueValidationError(clue1Trim) else null
+                    val mysteryStr = jo.mysteryWord.orEmpty()
+                    val clue1Error = if (clue1Trim.isNotEmpty()) {
+                        getJustOneClueValidationError(clue1Trim, mysteryStr)
+                    } else {
+                        null
+                    }
                     val clue2Error = if (jo.cluesPerWriter == 2 && clue2Trim.isNotEmpty()) {
-                        getJustOneClueValidationError(clue2Trim)
+                        getJustOneClueValidationError(clue2Trim, mysteryStr)
                     } else {
                         null
                     }
@@ -300,7 +310,6 @@ fun RoomJustOneContent(
                     val twoCluesSameStem = jo.cluesPerWriter == 2 &&
                         clue1Valid && clue2Valid &&
                         areJustOneWordsSimilar(clue1Trim, clue2Trim)
-                    val mysteryStr = jo.mysteryWord.orEmpty()
                     val clue1MatchesMystery = clue1Valid && mysteryStr.isNotBlank() &&
                         cluesMatchMysteryWord(clue1Trim, mysteryStr)
                     val clue2MatchesMystery = jo.cluesPerWriter == 2 && clue2Valid && mysteryStr.isNotBlank() &&
@@ -553,12 +562,22 @@ fun RoomJustOneContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
+                                LaunchedEffect(jo.cardNumberInGame, jo.phase) {
+                                    if (jo.reviewClues.any { it.isCanceled }) {
+                                        onPlaySting(GameStingKind.JUST_ONE_CANCEL)
+                                    }
+                                }
                                 jo.reviewClues.forEach { clue ->
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .clickable { onToggleClue(clue.id) }
+                                            .clickable {
+                                                if (!clue.isCanceled) {
+                                                    onPlaySting(GameStingKind.JUST_ONE_CANCEL)
+                                                }
+                                                onToggleClue(clue.id)
+                                            }
                                             .testTag("room_jo_clue_row_${clue.id}"),
                                         shape = RoundedCornerShape(14.dp),
                                         color = if (clue.isCanceled) {
@@ -578,7 +597,7 @@ fun RoomJustOneContent(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = clue.rawText,
                                                     style = MaterialTheme.typography.titleMedium,
@@ -591,19 +610,15 @@ fun RoomJustOneContent(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            PastelPill(
-                                                text = if (clue.isCanceled) "Canceled" else "Active",
-                                                containerColor = if (clue.isCanceled) {
-                                                    MaterialTheme.colorScheme.error
-                                                } else {
-                                                    MaterialTheme.colorScheme.secondary
-                                                },
-                                                contentColor = if (clue.isCanceled) {
-                                                    MaterialTheme.colorScheme.onError
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSecondary
-                                                }
-                                            )
+                                            if (clue.isCanceled) {
+                                                CanceledRubberStamp()
+                                            } else {
+                                                PastelPill(
+                                                    text = "Active",
+                                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -786,6 +801,11 @@ fun RoomJustOneContent(
             }
 
             "ROUND_OUTCOME" -> {
+                LaunchedEffect(jo.cardNumberInGame, jo.phase, jo.lastOutcome) {
+                    if (jo.lastOutcome == "CORRECT") {
+                        onPlaySting(GameStingKind.JUST_ONE_SPARKLE)
+                    }
+                }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -868,29 +888,45 @@ fun RoomJustOneContent(
                             }
                         }
                         if (room.isHost) {
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Button(
-                                    onClick = onPlayAgain,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp)
-                                        .testTag("room_jo_play_again_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Play Again")
+                                    Button(
+                                        onClick = onPlayAgain,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(50.dp)
+                                            .testTag("room_jo_play_again_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Play Again")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onEndRoom,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(50.dp)
+                                            .testTag("room_jo_end_room_button")
+                                    ) {
+                                        Text("End Room")
+                                    }
                                 }
                                 OutlinedButton(
-                                    onClick = onEndRoom,
+                                    onClick = onSwitchGame,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp)
-                                        .testTag("room_jo_end_room_button")
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("room_jo_switch_game_button")
                                 ) {
-                                    Text("End Room")
+                                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Switch Game (Keep Same Circle)")
                                 }
                             }
                         }
@@ -906,9 +942,9 @@ private fun RoomClueBreakdownList(clues: List<JustOneRoomClue>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         clues.forEach { clue ->
             val statusBadge = when {
-                clue.isCanceled && isHyphenatedJustOneClue(clue.rawText) -> "Hyphenated"
-                clue.isCanceled && getJustOneClueValidationError(clue.rawText) != null -> "Invalid/Acronym"
-                clue.isCanceled -> "Canceled"
+                clue.isCanceled && isHyphenatedJustOneClue(clue.rawText) -> "HYPHENATED!"
+                clue.isCanceled && getJustOneClueValidationError(clue.rawText) != null -> "INVALID!"
+                clue.isCanceled -> "CANCELED!"
                 else -> "Shown"
             }
             Surface(
@@ -946,19 +982,15 @@ private fun RoomClueBreakdownList(clues: List<JustOneRoomClue>) {
                             )
                         }
                     }
-                    PastelPill(
-                        text = statusBadge,
-                        containerColor = if (clue.isCanceled) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.secondary
-                        },
-                        contentColor = if (clue.isCanceled) {
-                            MaterialTheme.colorScheme.onError
-                        } else {
-                            MaterialTheme.colorScheme.onSecondary
-                        }
-                    )
+                    if (clue.isCanceled) {
+                        CanceledRubberStamp(text = statusBadge)
+                    } else {
+                        PastelPill(
+                            text = statusBadge,
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        )
+                    }
                 }
             }
         }

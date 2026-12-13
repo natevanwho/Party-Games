@@ -387,55 +387,22 @@ fun HerdCowStackHud(
         // Non-blocking Silly Pink Cow Companion ONLY when THIS player holds it
         AnimatedVisibility(visible = isMePinkCowHolder) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f),
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("herd_pink_cow_companion_banner")
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onTapCowMoo)
-                            .testTag("herd_pink_cow_tap_moo"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SillyPinkCowIllustration(
-                            isMooing = isMooing,
-                            modifier = Modifier.size(52.dp),
-                            contentDescription = "Your Silly Pink Cow mascot — tap to moo"
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (isMooing) "MOOOOO!" else "You have the Pink Cow!",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
-                        Text(
-                            text = "You can't win until someone else writes a sole weird answer. Tap the cow to moo!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.86f)
-                        )
-                    }
                     IconButton(
                         onClick = onToggleMooSound,
                         modifier = Modifier
+                            .align(Alignment.TopEnd)
                             .minimumInteractiveComponentSize()
                             .testTag("herd_pink_cow_sound_toggle")
                     ) {
@@ -443,6 +410,54 @@ fun HerdCowStackHud(
                             imageVector = if (mooEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = if (mooEnabled) "Mute Pink Cow moos" else "Enable Pink Cow moos",
                             tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(124.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onTapCowMoo)
+                                .testTag("herd_pink_cow_tap_moo"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SillyPinkCowIllustration(
+                                isMooing = isMooing,
+                                modifier = Modifier.size(116.dp),
+                                contentDescription = "Your Silly Pink Cow mascot — tap to moo"
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isMooing) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ) {
+                            Text(
+                                text = if (isMooing) "MOOOOO!" else "You Have the Pink Cow!",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isMooing) {
+                                    MaterialTheme.colorScheme.onTertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                            )
+                        }
+                        Text(
+                            text = "You can't win until someone else stands alone. Tap the big Pink Cow to moo!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f)
                         )
                     }
                 }

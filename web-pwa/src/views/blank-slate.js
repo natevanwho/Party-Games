@@ -189,7 +189,7 @@ export function renderBlankSlateGroupCardsHtml({
         .join(" ");
 
       const statusBadge = isPair
-        ? `<span class="pill primary">+3 pts · Exact Pair!</span>`
+        ? `<span class="bs-pair-sparkle">${svg.sparkle} <span>+3 pts · Exact Pair!</span></span>`
         : isCrowd
         ? `<span class="pill secondary">+1 pt · Crowd (${size})</span>`
         : `<span class="pill">0 pts · Solo</span>`;

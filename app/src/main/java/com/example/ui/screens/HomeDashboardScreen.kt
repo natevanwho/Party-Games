@@ -53,6 +53,7 @@ import com.example.ui.components.JustOneGameBadge
 import com.example.ui.components.MafiaGameBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.WerewolfGameBadge
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -66,6 +67,7 @@ fun HomeDashboardScreen(
     onOpenActYourAge: () -> Unit,
     onOpenHerdMentality: () -> Unit,
     onOpenBlankSlate: () -> Unit,
+    onOpenWerewolf: () -> Unit,
     onOpenPacks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -144,9 +146,10 @@ fun HomeDashboardScreen(
                 DashboardGameCard(
                     title = "Imposter",
                     tagline = "Social Deduction · Words & Questions",
-                    description = "Pass one phone around the circle, give subtle clues or answer sneaky questions, and vote out the hidden imposter.",
+                    description = "Join via QR code on everyone's phone or pass one phone around, give clues or answer sneaky questions, and vote out the hidden imposter.",
                     badges = listOf(
                         "3+ Players",
+                        "QR Room Primary",
                         "Words & Questions",
                         "$totalFreshImposterPrompts fresh prompts"
                     ),
@@ -292,7 +295,27 @@ fun HomeDashboardScreen(
                 )
             }
 
-            // Archived: One Night Ultimate Werewolf is hidden from Home for now (see docs/one-night-werewolf-archive.md)
+            // Game 8: One Night Werewolf
+            item {
+                DashboardGameCard(
+                    title = "One Night Werewolf",
+                    tagline = "Blind Night Swaps · Voice Narrator",
+                    description = "Deal secret roles plus 3 Center cards, pass the phone for sneaky Night swaps with decoy taps for passive roles, debate, and vote once!",
+                    badges = listOf(
+                        "3–10 Players",
+                        "N+3 Deck",
+                        "Charon Voice",
+                        "No Eliminations"
+                    ),
+                    buttonLabel = "Play One Night Werewolf",
+                    badgeIcon = { WerewolfGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.secondary,
+                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    onClick = onOpenWerewolf,
+                    testTag = "dashboard_werewolf_card"
+                )
+            }
 
             // Shared Word & Question Packs Strip
             item {

@@ -30,17 +30,25 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.GameStingKind
+import com.example.audio.RoomChimePlayer
+import com.example.audio.RoomChimePreferences
 import com.example.data.model.SelectedPrompt
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.SusSpyMascot
 import com.example.ui.viewmodel.ActiveRoundState
 
 @Composable
@@ -86,6 +94,19 @@ fun ResultsScreen(
         )
     }
 
+    val context = LocalContext.current
+    val stingPlayer = remember { RoomChimePlayer() }
+    DisposableEffect(Unit) {
+        onDispose { stingPlayer.release() }
+    }
+    LaunchedEffect(crewWon, headline) {
+        if (RoomChimePreferences.isEnabled(context)) {
+            stingPlayer.playGameSting(
+                if (crewWon) GameStingKind.IMPOSTER_CAUGHT else GameStingKind.IMPOSTER_ESCAPED
+            )
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -121,33 +142,45 @@ fun ResultsScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PastelPill(
-                                text = if (crewWon) "Crew Victory" else "Imposter Victory",
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                            SusSpyMascot(
+                                variant = if (crewWon) "caught" else "escaped",
+                                size = 76.dp
                             )
-                            Text(
-                                text = headline,
-                                style = MaterialTheme.typography.displaySmall,
-                                color = if (crewWon) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                }
-                            )
-                            Text(
-                                text = subline,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (crewWon) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                }
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PastelPill(
+                                    text = if (crewWon) "Crew Victory" else "Imposter Victory",
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = headline,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = if (crewWon) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    }
+                                )
+                                Text(
+                                    text = subline,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (crewWon) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    }
+                                )
+                            }
                         }
                     }
                 }

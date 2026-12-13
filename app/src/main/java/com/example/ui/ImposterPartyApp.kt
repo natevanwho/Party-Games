@@ -268,6 +268,9 @@ fun ImposterPartyApp(
                     onOpenBlankSlate = {
                         navController.navigate(AppRoutes.BLANK_SLATE_SETUP)
                     },
+                    onOpenWerewolf = {
+                        navController.navigate(AppRoutes.WEREWOLF_SETUP)
+                    },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -308,6 +311,34 @@ fun ImposterPartyApp(
                     },
                     onBackToHub = {
                         navController.popBackStack()
+                    },
+                    onToggleRandomImposters = gameViewModel::toggleRandomImposterCount,
+                    roomHostName = roomHostUiState.hostNameDraft,
+                    onRoomHostNameChange = roomHostViewModel::updateHostNameDraft,
+                    roomRelayUrl = roomHostUiState.relayUrl,
+                    roomGuestBaseUrl = roomHostUiState.guestBaseUrl,
+                    roomError = roomHostUiState.errorMessage,
+                    isOpeningRoom = roomHostUiState.isCreatingRoom,
+                    onSaveRelayConfig = roomHostViewModel::saveRelayConfig,
+                    onPrefillHostName = { roomHostViewModel.prefillHostNameIfBlank(recentPlayers) },
+                    onOpenQrRoom = {
+                        val hostName = roomHostUiState.hostNameDraft.trim()
+                            .ifEmpty { recentPlayers.firstOrNull().orEmpty() }
+                            .ifEmpty { "Host" }
+                        val prompts = gameViewModel.getSelectedImposterRoomPrompts(setupState.selectedMode)
+                        coroutineScope.launch {
+                            val opened = roomHostViewModel.openImposterRoom(
+                                hostName = hostName,
+                                mode = setupState.selectedMode,
+                                imposterCount = setupState.imposterCount,
+                                isRandomImposterCount = setupState.isRandomImposterCount,
+                                discussionSeconds = setupState.discussionSecondsOption,
+                                prompts = prompts
+                            )
+                            if (opened) {
+                                navController.navigate(AppRoutes.ROOM_HOST)
+                            }
+                        }
                     }
                 )
             }

@@ -6,6 +6,7 @@ import {
   badgeImposter,
   badgeJustOne,
   badgeMafia,
+  badgeWerewolf,
   svg
 } from "../icons.js";
 import {
@@ -87,7 +88,7 @@ export function renderHomeScreen(state) {
             <div class="order-badge" style="width:42px; height:42px; border-radius:14px;">${svg.qrCode}</div>
             <div style="flex:1;">
               <div style="font-weight:800; font-size:16px;">Own-Device QR Room</div>
-              <div class="muted-text" style="font-size:13px;">Join a Just One, Act Your Age, Herd Mentality, or Blank Slate room hosted on another phone.</div>
+              <div class="muted-text" style="font-size:13px;">Join an Imposter, Just One, Act Your Age, Herd Mentality, or Blank Slate room hosted on another phone.</div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="home-join-qr-room">Join</button>
           </div>
@@ -102,10 +103,11 @@ export function renderHomeScreen(state) {
             </div>
           </div>
           <div class="muted-text" style="font-size:14px;">
-            Pass one phone around the circle, give subtle clues or answer sneaky questions, and vote out the hidden imposter.
+            Join a QR room on everyone's own phone (or pass 1 device), give subtle clues or private answers, and vote out the hidden imposter.
           </div>
           <div class="flow-row">
             <span class="pill">3+ Players</span>
+            <span class="pill">QR Room + Pass</span>
             <span class="pill">Words &amp; Questions</span>
             <span class="pill">${freshImposter} fresh prompts</span>
           </div>
@@ -246,7 +248,27 @@ export function renderHomeScreen(state) {
           </button>
         </div>
 
-        <!-- Archived: One Night Ultimate Werewolf hidden for now (see docs/one-night-werewolf-archive.md) -->
+        <div class="card clickable" data-open-game="werewolf">
+          <div class="row-gap">
+            ${badgeWerewolf()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">One Night Werewolf</div>
+              <div class="muted-text" style="font-weight:600;">Blind Night Swaps · Voice + Sound Cues</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Deal secret roles plus 3 Center cards, pass the phone for sneaky Night swaps with decoy taps for passive roles, debate, and vote once!
+          </div>
+          <div class="flow-row">
+            <span class="pill">3–10 Players</span>
+            <span class="pill">N+3 Deck</span>
+            <span class="pill">Voice + Sound Cues</span>
+            <span class="pill">No Eliminations</span>
+          </div>
+          <button type="button" class="btn btn-primary full" data-open-game="werewolf">
+            ${svg.play} <span>Play One Night Werewolf</span>
+          </button>
+        </div>
 
         <button type="button" class="card low clickable" style="text-align:left;" data-nav="packs">
           <div class="row-gap" style="width:100%;">

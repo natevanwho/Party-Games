@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +78,7 @@ fun RoomHerdMentalityContent(
     onConfirmRound: () -> Unit,
     onNextRound: () -> Unit,
     onPlayAgain: () -> Unit,
+    onSwitchGame: () -> Unit = {},
     onEndRoom: () -> Unit
 ) {
     val context = LocalContext.current
@@ -662,29 +664,45 @@ fun RoomHerdMentalityContent(
                     }
                 }
                 if (room.isHost) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = onPlayAgain,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("room_hm_play_again_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play Again")
+                            Button(
+                                onClick = onPlayAgain,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("room_hm_play_again_button")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play Again")
+                            }
+                            OutlinedButton(
+                                onClick = onEndRoom,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .testTag("room_hm_end_room_button")
+                            ) {
+                                Text("End Room")
+                            }
                         }
                         OutlinedButton(
-                            onClick = onEndRoom,
+                            onClick = onSwitchGame,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("room_hm_end_room_button")
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("room_hm_switch_game_button")
                         ) {
-                            Text("End Room")
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Switch Game (Keep Same Circle)")
                         }
                     }
                 }

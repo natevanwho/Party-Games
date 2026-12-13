@@ -30,6 +30,7 @@ const DEFAULT_PERSISTED = {
     mooEnabled: true
   },
   werewolfVoiceConfig: {
+    preferredVoiceURI: "",
     geminiVoiceEnabled: false,
     geminiApiKey: ""
   },
@@ -181,6 +182,10 @@ function mergeDefaults(raw) {
         raw?.roomConfig?.mooEnabled !== undefined ? Boolean(raw.roomConfig.mooEnabled) : true
     },
     werewolfVoiceConfig: {
+      preferredVoiceURI:
+        typeof raw?.werewolfVoiceConfig?.preferredVoiceURI === "string"
+          ? raw.werewolfVoiceConfig.preferredVoiceURI.trim()
+          : "",
       geminiVoiceEnabled: Boolean(raw?.werewolfVoiceConfig?.geminiVoiceEnabled),
       geminiApiKey:
         typeof raw?.werewolfVoiceConfig?.geminiApiKey === "string"

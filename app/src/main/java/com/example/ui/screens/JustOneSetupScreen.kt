@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,8 +121,12 @@ fun JustOneSetupScreen(
     onOpenQrRoom: () -> Unit = {}
 ) {
     var showGuideSheet by remember { mutableStateOf(false) }
-    var ownDeviceMode by remember { mutableStateOf(false) }
+    var ownDeviceMode by remember { mutableStateOf(true) }
     var showRelayDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        onPrefillHostName()
+    }
 
     val selectedPacks = remember(wordPacks, setupState.selectedWordPackIds) {
         wordPacks.filter { it.id in setupState.selectedWordPackIds }

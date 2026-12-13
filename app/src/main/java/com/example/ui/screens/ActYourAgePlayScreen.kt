@@ -86,6 +86,7 @@ import com.example.data.model.ActYourAgePhase
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.ageBracketLabelAndTip
 import com.example.ui.components.ActYourAgeHowToPlaySheet
+import com.example.ui.components.AgeBracketBadge
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.PastelCard
@@ -451,6 +452,8 @@ private fun ActorAgeRevealView(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            AgeBracketBadge(age = secretAge)
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = bracketLabel,

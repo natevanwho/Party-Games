@@ -8,10 +8,12 @@ import com.example.data.local.DEFAULT_ROOM_RELAY_URL
 import com.example.data.model.ActYourAgeQuestionCard
 import com.example.data.model.BLANK_SLATE_DEFAULT_WIN_TARGET
 import com.example.data.model.BlankSlateCueCard
+import com.example.data.model.GameMode
 import com.example.data.model.HerdMentalityPromptCard
 import com.example.data.model.JustOneDeckLengthMode
 import com.example.data.model.WordItem
 import com.example.data.repository.GameRepository
+import com.example.data.room.ImposterRoomPromptItem
 import com.example.data.room.PartyRoomSocketClient
 import com.example.data.room.PendingRoomDeckConfig
 import com.example.data.room.RoomConnectionStatus
@@ -185,6 +187,28 @@ class RoomHostViewModel(
         )
     }
 
+    suspend fun openImposterRoom(
+        hostName: String,
+        mode: GameMode,
+        imposterCount: Int,
+        isRandomImposterCount: Boolean,
+        discussionSeconds: Int,
+        prompts: List<ImposterRoomPromptItem>
+    ): Boolean {
+        val cleanHost = hostName.trim().ifEmpty { "Host" }
+        return openRoomInternal(
+            hostName = cleanHost,
+            deck = PendingRoomDeckConfig(
+                gameType = RoomGameType.IMPOSTER,
+                imposterMode = mode,
+                imposterCount = imposterCount.coerceIn(0, 4),
+                isRandomImposterCount = isRandomImposterCount,
+                imposterDiscussionSeconds = discussionSeconds.coerceIn(0, 300),
+                imposterPrompts = prompts
+            )
+        )
+    }
+
     private suspend fun openRoomInternal(
         hostName: String,
         deck: PendingRoomDeckConfig
@@ -331,6 +355,30 @@ class RoomHostViewModel(
                         .put("cues", cuesArray)
                 )
             }
+            RoomGameType.IMPOSTER -> {
+                val promptsArray = JSONArray()
+                deck.imposterPrompts.forEach { p ->
+                    val obj = JSONObject()
+                        .put("id", p.id)
+                        .put("category", p.category)
+                    if (deck.imposterMode == GameMode.QUESTIONS) {
+                        obj.put("mainQuestion", p.mainQuestion)
+                        obj.put("imposterQuestion", p.imposterQuestion)
+                    } else {
+                        obj.put("word", p.word)
+                    }
+                    promptsArray.put(obj)
+                }
+                socketClient.sendCommand(
+                    JSONObject()
+                        .put("type", "START_IMPOSTER")
+                        .put("mode", deck.imposterMode.name)
+                        .put("imposterCountOption", deck.imposterCount)
+                        .put("isRandomImposterCount", deck.isRandomImposterCount)
+                        .put("discussionSeconds", deck.imposterDiscussionSeconds)
+                        .put("prompts", promptsArray)
+                )
+            }
         }
         _uiState.update { it.copy(unlockedSecretKey = null) }
     }
@@ -338,6 +386,160 @@ class RoomHostViewModel(
     fun playAgain() {
         _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "PLAY_AGAIN"))
+    }
+
+    fun switchGame(targetGame: RoomGameType) {
+        _uiState.update { it.copy(unlockedSecretKey = null, errorMessage = null) }
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "SWITCH_GAME")
+                .put("gameType", targetGame.wireValue)
+        )
+        viewModelScope.launch {
+            val allPacks = repository.getCurrentPacksSnapshot()
+            val nextDeck = when (targetGame) {
+                RoomGameType.IMPOSTER -> {
+                    val prompts = allPacks
+                        .filter { it.isForImposter() && it.mode == GameMode.WORDS }
+                        .flatMap { pack ->
+                            pack.wordItems.map { w ->
+                                ImposterRoomPromptItem(id = w.id, category = w.category, word = w.word)
+                            }
+                        }
+                        .distinctBy { it.word.trim().lowercase() }
+                    PendingRoomDeckConfig(
+                        gameType = RoomGameType.IMPOSTER,
+                        imposterMode = GameMode.WORDS,
+                        imposterCount = 1,
+                        isRandomImposterCount = false,
+                        imposterDiscussionSeconds = 90,
+                        imposterPrompts = prompts
+                    )
+                }
+                RoomGameType.JUST_ONE -> {
+                    val words = allPacks
+                        .filter { it.isForJustOne() }
+                        .flatMap { it.wordItems }
+                        .distinctBy { it.word.trim().lowercase() }
+                    PendingRoomDeckConfig(
+                        gameType = RoomGameType.JUST_ONE,
+                        justOneDeckLengthMode = JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS,
+                        justOneWords = words
+                    )
+                }
+                RoomGameType.ACT_YOUR_AGE -> {
+                    val cards = allPacks
+                        .filter { it.isForActYourAge() }
+                        .flatMap { it.wordItems }
+                        .distinctBy { it.word.trim().lowercase() }
+                        .map { ActYourAgeQuestionCard(id = it.id, category = it.category, question = it.word) }
+                    PendingRoomDeckConfig(
+                        gameType = RoomGameType.ACT_YOUR_AGE,
+                        actYourAgeRotations = 3,
+                        actYourAgeCards = cards
+                    )
+                }
+                RoomGameType.HERD_MENTALITY -> {
+                    val questions = allPacks
+                        .filter { it.isForHerdMentality() }
+                        .flatMap { it.wordItems }
+                        .distinctBy { it.word.trim().lowercase() }
+                        .map {
+                            HerdMentalityPromptCard(
+                                id = it.id,
+                                category = it.category,
+                                question = it.word,
+                                addedAtMs = it.addedAtMs
+                            )
+                        }
+                    PendingRoomDeckConfig(
+                        gameType = RoomGameType.HERD_MENTALITY,
+                        herdQuestions = questions
+                    )
+                }
+                RoomGameType.BLANK_SLATE -> {
+                    val cues = allPacks
+                        .filter { it.isForBlankSlate() }
+                        .flatMap { it.wordItems }
+                        .distinctBy { it.word.trim().lowercase() }
+                        .map {
+                            BlankSlateCueCard(
+                                id = it.id,
+                                category = it.category,
+                                cue = it.word,
+                                addedAtMs = it.addedAtMs
+                            )
+                        }
+                    PendingRoomDeckConfig(
+                        gameType = RoomGameType.BLANK_SLATE,
+                        blankSlateCues = cues,
+                        blankSlateWinTarget = BLANK_SLATE_DEFAULT_WIN_TARGET
+                    )
+                }
+            }
+            _uiState.update { state ->
+                if (state.pendingDeck?.gameType == targetGame &&
+                    state.pendingDeck.gameType == RoomGameType.IMPOSTER &&
+                    state.pendingDeck.imposterPrompts.isNotEmpty()
+                ) {
+                    state
+                } else {
+                    state.copy(pendingDeck = nextDeck)
+                }
+            }
+        }
+    }
+
+    fun updatePendingImposterConfig(
+        mode: GameMode,
+        imposterCount: Int,
+        isRandomImposterCount: Boolean,
+        discussionSeconds: Int
+    ) {
+        val current = _uiState.value.pendingDeck ?: return
+        if (current.gameType != RoomGameType.IMPOSTER) return
+        val modeChanged = current.imposterMode != mode
+        _uiState.update {
+            it.copy(
+                pendingDeck = current.copy(
+                    imposterMode = mode,
+                    imposterCount = imposterCount.coerceIn(0, 4),
+                    isRandomImposterCount = isRandomImposterCount,
+                    imposterDiscussionSeconds = discussionSeconds.coerceIn(0, 300)
+                )
+            )
+        }
+        if (modeChanged) {
+            viewModelScope.launch {
+                val allPacks = repository.getCurrentPacksSnapshot()
+                val prompts = allPacks
+                    .filter { it.isForImposter() && it.mode == mode }
+                    .flatMap { pack ->
+                        if (mode == GameMode.QUESTIONS) {
+                            pack.questionItems.map { q ->
+                                ImposterRoomPromptItem(
+                                    id = q.id,
+                                    category = q.category,
+                                    mainQuestion = q.mainQuestion,
+                                    imposterQuestion = q.imposterQuestion
+                                )
+                            }
+                        } else {
+                            pack.wordItems.map { w ->
+                                ImposterRoomPromptItem(id = w.id, category = w.category, word = w.word)
+                            }
+                        }
+                    }
+                _uiState.update { st ->
+                    val cur = st.pendingDeck
+                    if (cur != null && cur.gameType == RoomGameType.IMPOSTER && cur.imposterMode == mode) {
+                        st.copy(pendingDeck = cur.copy(imposterPrompts = prompts))
+                    } else {
+                        st
+                    }
+                }
+            }
+        }
     }
 
     // ==================== JUST ONE COMMANDS ====================
@@ -500,6 +702,56 @@ class RoomHostViewModel(
 
     fun bsNextRound() {
         socketClient.sendCommand(JSONObject().put("type", "BS_NEXT_ROUND"))
+    }
+
+    // ==================== IMPOSTER COMMANDS ====================
+
+    fun impMarkReady(ready: Boolean = true) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "IMP_MARK_READY").put("ready", ready)
+        )
+    }
+
+    fun impSubmitAnswer(answer: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "IMP_SUBMIT_ANSWER").put("answer", answer.trim())
+        )
+    }
+
+    fun impStartDiscussion() {
+        socketClient.sendCommand(JSONObject().put("type", "IMP_START_DISCUSSION"))
+    }
+
+    fun impRerollStarter() {
+        socketClient.sendCommand(JSONObject().put("type", "IMP_REROLL_STARTER"))
+    }
+
+    fun impToggleMainQuestion() {
+        socketClient.sendCommand(JSONObject().put("type", "IMP_TOGGLE_MAIN_QUESTION"))
+    }
+
+    fun impStartVoting() {
+        socketClient.sendCommand(JSONObject().put("type", "IMP_START_VOTING"))
+    }
+
+    fun impCastVote(noImposters: Boolean, suspectIds: List<String>) {
+        val arr = JSONArray()
+        suspectIds.forEach { arr.put(it) }
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "IMP_CAST_VOTE")
+                .put("noImposters", noImposters)
+                .put("suspectIds", arr)
+        )
+    }
+
+    fun impLockResults() {
+        socketClient.sendCommand(JSONObject().put("type", "IMP_LOCK_RESULTS"))
+    }
+
+    fun impNextRound() {
+        _uiState.update { it.copy(unlockedSecretKey = null) }
+        socketClient.sendCommand(JSONObject().put("type", "IMP_NEXT_ROUND"))
     }
 
     fun endRoomAndLeave() {

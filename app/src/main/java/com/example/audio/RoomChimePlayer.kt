@@ -28,6 +28,18 @@ enum class RoomChimeType {
     ROUND_DONE
 }
 
+enum class GameStingKind {
+    IMPOSTER_CAUGHT,
+    IMPOSTER_ESCAPED,
+    JUST_ONE_CANCEL,
+    JUST_ONE_SPARKLE,
+    AGE_CHILD,
+    AGE_TEEN,
+    AGE_ADULT,
+    AGE_SENIOR,
+    BLANK_SLATE_PAIR
+}
+
 object RoomChimePreferences {
     private const val PREFS_NAME = "party_games_prefs"
     private const val KEY_ROOM_CHIMES_ENABLED = "room_chimes_enabled"
@@ -136,6 +148,21 @@ fun determineRoomChimeType(
         }
     }
 
+    if (next.gameType == RoomGameType.IMPOSTER && next.imposter != null) {
+        val imp = next.imposter
+        val prevKey = prev.imposter?.let { "${it.roundNumber}_${it.phase}" } ?: prev.status
+        val nextKey = "${imp.roundNumber}_${imp.phase}"
+        if (prevKey == nextKey) return null
+
+        return when (imp.phase) {
+            "ROLE_VIEW" -> RoomChimeType.ACTION_READY
+            "DISCUSSION" -> RoomChimeType.ALL_READY
+            "VOTING" -> RoomChimeType.ACTION_READY
+            "RESULTS" -> RoomChimeType.ROUND_DONE
+            else -> null
+        }
+    }
+
     return null
 }
 
@@ -171,6 +198,58 @@ class RoomChimePlayer {
                     ChimeNote(523.25, 0.0, 0.14, 0.22),
                     ChimeNote(659.25, 0.09, 0.14, 0.22),
                     ChimeNote(783.99, 0.18, 0.26, 0.25)
+                )
+            }
+            val pcm = synthesizeChimePcm(notes)
+            playPcm(pcm)
+        }
+    }
+
+    fun playGameSting(kind: GameStingKind) {
+        scope.launch {
+            val notes = when (kind) {
+                GameStingKind.IMPOSTER_CAUGHT -> listOf(
+                    ChimeNote(523.25, 0.0, 0.10, 0.24),
+                    ChimeNote(659.25, 0.08, 0.10, 0.24),
+                    ChimeNote(783.99, 0.16, 0.12, 0.25),
+                    ChimeNote(1046.5, 0.25, 0.24, 0.28)
+                )
+                GameStingKind.IMPOSTER_ESCAPED -> listOf(
+                    ChimeNote(392.0, 0.0, 0.16, 0.24),
+                    ChimeNote(369.99, 0.15, 0.16, 0.24),
+                    ChimeNote(349.23, 0.30, 0.16, 0.24),
+                    ChimeNote(311.13, 0.45, 0.34, 0.26)
+                )
+                GameStingKind.JUST_ONE_CANCEL -> listOf(
+                    ChimeNote(210.0, 0.0, 0.12, 0.25),
+                    ChimeNote(155.0, 0.09, 0.20, 0.26)
+                )
+                GameStingKind.JUST_ONE_SPARKLE -> listOf(
+                    ChimeNote(659.25, 0.0, 0.10, 0.20),
+                    ChimeNote(783.99, 0.07, 0.10, 0.22),
+                    ChimeNote(987.77, 0.14, 0.11, 0.22),
+                    ChimeNote(1318.5, 0.21, 0.22, 0.24)
+                )
+                GameStingKind.AGE_CHILD -> listOf(
+                    ChimeNote(659.25, 0.0, 0.09, 0.22),
+                    ChimeNote(880.0, 0.08, 0.10, 0.24),
+                    ChimeNote(1046.5, 0.16, 0.16, 0.24)
+                )
+                GameStingKind.AGE_TEEN -> listOf(
+                    ChimeNote(587.33, 0.0, 0.09, 0.22),
+                    ChimeNote(880.0, 0.08, 0.16, 0.24)
+                )
+                GameStingKind.AGE_ADULT -> listOf(
+                    ChimeNote(440.0, 0.0, 0.11, 0.22),
+                    ChimeNote(554.37, 0.08, 0.18, 0.23)
+                )
+                GameStingKind.AGE_SENIOR -> listOf(
+                    ChimeNote(440.0, 0.0, 0.14, 0.22),
+                    ChimeNote(349.23, 0.12, 0.22, 0.24)
+                )
+                GameStingKind.BLANK_SLATE_PAIR -> listOf(
+                    ChimeNote(987.77, 0.0, 0.11, 0.22),
+                    ChimeNote(1318.5, 0.10, 0.22, 0.25)
                 )
             }
             val pcm = synthesizeChimePcm(notes)

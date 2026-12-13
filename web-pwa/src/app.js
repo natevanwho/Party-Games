@@ -71,11 +71,15 @@ import {
   saveRoomSession
 } from "./room-client.js";
 import {
+  ageBracketStingKey,
   determineRoomChimeType,
+  playGameSting,
   playRandomPinkCowMoo,
   playRoomChime,
+  setRoomAudioStateListener,
   triggerRoomHaptic,
-  unlockRoomAudio
+  unlockRoomAudio,
+  unlockRoomAudioFromTap
 } from "./room-chime.js";
 import { buildAllPacks, loadPersistedData, savePersistedData } from "./storage.js";
 import { fetchAndSyncGitHubCatalog, resolveGitHubCatalogUrl } from "./sync.js";
@@ -111,9 +115,11 @@ import {
   buildWerewolfPrewarmPhrases,
   clearVoiceRuntimeState,
   prewarmWerewolfCharonPhrases,
+  setWerewolfVoicesUpdatedListener,
   speakWerewolfText,
   stopWerewolfVoiceAudio,
   testWerewolfCharonVoice,
+  testWerewolfSystemVoice,
   unlockWerewolfAudio
 } from "./werewolf-voice.js";
 
@@ -128,6 +134,7 @@ let roomSocketClient = null;
 let lastRoomTurnKey = "";
 let pinkCowRandomMooTimerId = null;
 let pinkCowAnimTimerId = null;
+let roomImpTimerId = null;
 
 const state = {
   route: "home", // "home" | "packs" | "imposter" | "just-one" | "act-your-age" | "herd-mentality" | "blank-slate" | "empire" | "mafia" | "room"
@@ -161,6 +168,7 @@ const state = {
       mooEnabled: true
     },
     werewolfVoiceConfig: {
+      preferredVoiceURI: "",
       geminiVoiceEnabled: false,
       geminiApiKey: ""
     },
@@ -186,15 +194,21 @@ const state = {
     hmSelectedMergeGroupId: null,
     bsAnswerDraft: "",
     bsSelectedMergeGroupId: null,
+    impAnswerDraft: "",
+    impVoteSuspectIds: [],
+    impVoteNoImposters: false,
     isMooing: false
   },
   allPacks: [],
   recentlyUsedImposterKeys: [],
   imposter: {
     phase: "SETUP",
+    playStyle: "OWN_DEVICE",
+    hostNameInput: "",
     circlePlayers: [],
     playerNameInput: "",
     imposterCount: 1,
+    isRandomImposterCount: false,
     selectedMode: GameMode.WORDS,
     selectedWordPackIds: new Set(),
     selectedQuestionPackIds: new Set(),
@@ -216,7 +230,7 @@ const state = {
   },
   justOne: {
     phase: "SETUP",
-    playStyle: "PASS_AND_PLAY",
+    playStyle: "OWN_DEVICE",
     hostNameInput: "",
     circlePlayers: [],
     playerNameInput: "",
@@ -292,7 +306,7 @@ const state = {
   },
   actYourAge: {
     phase: "SETUP",
-    playStyle: "PASS_AND_PLAY",
+    playStyle: "OWN_DEVICE",
     hostNameInput: "",
     circlePlayers: [],
     playerNameInput: "",
@@ -375,10 +389,12 @@ const state = {
     cuePauseSeconds: WEREWOLF_DEFAULT_CUE_PAUSE_SECONDS,
     dayDiscussionSecondsOption: 300,
     isMuted: false,
+    preferredVoiceURI: "",
+    showAdvancedVoice: false,
     geminiVoiceEnabled: false,
     geminiApiKey: "",
     showGeminiKey: false,
-    voiceEngineState: "CHARON",
+    voiceEngineState: "NATURAL",
     voiceTestState: "idle", // "idle" | "testing" | "ok" | "error"
     voiceTestMessage: "",
     inputError: null,
@@ -498,7 +514,7 @@ function handleWerewolfVoiceEngineChange(engineState) {
   }
 }
 
-function speakWerewolf(text) {
+function speakWerewolf(text, cueTone = null) {
   const onuw = state.werewolf;
   if (!text || onuw.isMuted) return;
   speakWerewolfText(text, {
@@ -506,11 +522,13 @@ function speakWerewolf(text) {
     enabled: onuw.geminiVoiceEnabled,
     isMuted: onuw.isMuted,
     wait: false,
+    preferredVoiceURI: onuw.preferredVoiceURI,
+    cueTone,
     onStateChange: handleWerewolfVoiceEngineChange
   });
 }
 
-function speakWerewolfAndWait(text) {
+function speakWerewolfAndWait(text, cueTone = null) {
   const onuw = state.werewolf;
   if (!text || onuw.isMuted) return Promise.resolve();
   return speakWerewolfText(text, {
@@ -518,6 +536,8 @@ function speakWerewolfAndWait(text) {
     enabled: onuw.geminiVoiceEnabled,
     isMuted: onuw.isMuted,
     wait: true,
+    preferredVoiceURI: onuw.preferredVoiceURI,
+    cueTone,
     onStateChange: handleWerewolfVoiceEngineChange
   });
 }
@@ -540,7 +560,14 @@ function sleepMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function runWerewolfCueAndPause(phaseDuringCue, caption, spokenText, pauseSeconds, onComplete) {
+async function runWerewolfCueAndPause(
+  phaseDuringCue,
+  caption,
+  spokenText,
+  pauseSeconds,
+  onComplete,
+  cueTone = null
+) {
   stopWerewolfNightTimer();
   stopWerewolfSpeech();
   const token = ++werewolfCueToken;
@@ -554,7 +581,7 @@ async function runWerewolfCueAndPause(phaseDuringCue, caption, spokenText, pause
   render();
 
   if (!onuw.isMuted) {
-    await speakWerewolfAndWait(spokenText);
+    await speakWerewolfAndWait(spokenText, cueTone);
     if (token !== werewolfCueToken) return;
   }
 
@@ -655,6 +682,34 @@ function scheduleRandomRoomMooLoop() {
   }, delayMs);
 }
 
+function stopRoomImpTimer() {
+  if (roomImpTimerId) {
+    clearInterval(roomImpTimerId);
+    roomImpTimerId = null;
+  }
+}
+
+function startRoomImpTimerIfNeeded(rs) {
+  stopRoomImpTimer();
+  const endsAtMs = rs?.status === "PLAYING" && rs?.gameType === "imposter" && rs?.imposter?.phase === "DISCUSSION"
+    ? rs.imposter.discussionEndsAtMs
+    : null;
+  if (!endsAtMs) return;
+  const tick = () => {
+    const el = document.getElementById("room-imp-timer-display");
+    if (!el) return;
+    const rem = Math.max(0, Math.ceil((endsAtMs - Date.now()) / 1000));
+    const m = Math.floor(rem / 60);
+    const s = rem % 60;
+    el.textContent = `${m}:${String(s).padStart(2, "0")}`;
+    if (rem <= 0) {
+      stopRoomImpTimer();
+    }
+  };
+  tick();
+  roomImpTimerId = setInterval(tick, 500);
+}
+
 function stopAllTimers() {
   stopImposterTimer();
   stopMafiaTimer();
@@ -662,6 +717,7 @@ function stopAllTimers() {
   stopWerewolfDayTimer();
   stopWerewolfSpeech();
   stopPinkCowMooTimer();
+  stopRoomImpTimer();
 }
 
 function startWerewolfDayTimerInterval() {
@@ -762,7 +818,7 @@ function dealNextActYourAgeSecretAge() {
 const actions = {
   navigate(route) {
     stopAllTimers();
-    state.route = route === "werewolf" ? "home" : route;
+    state.route = route;
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   },
@@ -844,8 +900,59 @@ const actions = {
     state.imposter.imposterCount = 1;
     render();
   },
+  imposterSetPlayStyle(style) {
+    state.imposter.playStyle = style;
+    if (style === "OWN_DEVICE" && !state.imposter.hostNameInput.trim()) {
+      state.imposter.hostNameInput = state.persisted.recentPlayers?.[0] ?? "";
+    }
+    render();
+  },
+  imposterToggleRandomCount() {
+    state.imposter.isRandomImposterCount = !state.imposter.isRandomImposterCount;
+    render();
+  },
+  imposterGetPromptPool(modeOverride = null) {
+    const mode = modeOverride || state.imposter.selectedMode;
+    const selectedIds = mode === GameMode.WORDS ? state.imposter.selectedWordPackIds : state.imposter.selectedQuestionPackIds;
+    const activePacks = state.allPacks.filter(
+      (p) => isPackForImposter(p) && p.mode === mode && selectedIds.has(p.id)
+    );
+    const candidates =
+      mode === GameMode.WORDS
+        ? activePacks.flatMap((pack) =>
+            (pack.wordItems ?? []).map((item) => ({
+              value: { id: item.id, category: item.category || pack.title, word: item.word },
+              promptKey: `W:${item.id}`,
+              addedAtMs: resolveItemAddedAtMs(item)
+            }))
+          )
+        : activePacks.flatMap((pack) =>
+            (pack.questionItems ?? []).map((item) => ({
+              value: {
+                id: item.id,
+                category: item.category || pack.title,
+                mainQuestion: item.mainQuestion,
+                imposterQuestion: item.imposterQuestion
+              },
+              promptKey: `Q:${item.id}`,
+              addedAtMs: resolveItemAddedAtMs(item)
+            }))
+          );
+    return orderByOldestDateBlocksShuffled({
+      candidates,
+      playedKeys: state.persisted.playedKeys
+    });
+  },
+  async imposterOpenQrRoom() {
+    const relayUrl = getEffectiveRoomRelayUrl();
+    const hostName = (state.imposter.hostNameInput || "").trim();
+    const pool = actions.imposterGetPromptPool();
+    if (!relayUrl || !hostName || pool.length < 1 || state.room.isConnecting) return;
+    await hostCreateAndConnectRoom({ gameType: "imposter", hostName, relayUrl });
+  },
   imposterAdjustCount(delta) {
-    const maxAllowed = Math.max(1, state.imposter.circlePlayers.length);
+    const maxAllowed = Math.max(3, state.imposter.circlePlayers.length);
+    state.imposter.isRandomImposterCount = false;
     state.imposter.imposterCount = Math.max(0, Math.min(maxAllowed, state.imposter.imposterCount + delta));
     render();
   },
@@ -898,7 +1005,11 @@ const actions = {
     recordPlayedKey(picked.promptKey);
     state.recentlyUsedImposterKeys = [...state.recentlyUsedImposterKeys, picked.promptKey].slice(-30);
 
-    const clamped = Math.max(0, Math.min(imp.imposterCount, imp.circlePlayers.length));
+    const maxRandom = Math.min(2, imp.circlePlayers.length);
+    const desiredCount = imp.isRandomImposterCount
+      ? Math.floor(Math.random() * (maxRandom + 1))
+      : imp.imposterCount;
+    const clamped = Math.max(0, Math.min(desiredCount, imp.circlePlayers.length));
     const impIndices = new Set(shuffleArray(imp.circlePlayers.map((_, i) => i)).slice(0, clamped));
 
     stopImposterTimer();
@@ -1024,7 +1135,16 @@ const actions = {
     render();
   },
   imposterLockVote() {
-    state.imposter.phase = "RESULTS";
+    const imp = state.imposter;
+    imp.phase = "RESULTS";
+    const actualIds = new Set(imp.players.filter((p) => p.isImposter).map((p) => p.id));
+    const accusedIds = imp.selectedSuspectIds;
+    const crewWon =
+      (actualIds.size === 0 && imp.votedNoImposters) ||
+      (actualIds.size > 0 && actualIds.size === accusedIds.size && [...actualIds].every((id) => accusedIds.has(id)));
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      playGameSting(crewWon ? "imposter_caught" : "imposter_escaped");
+    }
     render();
   },
   imposterResetToSetup() {
@@ -1231,16 +1351,16 @@ const actions = {
   joUpdateClueDraft(idx, val) {
     state.justOne.clueDrafts[idx] = val;
     const req = state.justOne.players.length === 3 ? 2 : 1;
+    const mysteryWord =
+      state.justOne.currentCard?.words?.[state.justOne.currentCard?.chosenIndex ?? -1]?.word ?? "";
     const active = state.justOne.clueDrafts.slice(0, req).map((c) => String(c ?? "").trim());
     const twoSame =
       req >= 2 &&
-      isSingleWordClueValid(active[0]) &&
-      isSingleWordClueValid(active[1]) &&
+      isSingleWordClueValid(active[0], mysteryWord) &&
+      isSingleWordClueValid(active[1], mysteryWord) &&
       areJustOneWordsSimilar(active[0], active[1]);
     const feedbackEl = document.getElementById("jo-clue-feedback");
     if (feedbackEl) {
-      const mysteryWord =
-        state.justOne.currentCard?.words?.[state.justOne.currentCard?.chosenIndex ?? -1]?.word ?? "";
       feedbackEl.innerHTML = computeJustOneClueFeedbackHtml(
         state.justOne.clueDrafts,
         req,
@@ -1251,7 +1371,7 @@ const actions = {
     if (btn) {
       btn.disabled = !(
         state.justOne.clueUnlocked &&
-        active.every((c) => isSingleWordClueValid(c)) &&
+        active.every((c) => isSingleWordClueValid(c, mysteryWord)) &&
         !twoSame
       );
     }
@@ -1291,12 +1411,25 @@ const actions = {
     const mystery = jo.currentCard?.words?.[jo.currentCard?.chosenIndex ?? -1]?.word ?? "";
     jo.submittedClues = autoFlagDuplicateClues(jo.submittedClues, mystery);
     jo.phase = "REVIEW_CLUES";
+    if (
+      state.persisted.roomConfig?.soundEnabled !== false &&
+      jo.submittedClues.some((c) => c.isAutoCanceled)
+    ) {
+      playGameSting("just_one_cancel");
+    }
     render();
   },
   joToggleClueCanceled(clueId) {
-    state.justOne.submittedClues = state.justOne.submittedClues.map((c) =>
-      c.id === clueId ? { ...c, isManuallyOverridden: !c.isManuallyOverridden } : c
-    );
+    let becameCanceled = false;
+    state.justOne.submittedClues = state.justOne.submittedClues.map((c) => {
+      if (c.id !== clueId) return c;
+      const updated = { ...c, isManuallyOverridden: !c.isManuallyOverridden };
+      becameCanceled = Boolean(updated.isAutoCanceled !== updated.isManuallyOverridden);
+      return updated;
+    });
+    if (becameCanceled && state.persisted.roomConfig?.soundEnabled !== false) {
+      playGameSting("just_one_cancel");
+    }
     render();
   },
   joConfirmCluesForGuesser() {
@@ -1324,6 +1457,9 @@ const actions = {
       }
     ];
     jo.phase = "ROUND_OUTCOME";
+    if (outcome === "CORRECT" && state.persisted.roomConfig?.soundEnabled !== false) {
+      playGameSting("just_one_sparkle");
+    }
     render();
   },
   joAdvanceAfterOutcome() {
@@ -1927,6 +2063,9 @@ const actions = {
   },
   ayaUnlockActorAge() {
     state.actYourAge.actorAgeUnlocked = true;
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      playGameSting(ageBracketStingKey(state.actYourAge.currentSecretAge));
+    }
     render();
   },
   ayaProceedFromActorReveal() {
@@ -2097,6 +2236,9 @@ const actions = {
 
     aya.lastTurnResult = result;
     aya.phase = "TURN_RESULTS";
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      playGameSting(ageBracketStingKey(result.secretAge));
+    }
     render();
   },
   ayaAdvanceAfterTurn() {
@@ -2585,6 +2727,12 @@ const actions = {
     };
     bs.history = [...bs.history, bs.lastRoundResult];
     bs.phase = res.winnerPlayerId ? "GAME_OVER" : "ROUND_RESULTS";
+    if (
+      state.persisted.roomConfig?.soundEnabled !== false &&
+      bs.answerGroups.some((g) => (g.members?.length ?? 0) === 2)
+    ) {
+      playGameSting("blank_slate_pair");
+    }
     render();
   },
   bsNextRound() {
@@ -2728,13 +2876,43 @@ const actions = {
     }
     render();
   },
+  onuwSetPreferredVoiceURI(voiceURI) {
+    const clean = String(voiceURI || "").trim();
+    state.werewolf.preferredVoiceURI = clean;
+    state.werewolf.voiceTestState = "idle";
+    state.werewolf.voiceTestMessage = "";
+    unlockWerewolfAudio();
+    state.persisted.werewolfVoiceConfig = {
+      ...state.persisted.werewolfVoiceConfig,
+      preferredVoiceURI: clean
+    };
+    persist();
+    render();
+  },
+  onuwToggleAdvancedVoice() {
+    state.werewolf.showAdvancedVoice = !state.werewolf.showAdvancedVoice;
+    render();
+  },
+  async onuwTestSystemVoice() {
+    const onuw = state.werewolf;
+    onuw.isMuted = false;
+    onuw.voiceTestState = "testing";
+    onuw.voiceTestMessage = "";
+    render();
+    const res = await testWerewolfSystemVoice(onuw.preferredVoiceURI, (engineState) => {
+      onuw.voiceEngineState = engineState;
+    });
+    onuw.voiceTestState = res.ok ? "ok" : "error";
+    onuw.voiceTestMessage = res.message;
+    render();
+  },
   onuwToggleGeminiVoice() {
     const onuw = state.werewolf;
     const next = !onuw.geminiVoiceEnabled;
     onuw.geminiVoiceEnabled = next;
     onuw.voiceTestState = "idle";
     onuw.voiceTestMessage = "";
-    onuw.voiceEngineState = next && String(onuw.geminiApiKey || "").trim() ? "CHARON" : "BROWSER_FALLBACK";
+    onuw.voiceEngineState = next && String(onuw.geminiApiKey || "").trim() ? "CHARON" : "NATURAL";
     state.persisted.werewolfVoiceConfig = {
       ...state.persisted.werewolfVoiceConfig,
       geminiVoiceEnabled: next
@@ -2750,7 +2928,7 @@ const actions = {
     state.werewolf.voiceTestState = "idle";
     state.werewolf.voiceTestMessage = "";
     state.werewolf.voiceEngineState =
-      state.werewolf.geminiVoiceEnabled && clean ? "CHARON" : "BROWSER_FALLBACK";
+      state.werewolf.geminiVoiceEnabled && clean ? "CHARON" : "NATURAL";
     clearVoiceRuntimeState();
     state.persisted.werewolfVoiceConfig = {
       ...state.persisted.werewolfVoiceConfig,
@@ -2772,7 +2950,7 @@ const actions = {
     state.werewolf.showGeminiKey = false;
     state.werewolf.voiceTestState = "idle";
     state.werewolf.voiceTestMessage = "";
-    state.werewolf.voiceEngineState = "BROWSER_FALLBACK";
+    state.werewolf.voiceEngineState = "NATURAL";
     state.persisted.werewolfVoiceConfig = {
       ...state.persisted.werewolfVoiceConfig,
       geminiApiKey: ""
@@ -2865,12 +3043,14 @@ const actions = {
       ONUW_CUE_NIGHT_INTRO,
       ONUW_CUE_NIGHT_INTRO,
       onuw.cuePauseSeconds,
-      () => startWerewolfNightPass("PASS_ONE_ACTIONS", 0)
+      () => startWerewolfNightPass("PASS_ONE_ACTIONS", 0),
+      "night"
     );
   },
   onuwSkipCuePause() {
     const cont = werewolfPendingCueContinuation;
     if (!cont) return;
+    unlockWerewolfAudio();
     stopWerewolfNightTimer();
     stopWerewolfSpeech();
     state.werewolf.isSpeakingCue = false;
@@ -2880,6 +3060,7 @@ const actions = {
   onuwOpenNightTurn() {
     const onuw = state.werewolf;
     if (onuw.phase !== "NIGHT_PASS_HANDOFF") return;
+    unlockWerewolfAudio();
     stopWerewolfSpeech();
     onuw.phase = "NIGHT_PASS_TURN";
     onuw.decoyTappedIndices = [];
@@ -2888,6 +3069,7 @@ const actions = {
   onuwConfirmNightTurnAndPass() {
     const onuw = state.werewolf;
     if (onuw.phase !== "NIGHT_PASS_TURN") return;
+    unlockWerewolfAudio();
 
     const nextIdx = onuw.nightPassPlayerIndex + 1;
     if (nextIdx < onuw.players.length) {
@@ -2913,7 +3095,8 @@ const actions = {
           ONUW_CUE_MORNING_INTRO,
           ONUW_CUE_MORNING_INTRO,
           onuw.cuePauseSeconds,
-          () => startWerewolfNightPass("MORNING_CHECK", 0)
+          () => startWerewolfNightPass("MORNING_CHECK", 0),
+          "morning"
         );
         return;
       }
@@ -2924,7 +3107,8 @@ const actions = {
       ONUW_CUE_DAWN_WAKE,
       ONUW_CUE_DAWN_WAKE,
       onuw.cuePauseSeconds,
-      () => enterWerewolfDayFromNight()
+      () => enterWerewolfDayFromNight(),
+      "dawn"
     );
   },
   onuwToggleDecoySeal(sealIndex) {
@@ -3098,6 +3282,7 @@ const actions = {
     render();
   },
   onuwBeginVoting() {
+    unlockWerewolfAudio();
     stopWerewolfDayTimer();
     const onuw = state.werewolf;
     onuw.phase = "VOTE_HANDOFF";
@@ -3105,7 +3290,7 @@ const actions = {
     onuw.selectedVoteTargetId = null;
     onuw.votesByVoterId = {};
     render();
-    speakWerewolf(ONUW_CUE_VOTE_START);
+    speakWerewolf(ONUW_CUE_VOTE_START, "vote");
   },
   onuwOpenBallot() {
     if (state.werewolf.phase !== "VOTE_HANDOFF") return;
@@ -3329,8 +3514,25 @@ const actions = {
     showToast(next ? "Pink Cow Moo sounds enabled" : "Pink Cow Moo sounds muted");
     render();
   },
+  roomUnlockSoundWithFeedback() {
+    unlockRoomAudioFromTap();
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      playRoomChime("action_ready");
+    }
+    showToast("Sound enabled for this session");
+    render();
+  },
+  roomPlayAgeSting(age) {
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      playGameSting(ageBracketStingKey(age));
+    }
+  },
+  roomSwitchGame(gameType) {
+    if (!gameType) return;
+    actions.roomSend({ type: "SWITCH_GAME", gameType });
+  },
   roomTriggerManualMoo() {
-    unlockRoomAudio();
+    unlockRoomAudioFromTap();
     triggerPinkCowMooUi("room");
   },
   roomSelectHmMergeGroup(groupId) {
@@ -3463,6 +3665,16 @@ const actions = {
         winTargetPoints: state.blankSlate.winTargetOption || BLANK_SLATE_DEFAULT_WIN_TARGET,
         cues
       });
+    } else if (rs.gameType === "imposter") {
+      const prompts = actions.imposterGetPromptPool(state.imposter.selectedMode);
+      actions.roomSend({
+        type: "START_IMPOSTER",
+        mode: state.imposter.selectedMode,
+        imposterCountOption: state.imposter.imposterCount,
+        isRandomImposterCount: Boolean(state.imposter.isRandomImposterCount),
+        discussionSeconds: state.imposter.discussionSecondsOption,
+        prompts
+      });
     }
   },
   roomLeave(asHostEnd = false) {
@@ -3489,6 +3701,7 @@ function getEffectiveRoomRelayUrl() {
 
 function resetRoomClientState(clearSavedSession = false) {
   stopPinkCowMooTimer();
+  stopRoomImpTimer();
   roomSocketClient?.disconnect({ keepIntentional: true });
   if (clearSavedSession) clearRoomSession();
   state.room.isConnecting = false;
@@ -3504,6 +3717,9 @@ function resetRoomClientState(clearSavedSession = false) {
   state.room.hmSelectedMergeGroupId = null;
   state.room.bsAnswerDraft = "";
   state.room.bsSelectedMergeGroupId = null;
+  state.room.impAnswerDraft = "";
+  state.room.impVoteSuspectIds = [];
+  state.room.impVoteNoImposters = false;
   lastRoomTurnKey = "";
 }
 
@@ -3549,14 +3765,56 @@ function ensureRoomClient() {
         state.room.hostNameEdit = rs.myName || "";
       }
       const chime = determineRoomChimeType(prevRs, rs);
+      const soundOn = state.persisted.roomConfig?.soundEnabled !== false;
       if (chime) {
-        if (state.persisted.roomConfig?.soundEnabled !== false) {
+        if (soundOn) {
           playRoomChime(chime);
         }
         if (state.persisted.roomConfig?.hapticsEnabled !== false) {
           triggerRoomHaptic(chime);
         }
       }
+
+      // Game-specific comedic SFX stings (never music)
+      if (soundOn && rs?.status === "PLAYING") {
+        if (
+          rs.gameType === "imposter" &&
+          rs.imposter?.phase === "RESULTS" &&
+          prevRs?.imposter?.phase !== "RESULTS"
+        ) {
+          playGameSting(rs.imposter.results?.crewWon ? "imposter_caught" : "imposter_escaped");
+        } else if (rs.gameType === "just_one" && rs.justOne) {
+          const prevCanceled = (prevRs?.justOne?.reviewClues ?? []).filter((c) => c.isCanceled).length;
+          const nextCanceled = (rs.justOne.reviewClues ?? []).filter((c) => c.isCanceled).length;
+          if (
+            rs.justOne.phase === "REVIEW_CLUES" &&
+            (prevRs?.justOne?.phase !== "REVIEW_CLUES" ? nextCanceled > 0 : nextCanceled > prevCanceled)
+          ) {
+            playGameSting("just_one_cancel");
+          } else if (
+            rs.justOne.phase === "ROUND_OUTCOME" &&
+            prevRs?.justOne?.phase !== "ROUND_OUTCOME" &&
+            rs.justOne.lastOutcome === "CORRECT"
+          ) {
+            playGameSting("just_one_sparkle");
+          }
+        } else if (
+          rs.gameType === "act_your_age" &&
+          rs.actYourAge?.phase === "TURN_RESULTS" &&
+          prevRs?.actYourAge?.phase !== "TURN_RESULTS" &&
+          rs.actYourAge.lastTurnResult
+        ) {
+          playGameSting(ageBracketStingKey(rs.actYourAge.lastTurnResult.secretAge));
+        } else if (
+          rs.gameType === "blank_slate" &&
+          prevRs?.blankSlate?.phase === "REVIEW_ANSWERS" &&
+          (rs.blankSlate?.phase === "ROUND_RESULTS" || rs.blankSlate?.phase === "GAME_OVER") &&
+          rs.blankSlate.answerGroups?.some((g) => (g.members?.length ?? 0) === 2)
+        ) {
+          playGameSting("blank_slate_pair");
+        }
+      }
+
       const turnKey = rs?.justOne
         ? `jo_${rs.justOne.cardNumberInGame}_${rs.justOne.phase}`
         : rs?.actYourAge
@@ -3565,6 +3823,8 @@ function ensureRoomClient() {
         ? `hm_${rs.herdMentality.roundNumber}_${rs.herdMentality.phase}`
         : rs?.blankSlate
         ? `bs_${rs.blankSlate.roundNumber}_${rs.blankSlate.phase}`
+        : rs?.imposter
+        ? `imp_${rs.imposter.roundNumber}_${rs.imposter.phase}`
         : rs?.status || "";
       if (turnKey && turnKey !== lastRoomTurnKey) {
         lastRoomTurnKey = turnKey;
@@ -3577,6 +3837,9 @@ function ensureRoomClient() {
         state.room.hmSelectedMergeGroupId = null;
         state.room.bsAnswerDraft = rs?.blankSlate?.mySubmittedAnswer ?? "";
         state.room.bsSelectedMergeGroupId = null;
+        state.room.impAnswerDraft = rs?.imposter?.mySubmittedAnswer ?? "";
+        state.room.impVoteSuspectIds = [...(rs?.imposter?.myVoteSuspectIds ?? [])];
+        state.room.impVoteNoImposters = Boolean(rs?.imposter?.myVoteNoImposters);
       }
 
       const wasPinkHolder = Boolean(prevRs?.herdMentality?.isMePinkCowHolder);
@@ -3593,6 +3856,9 @@ function ensureRoomClient() {
 
       if (state.route === "room") {
         render();
+        startRoomImpTimerIfNeeded(rs);
+      } else {
+        stopRoomImpTimer();
       }
     },
     onError(message) {
@@ -3711,11 +3977,32 @@ function render() {
 async function init() {
   state.persisted = await loadPersistedData();
   const voiceCfg = state.persisted.werewolfVoiceConfig || {};
+  state.werewolf.preferredVoiceURI =
+    typeof voiceCfg.preferredVoiceURI === "string" ? voiceCfg.preferredVoiceURI.trim() : "";
   state.werewolf.geminiVoiceEnabled = Boolean(voiceCfg.geminiVoiceEnabled);
   state.werewolf.geminiApiKey = typeof voiceCfg.geminiApiKey === "string" ? voiceCfg.geminiApiKey.trim() : "";
   state.werewolf.voiceEngineState =
-    state.werewolf.geminiVoiceEnabled && state.werewolf.geminiApiKey ? "CHARON" : "BROWSER_FALLBACK";
+    state.werewolf.geminiVoiceEnabled && state.werewolf.geminiApiKey ? "CHARON" : "NATURAL";
+  setWerewolfVoicesUpdatedListener(() => {
+    if (state.route === "werewolf" && state.werewolf.phase === "SETUP") {
+      render();
+    }
+  });
   syncPackSelections();
+  const defaultHost = state.persisted.recentPlayers?.[0] ?? "";
+  if (defaultHost) {
+    if (!state.imposter.hostNameInput) state.imposter.hostNameInput = defaultHost;
+    if (!state.justOne.hostNameInput) state.justOne.hostNameInput = defaultHost;
+    if (!state.actYourAge.hostNameInput) state.actYourAge.hostNameInput = defaultHost;
+    if (!state.herdMentality.hostNameInput) state.herdMentality.hostNameInput = defaultHost;
+    if (!state.blankSlate.hostNameInput) state.blankSlate.hostNameInput = defaultHost;
+  }
+
+  setRoomAudioStateListener(() => {
+    if (state.route === "room" || state.route === "herd-mentality") {
+      render();
+    }
+  });
 
   const urlParams =
     typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -3762,13 +4049,21 @@ async function init() {
   window.addEventListener("offline", () => {
     if (state.route === "packs" || state.route === "room") render();
   });
-  document.addEventListener(
-    "pointerdown",
-    () => {
-      if (state.route === "room") unlockRoomAudio();
-    },
-    { passive: true }
-  );
+  const handleAudioGesture = () => {
+    if (
+      state.route === "room" ||
+      state.route === "herd-mentality" ||
+      state.route === "imposter" ||
+      state.route === "just-one" ||
+      state.route === "act-your-age" ||
+      state.route === "blank-slate"
+    ) {
+      unlockRoomAudioFromTap();
+    }
+  };
+  document.addEventListener("touchend", handleAudioGesture, { passive: true, capture: true });
+  document.addEventListener("pointerdown", handleAudioGesture, { passive: true, capture: true });
+  document.addEventListener("click", handleAudioGesture, { passive: true, capture: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       roomSocketClient?.reconnectNowIfNeeded();

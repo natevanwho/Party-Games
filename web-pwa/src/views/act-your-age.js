@@ -1,4 +1,4 @@
-import { badgeActYourAge, svg } from "../icons.js";
+import { ageBracketBadgeHtml, badgeActYourAge, svg } from "../icons.js";
 import {
   ACT_YOUR_AGE_HAND_SIZE,
   MAX_ACT_YOUR_AGE,
@@ -79,8 +79,8 @@ export function renderActYourAgeScreen(state) {
               <button type="button" class="btn-text" id="aya-room-settings-btn" style="min-height:36px; padding:4px 8px; color:var(--secondary);">${svg.settings} <span>Relay</span></button>
             </div>
             <div class="flow-row">
-              <button type="button" class="chip ${!isOwnDevice ? "selected-secondary" : ""}" data-aya-play-style="PASS_AND_PLAY">Pass &amp; Play (1 Phone)</button>
               <button type="button" class="chip ${isOwnDevice ? "selected-secondary" : ""}" data-aya-play-style="OWN_DEVICE">${svg.qrCode} <span>Own-Device Room (QR)</span></button>
+              <button type="button" class="chip ${!isOwnDevice ? "selected-secondary" : ""}" data-aya-play-style="PASS_AND_PLAY">Pass &amp; Play (1 Phone)</button>
             </div>
             <div class="muted-text">
               ${
@@ -252,6 +252,7 @@ export function renderActYourAgeScreen(state) {
               : `
             <div class="card secondary-tint" style="text-align:center; align-items:center; padding:26px 20px;">
               <span class="pill secondary">Your Secret Age</span>
+              ${ageBracketBadgeHtml(aya.currentSecretAge)}
               <div class="age-hero-num" style="color:var(--secondary);">${aya.currentSecretAge}</div>
               <div style="font-size:19px; font-weight:800;">${escapeHtml(bracketTitle)}</div>
               <div class="muted-text" style="font-size:14px; line-height:1.45;">${escapeHtml(bracketTip)}</div>
@@ -493,6 +494,7 @@ export function renderActYourAgeScreen(state) {
         <div class="screen-scroll with-sticky-footer">
           <div class="card secondary-tint" style="text-align:center; align-items:center; padding:22px;">
             <span class="pill secondary">${escapeHtml(res.actorName)}'s Secret Age</span>
+            ${ageBracketBadgeHtml(res.secretAge)}
             <div class="age-hero-num" style="color:var(--secondary);">${res.secretAge}</div>
             <div style="font-weight:750;">${escapeHtml(bracketTitle)}</div>
           </div>

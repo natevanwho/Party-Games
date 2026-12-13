@@ -17,7 +17,30 @@ export function resolveJustOneDeckSize(playerCount, mode) {
   return safePlayers > 7 ? safePlayers * 2 : 13;
 }
 
-export function getJustOneClueValidationError(clue) {
+export function doesJustOneClueContainMysteryWord(clue, mysteryWord) {
+  const cleanClue = normalizeJustOneClue(clue);
+  const cleanTarget = normalizeJustOneClue(mysteryWord);
+  if (!cleanClue || !cleanTarget) return false;
+
+  const targetTokens = [
+    cleanTarget,
+    ...String(mysteryWord ?? "")
+      .trim()
+      .split(/\s+/)
+      .map(normalizeJustOneClue)
+      .filter(Boolean)
+  ];
+
+  return targetTokens.some((tok) => {
+    if (!tok) return false;
+    if (cleanClue === tok) return true;
+    if (tok.length >= 3 && cleanClue.includes(tok)) return true;
+    if (cleanClue.length >= 3 && tok.includes(cleanClue)) return true;
+    return false;
+  });
+}
+
+export function getJustOneClueValidationError(clue, mysteryWord = "") {
   const trimmed = String(clue ?? "").trim();
   if (!trimmed.length) return "Enter a 1-word clue.";
   if (/\s+/.test(trimmed)) {
@@ -36,11 +59,14 @@ export function getJustOneClueValidationError(clue) {
   if (lettersOnly.length >= 2 && /^[A-Z]{2,}$/.test(lettersOnly)) {
     return "Not allowed: Acronyms or all-caps abbreviations (like NASA or LOL) aren't allowed. Reminder: write 1 legal full word with no spaces or unnatural hyphenated words.";
   }
+  if (mysteryWord && doesJustOneClueContainMysteryWord(trimmed, mysteryWord)) {
+    return "Not allowed: Your clue cannot contain or be part of the mystery word. Enter a different legal 1-word clue.";
+  }
   return null;
 }
 
-export function isSingleWordClueValid(clue) {
-  return getJustOneClueValidationError(clue) === null;
+export function isSingleWordClueValid(clue, mysteryWord = "") {
+  return getJustOneClueValidationError(clue, mysteryWord) === null;
 }
 
 export function normalizeJustOneClue(raw) {
@@ -162,6 +188,7 @@ export function areJustOneWordsSimilar(first, second) {
 }
 
 export function cluesMatchMysteryWord(clue, mysteryWord) {
+  if (doesJustOneClueContainMysteryWord(clue, mysteryWord)) return true;
   if (areJustOneWordsSimilar(clue, mysteryWord)) return true;
   const tokens = String(mysteryWord ?? "")
     .trim()
@@ -177,7 +204,7 @@ export function autoFlagDuplicateClues(clues, mysteryWord) {
     );
     const matchesTarget = cluesMatchMysteryWord(clue.rawText, mysteryWord);
     const isInvalidOrHyphen =
-      String(clue.rawText ?? "").includes("-") || getJustOneClueValidationError(clue.rawText) !== null;
+      String(clue.rawText ?? "").includes("-") || getJustOneClueValidationError(clue.rawText, mysteryWord) !== null;
     return {
       ...clue,
       isAutoCanceled: isDuplicate || matchesTarget || isInvalidOrHyphen,

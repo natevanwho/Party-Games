@@ -1,8 +1,18 @@
-import { badgeActYourAge, badgeBlankSlate, badgeHerdMentality, badgeJustOne, svg } from "../icons.js";
+import {
+  ageBracketBadgeHtml,
+  badgeActYourAge,
+  badgeBlankSlate,
+  badgeHerdMentality,
+  badgeImposter,
+  badgeJustOne,
+  susSpySvg,
+  svg
+} from "../icons.js";
 import {
   BLANK_SLATE_DEFAULT_WIN_TARGET,
   BLANK_SLATE_MAX_ANSWER_LEN,
   BLANK_SLATE_MIN_PLAYERS,
+  GameMode,
   HERD_DEFAULT_WIN_TARGET,
   HERD_MAX_ANSWER_LEN,
   HERD_MIN_PLAYERS,
@@ -13,9 +23,12 @@ import {
   MIN_ACT_YOUR_AGE_PLAYERS,
   areJustOneWordsSimilar,
   cluesMatchMysteryWord,
+  doesJustOneClueContainMysteryWord,
   getBlankSlateAnswerValidationError,
   getJustOneClueValidationError,
+  getPackItemCount,
   isHyphenatedJustOneClue,
+  isPackForImposter,
   isSingleWordClueValid,
   resolveJustOneDeckSize
 } from "../logic.js";
@@ -25,7 +38,7 @@ import {
   DEFAULT_ROOM_RELAY_URL,
   buildGuestJoinUrl
 } from "../room-client.js";
-import { isWebHapticsSupported } from "../room-chime.js";
+import { isWebHapticsSupported, needsRoomAudioUnlock } from "../room-chime.js";
 import {
   attachHoldToReveal,
   bindQuickAddRecentEvents,
@@ -242,6 +255,21 @@ export function showRoomHostControlsModal(state, actions) {
         </div>
       `;
     }
+  } else if (rs.gameType === "imposter" && rs.imposter) {
+    const imp = rs.imposter;
+    if (imp.phase === "ROLE_VIEW") {
+      overrideHtml = `
+        <button type="button" class="btn btn-primary full" id="host-imp-force-discussion">Force Start Circle Discussion</button>
+      `;
+    } else if (imp.phase === "DISCUSSION") {
+      overrideHtml = `
+        <button type="button" class="btn btn-primary full" id="host-imp-force-voting">Force Start Voting</button>
+      `;
+    } else if (imp.phase === "VOTING") {
+      overrideHtml = `
+        <button type="button" class="btn btn-primary full" id="host-imp-force-results">Lock Votes &amp; Reveal Now</button>
+      `;
+    }
   }
 
   const guests = rs.seats.filter((s) => !s.isHost);
@@ -250,6 +278,10 @@ export function showRoomHostControlsModal(state, actions) {
     badgeHtml: `<span class="pill primary">${escapeHtml(rs.roomCode)}</span>`,
     bodyHtml: `
       ${overrideHtml ? `${overrideHtml}<div class="divider"></div>` : ""}
+      <div style="font-weight:750; font-size:15px;">Switch Game (Same Room &amp; Players)</div>
+      <div class="muted-text" style="font-size:12px;">Keep everyone connected and jump right into another game's lobby.</div>
+      <button type="button" class="btn btn-outline full" id="host-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
+      <div class="divider"></div>
       <div style="font-weight:750; font-size:15px;">Players in Room (${rs.seats.length})</div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${
@@ -299,6 +331,22 @@ export function showRoomHostControlsModal(state, actions) {
         actions.roomSend({ type: "BS_FORCE_TO_REVIEW" });
         closeModal();
       });
+      document.getElementById("host-imp-force-discussion")?.addEventListener("click", () => {
+        actions.roomSend({ type: "IMP_START_DISCUSSION" });
+        closeModal();
+      });
+      document.getElementById("host-imp-force-voting")?.addEventListener("click", () => {
+        actions.roomSend({ type: "IMP_START_VOTING" });
+        closeModal();
+      });
+      document.getElementById("host-imp-force-results")?.addEventListener("click", () => {
+        actions.roomSend({ type: "IMP_LOCK_RESULTS" });
+        closeModal();
+      });
+      document.getElementById("host-switch-game-btn")?.addEventListener("click", () => {
+        closeModal();
+        showRoomSwitchGameModal(state, actions);
+      });
       root.querySelectorAll("[data-host-skip-writer]").forEach((btn) => {
         btn.addEventListener("click", () => {
           actions.roomSend({ type: "JO_SKIP_WRITER", playerId: btn.getAttribute("data-host-skip-writer") });
@@ -318,6 +366,55 @@ export function showRoomHostControlsModal(state, actions) {
           body: "All connected guests will be disconnected and the room code will close.",
           confirmLabel: "End Room",
           onConfirm: () => actions.roomEndForAll()
+        });
+      });
+    }
+  });
+}
+
+export function showRoomSwitchGameModal(state, actions) {
+  const rs = state.room.roomState;
+  if (!rs || !rs.isHost) return;
+  const games = [
+    { type: "imposter", title: "Imposter", desc: "Social Deduction · Words & Questions", badge: badgeImposter(true) },
+    { type: "just_one", title: "Just One", desc: "Cooperative Word Guessing", badge: badgeJustOne(true) },
+    { type: "act_your_age", title: "Act Your Age", desc: "Secret Age 1–100 · Character Improv", badge: badgeActYourAge(true) },
+    { type: "herd_mentality", title: "Herd Mentality", desc: "Think Like the Herd · Avoid Pink Cow", badge: badgeHerdMentality(true) },
+    { type: "blank_slate", title: "Blank Slate", desc: "Exact Pair +3 · Crowd Match +1", badge: badgeBlankSlate(true) }
+  ];
+  showModal({
+    title: "Switch Room Game",
+    badgeHtml: `<span class="pill primary">Room ${escapeHtml(rs.roomCode)}</span>`,
+    bodyHtml: `
+      <div class="muted-text" style="font-size:13px;">
+        Keep all ${rs.seats.length} players in the same QR room and switch right to a new game lobby.
+      </div>
+      <div class="switch-game-grid">
+        ${games
+          .map((g) => {
+            const current = rs.gameType === g.type;
+            return `
+              <button type="button" class="switch-game-btn ${current ? "current" : ""}" data-switch-game="${g.type}">
+                ${g.badge}
+                <div style="flex:1; min-width:0;">
+                  <div style="font-weight:800; font-size:15px;">${escapeHtml(g.title)}</div>
+                  <div class="muted-text" style="font-size:12px;">${escapeHtml(g.desc)}</div>
+                </div>
+                ${current ? `<span class="pill primary">Current</span>` : `<span class="muted-text">${svg.forward}</span>`}
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    `,
+    actionsHtml: `<button type="button" class="btn btn-outline full" id="switch-game-cancel">Cancel</button>`,
+    onMount: (root) => {
+      document.getElementById("switch-game-cancel")?.addEventListener("click", closeModal);
+      root.querySelectorAll("[data-switch-game]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.getAttribute("data-switch-game");
+          closeModal();
+          if (target) actions.roomSwitchGame(target);
         });
       });
     }
@@ -367,6 +464,21 @@ function renderConnectionBanner(room) {
       <span style="font-size:13px; font-weight:650;">${escapeHtml(room.connectionMessage || "Reconnecting to room...")}</span>
       <button type="button" class="btn btn-outline btn-sm" id="room-retry-conn">Retry</button>
     </div>
+  `;
+}
+
+function renderIosAudioUnlockBanner(state) {
+  if (state.persisted.roomConfig?.soundEnabled === false) return "";
+  if (!needsRoomAudioUnlock()) return "";
+  return `
+    <button type="button" class="ios-audio-unlock-banner" id="room-enable-sound-banner">
+      <span class="order-badge primary" style="width:40px; height:40px; border-radius:12px;">${svg.volumeUp}</span>
+      <div style="flex:1; min-width:0; text-align:left;">
+        <div style="font-weight:800; font-size:14px;">Tap to Enable Sound</div>
+        <div class="muted-text" style="font-size:12px;">iOS Safari &amp; PWAs block room sounds until tapped. Ensure your iPhone side Silent switch is off.</div>
+      </div>
+      <span class="pill primary">Enable</span>
+    </button>
   `;
 }
 
@@ -452,6 +564,7 @@ function renderLobbyScreen(state) {
   const isJustOne = rs.gameType === "just_one";
   const isHerdMentality = rs.gameType === "herd_mentality";
   const isBlankSlate = rs.gameType === "blank_slate";
+  const isImposter = rs.gameType === "imposter";
   const inviteUrl = buildInviteLinkForRoom(state, rs.roomCode);
   let qrHtml = "";
   try {
@@ -477,6 +590,13 @@ function renderLobbyScreen(state) {
     state.allPacks,
     state.blankSlate?.selectedPackIds
   ).length;
+  const impSelectedIds =
+    state.imposter.selectedMode === GameMode.WORDS
+      ? state.imposter.selectedWordPackIds
+      : state.imposter.selectedQuestionPackIds;
+  const impPromptCount = state.allPacks
+    .filter((p) => isPackForImposter(p) && p.mode === state.imposter.selectedMode && impSelectedIds.has(p.id))
+    .reduce((sum, p) => sum + getPackItemCount(p), 0);
 
   const minPlayers = isHerdMentality
     ? HERD_MIN_PLAYERS
@@ -492,6 +612,8 @@ function renderLobbyScreen(state) {
       ? herdPromptCount >= 1
       : isBlankSlate
       ? bsCueCount >= 1
+      : isImposter
+      ? impPromptCount >= 1
       : ayaCardCount >= rs.seats.length * 5);
 
   const badgeHtml = isJustOne
@@ -500,6 +622,8 @@ function renderLobbyScreen(state) {
     ? badgeHerdMentality(true)
     : isBlankSlate
     ? badgeBlankSlate(true)
+    : isImposter
+    ? badgeImposter(true)
     : badgeActYourAge(true);
   const roomTitle = isJustOne
     ? "Just One Room"
@@ -507,6 +631,8 @@ function renderLobbyScreen(state) {
     ? "Herd Mentality Room"
     : isBlankSlate
     ? "Blank Slate Room"
+    : isImposter
+    ? "Imposter Room"
     : "Act Your Age Room";
   const guideKey = isJustOne
     ? "just_one"
@@ -514,6 +640,8 @@ function renderLobbyScreen(state) {
     ? "herd_mentality"
     : isBlankSlate
     ? "blank_slate"
+    : isImposter
+    ? "imposter"
     : "act_your_age";
 
   return `
@@ -532,6 +660,7 @@ function renderLobbyScreen(state) {
 
       <div class="screen-scroll with-sticky-footer">
         ${renderConnectionBanner(state.room)}
+        ${renderIosAudioUnlockBanner(state)}
 
         <div class="card ${isJustOne || isBlankSlate ? "secondary-tint" : "primary-tint"}" style="align-items:center; text-align:center;">
           <div class="room-code-banner">
@@ -601,7 +730,14 @@ function renderLobbyScreen(state) {
         </div>
 
         <div class="card low">
-          <div style="font-weight:750; font-size:15px;">Room Settings</div>
+          <div class="row-between">
+            <div style="font-weight:750; font-size:15px;">Room Settings</div>
+            ${
+              rs.isHost
+                ? `<button type="button" class="btn btn-outline btn-sm" id="room-lobby-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>`
+                : ""
+            }
+          </div>
           <div class="muted-text">
             ${
               isJustOne
@@ -610,9 +746,55 @@ function renderLobbyScreen(state) {
                 ? `Herd Mentality · First to ${HERD_DEFAULT_WIN_TARGET} Cows · ${herdPromptCount} prompts selected`
                 : isBlankSlate
                 ? `Blank Slate · First to ${state.blankSlate?.winTargetOption ?? BLANK_SLATE_DEFAULT_WIN_TARGET} pts · ${bsCueCount} cues selected`
+                : isImposter
+                ? `Imposter · ${state.imposter.selectedMode === GameMode.WORDS ? "Words" : "Questions"} · ${state.imposter.isRandomImposterCount ? "Random imposters" : `${state.imposter.imposterCount} imposter${state.imposter.imposterCount === 1 ? "" : "s"}`} · ${state.imposter.discussionSecondsOption === 0 ? "Timer Off" : `${state.imposter.discussionSecondsOption}s timer`} · ${impPromptCount} prompts`
                 : `Act Your Age · ${state.actYourAge.rotationsCount} circle rotations · 5-card question hands`
             }
           </div>
+          ${
+            rs.isHost && isImposter
+              ? `
+            <div class="flow-row" style="margin-top:4px;">
+              <button type="button" class="chip ${state.imposter.selectedMode === GameMode.WORDS ? "selected" : ""}" data-lobby-imp-mode="WORDS">Words</button>
+              <button type="button" class="chip ${state.imposter.selectedMode === GameMode.QUESTIONS ? "selected" : ""}" data-lobby-imp-mode="QUESTIONS">Questions</button>
+              <button type="button" class="chip ${state.imposter.isRandomImposterCount ? "selected" : ""}" id="lobby-imp-random">${svg.shuffle} <span>Random Imposters</span></button>
+            </div>
+            <div class="row-between" style="margin-top:4px;">
+              <span class="muted-text" style="font-size:13px;">Count / Timer:</span>
+              <div class="row-gap" style="gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm" id="lobby-imp-dec" ${state.imposter.isRandomImposterCount || state.imposter.imposterCount <= 0 ? "disabled" : ""}>−</button>
+                <span style="min-width:20px; text-align:center; font-weight:800;">${state.imposter.isRandomImposterCount ? "?" : state.imposter.imposterCount}</span>
+                <button type="button" class="btn btn-outline btn-sm" id="lobby-imp-inc" ${state.imposter.isRandomImposterCount || state.imposter.imposterCount >= Math.max(2, rs.seats.length) ? "disabled" : ""}>+</button>
+                ${[0, 60, 90, 120]
+                  .map(
+                    (s) => `<button type="button" class="chip ${state.imposter.discussionSecondsOption === s ? "selected" : ""}" data-lobby-imp-timer="${s}">${s === 0 ? "Off" : `${s}s`}</button>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          `
+              : rs.isHost && isActYourAgeCheck(rs.gameType)
+              ? `
+            <div class="flow-row" style="margin-top:4px;">
+              ${[1, 2, 3]
+                .map(
+                  (r) => `<button type="button" class="chip ${state.actYourAge.rotationsCount === r ? "selected-secondary" : ""}" data-lobby-aya-rot="${r}">${r} ${r === 1 ? "Rotation" : "Rotations"}</button>`
+                )
+                .join("")}
+            </div>
+          `
+              : rs.isHost && isBlankSlate
+              ? `
+            <div class="flow-row" style="margin-top:4px;">
+              ${[15, 25, 35]
+                .map(
+                  (pts) => `<button type="button" class="chip ${(state.blankSlate?.winTargetOption ?? 25) === pts ? "selected-secondary" : ""}" data-lobby-bs-target="${pts}">Goal ${pts} pts</button>`
+                )
+                .join("")}
+            </div>
+          `
+              : ""
+          }
         </div>
       </div>
 
@@ -621,8 +803,8 @@ function renderLobbyScreen(state) {
           rs.isHost
             ? `
           ${rs.seats.length < minPlayers ? `<div class="muted-text">Waiting for at least ${minPlayers} players (${minPlayers - rs.seats.length} more needed)...</div>` : ""}
-          <button type="button" class="btn ${isHerdMentality ? "btn-pink-cow" : "btn-secondary"} full" id="room-host-start-btn" ${canHostStart ? "" : "disabled"}>
-            ${svg.play} <span>${isJustOne ? `Start ${deckSize}-Card Just One` : isHerdMentality ? "Start Herd Mentality" : isBlankSlate ? "Start Blank Slate" : "Start Act Your Age"}</span>
+          <button type="button" class="btn ${isHerdMentality ? "btn-pink-cow" : isImposter ? "btn-primary" : "btn-secondary"} full" id="room-host-start-btn" ${canHostStart ? "" : "disabled"}>
+            ${svg.play} <span>${isJustOne ? `Start ${deckSize}-Card Just One` : isHerdMentality ? "Start Herd Mentality" : isBlankSlate ? "Start Blank Slate" : isImposter ? "Start Imposter" : "Start Act Your Age"}</span>
           </button>
         `
             : `
@@ -634,10 +816,14 @@ function renderLobbyScreen(state) {
   `;
 }
 
+function isActYourAgeCheck(gameType) {
+  return gameType === "act_your_age";
+}
+
 function computeRoomJoClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
   const activeDrafts = (drafts ?? []).slice(0, cluesRequired).map((c) => String(c ?? "").trim());
   const errors = activeDrafts
-    .map((c) => (c.length ? getJustOneClueValidationError(c) : null))
+    .map((c) => (c.length ? getJustOneClueValidationError(c, mysteryWord) : null))
     .filter(Boolean);
 
   if (errors.length) {
@@ -648,8 +834,8 @@ function computeRoomJoClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
     cluesRequired >= 2 &&
     activeDrafts[0] &&
     activeDrafts[1] &&
-    isSingleWordClueValid(activeDrafts[0]) &&
-    isSingleWordClueValid(activeDrafts[1]) &&
+    isSingleWordClueValid(activeDrafts[0], mysteryWord) &&
+    isSingleWordClueValid(activeDrafts[1], mysteryWord) &&
     areJustOneWordsSimilar(activeDrafts[0], activeDrafts[1])
   ) {
     return `<div class="error-text">Not allowed: Your two clues match each other! Enter two different legal 1-word clues.</div>`;
@@ -657,7 +843,7 @@ function computeRoomJoClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
 
   if (
     mysteryWord &&
-    activeDrafts.some((c) => isSingleWordClueValid(c) && cluesMatchMysteryWord(c, mysteryWord))
+    activeDrafts.some((c) => isSingleWordClueValid(c, mysteryWord) && cluesMatchMysteryWord(c, mysteryWord))
   ) {
     return `<div style="font-size:13px; font-weight:650; color:var(--tertiary);">Heads up: matches the mystery word and will auto-cancel in Review! Enter a different legal clue.</div>`;
   }
@@ -665,13 +851,15 @@ function computeRoomJoClueFeedbackHtml(drafts, cluesRequired, mysteryWord) {
   return "";
 }
 
-function renderRoomClueBreakdownRows(clues) {
+function renderRoomClueBreakdownRows(clues, mysteryWord = "") {
   return clues
     .map((c) => {
       const badge =
         c.isCanceled && isHyphenatedJustOneClue(c.rawText)
           ? "Hyphenated"
-          : c.isCanceled && getJustOneClueValidationError(c.rawText)
+          : c.isCanceled && doesJustOneClueContainMysteryWord(c.rawText, mysteryWord)
+          ? "Contains Word"
+          : c.isCanceled && getJustOneClueValidationError(c.rawText, mysteryWord)
           ? "Invalid/Acronym"
           : c.isCanceled
           ? "Canceled"
@@ -680,6 +868,7 @@ function renderRoomClueBreakdownRows(clues) {
         <div class="empire-entry ${c.isCanceled ? "fake marked" : ""}" style="cursor:default;">
           <span class="empire-entry-name" style="font-size:17px;">${escapeHtml(c.rawText)}</span>
           ${c.writerName ? `<span class="muted-text">${escapeHtml(c.writerName)}</span>` : ""}
+          ${c.isCanceled ? `<span class="canceled-stamp">CANCELED!</span>` : ""}
           <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${badge}</span>
         </div>
       `;
@@ -738,15 +927,16 @@ function renderJustOneRoomPlaying(state) {
     `;
   } else if (jo.phase === "WRITE_CLUES") {
     const req = jo.cluesPerWriter;
+    const mysteryText = jo.mysteryWord ?? "";
     const submittedCount = jo.writerStatuses.filter((w) => w.cluesSubmitted).length;
     const activeDrafts = room.joClueDrafts.slice(0, req).map((c) => String(c ?? "").trim());
     const twoSame =
       req >= 2 &&
-      isSingleWordClueValid(activeDrafts[0]) &&
-      isSingleWordClueValid(activeDrafts[1]) &&
+      isSingleWordClueValid(activeDrafts[0], mysteryText) &&
+      isSingleWordClueValid(activeDrafts[1], mysteryText) &&
       areJustOneWordsSimilar(activeDrafts[0], activeDrafts[1]);
-    const myCluesValid = activeDrafts.every((c) => isSingleWordClueValid(c)) && !twoSame;
-    const feedbackHtml = computeRoomJoClueFeedbackHtml(room.joClueDrafts, req, jo.mysteryWord ?? "");
+    const myCluesValid = activeDrafts.every((c) => isSingleWordClueValid(c, mysteryText)) && !twoSame;
+    const feedbackHtml = computeRoomJoClueFeedbackHtml(room.joClueDrafts, req, mysteryText);
 
     bodyHtml = `
       ${hud}
@@ -850,23 +1040,27 @@ function renderJustOneRoomPlaying(state) {
         </div>
         <div style="display:flex; flex-direction:column; gap:10px;">
           ${jo.reviewClues
-            .map(
-              (c) => `
+            .map((c) => {
+              const mysteryText = jo.mysteryWord ?? "";
+              const badge =
+                c.isCanceled && isHyphenatedJustOneClue(c.rawText)
+                  ? "Hyphenated"
+                  : c.isCanceled && doesJustOneClueContainMysteryWord(c.rawText, mysteryText)
+                  ? "Contains Word"
+                  : c.isCanceled && getJustOneClueValidationError(c.rawText, mysteryText)
+                  ? "Invalid/Acronym"
+                  : c.isCanceled
+                  ? "Canceled"
+                  : "Valid";
+              return `
               <button type="button" data-room-jo-toggle="${escapeHtml(c.id)}" class="empire-entry ${c.isCanceled ? "fake marked" : ""}">
                 <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
                 <span class="muted-text">${escapeHtml(c.writerName)}</span>
-                <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${
-                  c.isCanceled && isHyphenatedJustOneClue(c.rawText)
-                    ? "Hyphenated"
-                    : c.isCanceled && getJustOneClueValidationError(c.rawText)
-                    ? "Invalid/Acronym"
-                    : c.isCanceled
-                    ? "Canceled"
-                    : "Valid"
-                }</span>
+                ${c.isCanceled ? `<span class="canceled-stamp">CANCELED!</span>` : ""}
+                <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${badge}</span>
               </button>
-            `
-            )
+            `;
+            })
             .join("")}
         </div>
       `
@@ -917,7 +1111,7 @@ function renderJustOneRoomPlaying(state) {
             }
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
-            ${renderRoomClueBreakdownRows(reviewClues)}
+            ${renderRoomClueBreakdownRows(reviewClues, jo.mysteryWord ?? "")}
           </div>
         </div>
       `
@@ -979,7 +1173,7 @@ function renderJustOneRoomPlaying(state) {
         <div class="card">
           <div style="font-weight:750;">Full Clue List (${outcomeClues.length})</div>
           <div style="display:flex; flex-direction:column; gap:8px;">
-            ${renderRoomClueBreakdownRows(outcomeClues)}
+            ${renderRoomClueBreakdownRows(outcomeClues, jo.mysteryWord ?? "")}
           </div>
         </div>
       `
@@ -1027,7 +1221,10 @@ function renderJustOneRoomPlaying(state) {
     `;
     if (rs.isHost) {
       footerHtml = `
-        <button type="button" class="btn btn-secondary full" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="room-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
+          <button type="button" class="btn btn-secondary flex-1" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        </div>
       `;
     }
   }
@@ -1046,6 +1243,7 @@ function renderJustOneRoomPlaying(state) {
       ${renderHostTopBar(state, rs)}
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
+        ${renderIosAudioUnlockBanner(state)}
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -1079,6 +1277,7 @@ function renderActYourAgeRoomPlaying(state) {
             : `
           <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px 18px;">
             <span class="pill secondary">Your Secret Age</span>
+            ${ageBracketBadgeHtml(aya.secretAge)}
             <div class="age-hero-num" style="color:var(--secondary);">${aya.secretAge}</div>
             <div style="font-size:18px; font-weight:800;">${escapeHtml(aya.ageBracketTitle ?? "")}</div>
             <div class="muted-text">${escapeHtml(aya.ageBracketTip ?? "")}</div>
@@ -1269,6 +1468,7 @@ function renderActYourAgeRoomPlaying(state) {
     bodyHtml = `
       <div class="card secondary-tint" style="text-align:center; align-items:center; padding:22px;">
         <span class="pill secondary">${escapeHtml(res.actorName)}'s Secret Age</span>
+        ${ageBracketBadgeHtml(res.secretAge)}
         <div class="age-hero-num" style="color:var(--secondary);">${res.secretAge}</div>
         <div style="font-weight:750;">${escapeHtml(aya.ageBracketTitle ?? "")}</div>
       </div>
@@ -1362,7 +1562,10 @@ function renderActYourAgeRoomPlaying(state) {
     `;
     if (rs.isHost) {
       footerHtml = `
-        <button type="button" class="btn btn-secondary full" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="room-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
+          <button type="button" class="btn btn-secondary flex-1" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        </div>
       `;
     }
   }
@@ -1381,6 +1584,7 @@ function renderActYourAgeRoomPlaying(state) {
       ${renderHostTopBar(state, rs)}
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
+        ${renderIosAudioUnlockBanner(state)}
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -1567,7 +1771,10 @@ function renderHerdMentalityRoomPlaying(state) {
     `;
     if (rs.isHost) {
       footerHtml = `
-        <button type="button" class="btn btn-pink-cow full" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="room-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
+          <button type="button" class="btn btn-pink-cow flex-1" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        </div>
       `;
     }
   }
@@ -1586,6 +1793,7 @@ function renderHerdMentalityRoomPlaying(state) {
       ${renderHostTopBar(state, rs)}
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
+        ${renderIosAudioUnlockBanner(state)}
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -1762,7 +1970,10 @@ function renderBlankSlateRoomPlaying(state) {
     `;
     if (rs.isHost) {
       footerHtml = `
-        <button type="button" class="btn btn-secondary full" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="room-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
+          <button type="button" class="btn btn-secondary flex-1" id="room-play-again-btn">${svg.play} <span>Play Again</span></button>
+        </div>
       `;
     }
   }
@@ -1781,6 +1992,346 @@ function renderBlankSlateRoomPlaying(state) {
       ${renderHostTopBar(state, rs)}
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
+        ${renderIosAudioUnlockBanner(state)}
+        ${bodyHtml}
+      </div>
+      ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
+    </div>
+  `;
+}
+
+function formatCountdownClock(endsAtMs) {
+  if (!endsAtMs) return "0:00";
+  const rem = Math.max(0, Math.ceil((endsAtMs - Date.now()) / 1000));
+  const m = Math.floor(rem / 60);
+  const s = rem % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function renderImposterRoomPlaying(state) {
+  const rs = state.room.roomState;
+  const imp = rs.imposter;
+  const room = state.room;
+  const secretKey = `imp_${imp.roundNumber}_${imp.phase}`;
+  const isHostPrivacyUnlocked = !rs.isHost || room.unlockedSecretKey === secretKey;
+
+  let bodyHtml = "";
+  let footerHtml = "";
+
+  if (imp.phase === "ROLE_VIEW") {
+    const statuses = imp.playerStatuses ?? [];
+    const readyCount = statuses.filter((p) => p.ready).length;
+    const isQuestions = imp.mode === GameMode.QUESTIONS;
+
+    let roleCardHtml = "";
+    if (!isHostPrivacyUnlocked) {
+      roleCardHtml = `
+        <div class="hold-card" id="room-host-hold-unlock">
+          <div style="font-size:21px; font-weight:800;">Host Privacy Shield: Hold to See Secret Role</div>
+          <div class="muted-text">Keeps your role or question hidden if anyone glances at your phone.</div>
+          <div class="hold-progress-bar" id="room-host-hold-bar" style="width:0%;"></div>
+        </div>
+      `;
+    } else if (!isQuestions) {
+      roleCardHtml = imp.isMeImposter
+        ? `
+          <div class="card tertiary-tint" style="text-align:center; align-items:center; padding:24px;">
+            ${susSpySvg("investigate", 68)}
+            <span class="pill tertiary-solid">IMPOSTER</span>
+            <div style="font-size:20px; font-weight:800;">Blend in carefully!</div>
+            <div class="muted-text">Category Hint</div>
+            <div style="font-size:24px; font-weight:800; color:var(--tertiary);">${escapeHtml(imp.category)}</div>
+          </div>
+        `
+        : `
+          <div class="card primary-tint" style="text-align:center; align-items:center; padding:24px;">
+            <span class="pill primary">CREW MEMBER</span>
+            <div class="muted-text">Category: ${escapeHtml(imp.category)}</div>
+            <div class="muted-text" style="margin-top:4px;">Secret Word</div>
+            <div style="font-size:30px; font-weight:850; color:var(--primary);">${escapeHtml(imp.myWord ?? "")}</div>
+          </div>
+        `;
+    } else {
+      const draftVal = room.impAnswerDraft ?? imp.mySubmittedAnswer ?? "";
+      roleCardHtml = `
+        <div class="card primary-tint" style="padding:20px;">
+          <span class="pill primary">Your Secret Question · ${escapeHtml(imp.category)}</span>
+          <div style="font-size:20px; font-weight:750; line-height:1.3;">${escapeHtml(imp.myQuestion ?? "")}</div>
+          <div class="muted-text" style="font-size:12px;">Keep this secret! Everyone else answers their own question, then answers are compared.</div>
+          <label class="field-label" for="room-imp-answer-input" style="margin-top:8px;">Type your private answer:</label>
+          <div class="input-row">
+            <input id="room-imp-answer-input" class="field" type="text" maxlength="120" placeholder="Your short answer..." value="${escapeHtml(draftVal)}" autocomplete="off" />
+            <button type="button" class="btn btn-primary" id="room-imp-submit-answer">${imp.mySubmittedAnswer ? "Update" : "Save"}</button>
+          </div>
+          ${imp.mySubmittedAnswer ? `<div class="muted-text" style="font-size:12px;">Saved: "${escapeHtml(imp.mySubmittedAnswer)}"</div>` : ""}
+        </div>
+      `;
+    }
+
+    bodyHtml = `
+      ${roleCardHtml}
+      ${
+        isHostPrivacyUnlocked
+          ? `
+        <button type="button" class="btn ${imp.isMeReady ? "btn-secondary" : "btn-outline"} full" id="room-imp-ready-btn">
+          ${svg.check} <span>${imp.isMeReady ? "Marked Ready (Tap to Undo)" : "I'm Ready for Discussion"}</span>
+        </button>
+      `
+          : ""
+      }
+      <div class="card low">
+        <div class="row-between">
+          <div style="font-weight:750; font-size:14px;">Players Ready (${readyCount}/${statuses.length})</div>
+          <span class="pill primary">${isQuestions ? "Questions Mode" : "Words Mode"}</span>
+        </div>
+        <div class="flow-row">
+          ${statuses
+            .map(
+              (p) => `<span class="pill ${p.ready ? "secondary" : ""}">${escapeHtml(p.playerName)}: ${p.ready ? "Ready" : isQuestions && p.answerSubmitted ? "Answered" : "Peeking..."}</span>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-primary full" id="room-imp-start-discussion">
+          <span>Start Circle Discussion (${readyCount}/${statuses.length} ready)</span> ${svg.forward}
+        </button>
+      `;
+    }
+  } else if (imp.phase === "DISCUSSION") {
+    const statuses = [...(imp.playerStatuses ?? [])].sort((a, b) => a.seatIndex - b.seatIndex);
+    const startIdx = Math.max(
+      0,
+      statuses.findIndex((p) => p.playerId === imp.startingPlayerId)
+    );
+    const ordered = statuses.length
+      ? [...statuses.slice(startIdx), ...statuses.slice(0, startIdx)]
+      : [];
+
+    bodyHtml = `
+      <div class="card primary-tint">
+        <div class="row-between">
+          <div>
+            <span class="pill primary">Starts First</span>
+            <div style="font-size:22px; font-weight:800; margin-top:6px;">${escapeHtml(imp.startingPlayerName ?? "")}</div>
+          </div>
+          ${
+            rs.isHost
+              ? `<button type="button" class="btn btn-outline btn-sm" id="room-imp-reroll-starter">${svg.shuffle} <span>Reroll</span></button>`
+              : ""
+          }
+        </div>
+      </div>
+
+      ${
+        imp.discussionSeconds > 0 && imp.discussionEndsAtMs
+          ? `
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <div class="muted-text">Discussion Timer</div>
+              <div id="room-imp-timer-display" data-ends-at="${imp.discussionEndsAtMs}" style="font-size:30px; font-weight:850; font-variant-numeric:tabular-nums;">${formatCountdownClock(imp.discussionEndsAtMs)}</div>
+            </div>
+            <span class="pill">Talk &amp; spot clues!</span>
+          </div>
+        </div>
+      `
+          : ""
+      }
+
+      ${
+        imp.mode === GameMode.QUESTIONS
+          ? `
+        <div class="card">
+          <div class="row-between">
+            <div style="font-weight:750;">Group Question</div>
+            ${
+              rs.isHost
+                ? `<button type="button" class="btn btn-outline btn-sm" id="room-imp-toggle-main-q">${imp.mainQuestionRevealed ? "Hide" : "Reveal"}</button>`
+                : ""
+            }
+          </div>
+          ${
+            imp.mainQuestionRevealed && imp.mainQuestion
+              ? `<div style="font-size:17px; font-weight:700;">${escapeHtml(imp.mainQuestion)}</div>`
+              : `<div class="muted-text">${rs.isHost ? "Tap Reveal once everyone is ready to compare answers aloud." : "Host can reveal the group question once everyone has shared."}</div>`
+          }
+        </div>
+      `
+          : ""
+      }
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${ordered
+          .map(
+            (p, turnIdx) => `
+          <div class="list-row ${turnIdx === 0 ? "highlight" : ""}">
+            <span class="order-badge">${turnIdx + 1}</span>
+            <div style="flex:1;">
+              <div style="font-weight:700;">${escapeHtml(p.playerName)}</div>
+              ${
+                imp.mode === GameMode.QUESTIONS && p.submittedAnswer
+                  ? `<div class="muted-text">Answer: "${escapeHtml(p.submittedAnswer)}"</div>`
+                  : ""
+              }
+            </div>
+            ${turnIdx === 0 ? `<span class="pill primary">First</span>` : `<span class="muted-text">Turn ${turnIdx + 1}</span>`}
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-primary full" id="room-imp-start-voting">
+          <span>Open Secret Ballot</span> ${svg.forward}
+        </button>
+      `;
+    }
+  } else if (imp.phase === "VOTING") {
+    const statuses = imp.playerStatuses ?? [];
+    const votedCount = statuses.filter((p) => p.hasVoted).length;
+    const suspectSet = new Set(room.impVoteSuspectIds ?? []);
+    const noImp = Boolean(room.impVoteNoImposters);
+    const canCast = suspectSet.size > 0 || noImp;
+
+    bodyHtml = `
+      <div class="card primary-tint">
+        <div class="row-between">
+          <div style="font-weight:800; font-size:17px;">Who Is the Imposter?</div>
+          <span class="pill primary">${votedCount}/${statuses.length} voted</span>
+        </div>
+        <div class="muted-text">Select everyone you accuse (or No Imposters if you think all are Crew), then Lock In Vote.</div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${statuses
+          .map((p, idx) => {
+            const picked = suspectSet.has(p.playerId);
+            return `
+              <button type="button" class="list-row clickable ${picked ? "highlight" : ""}" data-room-imp-suspect="${escapeHtml(p.playerId)}">
+                <span class="order-badge">${idx + 1}</span>
+                <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(p.playerName)}</span>
+                <span class="pill ${picked ? "tertiary-solid" : ""}">${picked ? "Accused" : "Tap to vote"}</span>
+              </button>
+            `;
+          })
+          .join("")}
+
+        <button type="button" class="list-row clickable ${noImp ? "highlight" : ""}" id="room-imp-vote-none">
+          <span style="flex:1; font-weight:750; text-align:left;">No Imposters (Zero-Imposter Round)</span>
+          <span class="pill ${noImp ? "secondary" : ""}">${noImp ? "Selected" : "Tap"}</span>
+        </button>
+      </div>
+
+      <button type="button" class="btn ${imp.hasVoted ? "btn-secondary" : "btn-primary"} full" id="room-imp-cast-vote" ${canCast ? "" : "disabled"}>
+        ${svg.check} <span>${imp.hasVoted ? "Vote Locked (Tap to Update)" : "Lock In My Vote"}</span>
+      </button>
+
+      <div class="card low">
+        <div class="flow-row">
+          ${statuses
+            .map(
+              (p) => `<span class="pill ${p.hasVoted ? "secondary" : ""}">${escapeHtml(p.playerName)}: ${p.hasVoted ? "Voted" : "Voting..."}</span>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <button type="button" class="btn btn-primary full" id="room-imp-lock-results">
+          ${svg.check} <span>Reveal Results (${votedCount}/${statuses.length} voted)</span>
+        </button>
+      `;
+    }
+  } else {
+    // RESULTS
+    const res = imp.results ?? {};
+    const crewWon = Boolean(res.crewWon);
+    const statuses = imp.playerStatuses ?? [];
+    bodyHtml = `
+      <div class="card ${crewWon ? "secondary-tint" : "tertiary-tint"}" style="align-items:center; text-align:center;">
+        ${susSpySvg(crewWon ? "caught" : "escaped", 74)}
+        <span class="pill ${crewWon ? "secondary" : "tertiary-solid"}">${crewWon ? "Crew Victory" : "Imposter Victory"}</span>
+        <div style="font-size:23px; font-weight:850;">${escapeHtml(res.headline || "Round Results")}</div>
+        ${res.subline ? `<div class="muted-text" style="font-size:13px;">${escapeHtml(res.subline)}</div>` : ""}
+      </div>
+
+      <div class="card">
+        ${
+          imp.mode === GameMode.WORDS
+            ? `
+          <div class="muted-text">Category: ${escapeHtml(imp.category)}</div>
+          <div style="font-size:24px; font-weight:800;">Secret Word: ${escapeHtml(imp.secretWord ?? "")}</div>
+        `
+            : `
+          <div>
+            <span class="pill primary">Crew Question</span>
+            <div style="font-weight:700; margin-top:6px;">${escapeHtml(imp.mainQuestion ?? "")}</div>
+          </div>
+          <div class="divider"></div>
+          <div>
+            <span class="pill tertiary">Imposter Question</span>
+            <div style="font-weight:700; margin-top:6px;">${escapeHtml(imp.imposterQuestion ?? "")}</div>
+          </div>
+        `
+        }
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${statuses
+          .map(
+            (p) => `
+          <div class="list-row ${p.isImposter ? "tertiary-tint" : ""}">
+            <div style="flex:1;">
+              <div class="row-gap" style="gap:6px; flex-wrap:wrap;">
+                <span style="font-weight:750;">${escapeHtml(p.playerName)}</span>
+                ${p.wasAccused ? `<span class="pill tertiary">Accused</span>` : ""}
+              </div>
+              ${p.submittedAnswer ? `<div class="muted-text">Answer: "${escapeHtml(p.submittedAnswer)}"</div>` : ""}
+              ${
+                p.voteCount > 0 && p.voters?.length
+                  ? `<div class="muted-text" style="font-size:12px;">Votes (${p.voteCount}): ${escapeHtml(p.voters.join(", "))}</div>`
+                  : ""
+              }
+            </div>
+            <span class="pill ${p.isImposter ? "tertiary-solid" : "secondary"}">${p.isImposter ? "Imposter" : "Crew"}</span>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    `;
+    if (rs.isHost) {
+      footerHtml = `
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="room-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
+          <button type="button" class="btn btn-outline" id="room-play-again-btn">Lobby</button>
+          <button type="button" class="btn btn-primary flex-1" id="room-imp-next-round">${svg.play} <span>Next Round</span></button>
+        </div>
+      `;
+    }
+  }
+
+  return `
+    <div class="screen-frame">
+      <div class="top-header">
+        <button type="button" class="icon-btn" id="room-leave-btn" aria-label="Leave room">${svg.back}</button>
+        ${badgeImposter(true)}
+        <div class="top-header-text">
+          <h1>Imposter · Round ${imp.roundNumber}</h1>
+          <div class="subtitle">${imp.mode === GameMode.QUESTIONS ? "Questions Mode" : "Words Mode"} · ${escapeHtml(imp.category)}</div>
+        </div>
+        <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="Rules">${svg.help}</button>
+      </div>
+      ${renderHostTopBar(state, rs)}
+      <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
+        ${renderConnectionBanner(room)}
+        ${renderIosAudioUnlockBanner(state)}
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -1807,6 +2358,9 @@ export function renderRoomScreen(state) {
   }
   if (rs.gameType === "blank_slate" && rs.blankSlate) {
     return renderBlankSlateRoomPlaying(state);
+  }
+  if (rs.gameType === "imposter" && rs.imposter) {
+    return renderImposterRoomPlaying(state);
   }
   return renderLobbyScreen(state);
 }
@@ -1891,6 +2445,10 @@ export function bindRoomEvents(container, state, actions) {
     showRoomHostControlsModal(state, actions)
   );
   document.getElementById("room-retry-conn")?.addEventListener("click", () => actions.roomRetryConnection());
+  const soundBanner = document.getElementById("room-enable-sound-banner");
+  if (soundBanner) {
+    soundBanner.addEventListener("click", () => actions.roomUnlockSoundWithFeedback());
+  }
 
   if (rs.status === "LOBBY") {
     document.getElementById("room-copy-invite-btn")?.addEventListener("click", () => {
@@ -1921,6 +2479,32 @@ export function bindRoomEvents(container, state, actions) {
         actions.roomSend({ type: "KICK_SEAT", playerId: btn.getAttribute("data-seat-kick") });
       });
     });
+    document.getElementById("room-lobby-switch-game-btn")?.addEventListener("click", () =>
+      showRoomSwitchGameModal(state, actions)
+    );
+    container.querySelectorAll("[data-lobby-imp-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterSelectMode(btn.getAttribute("data-lobby-imp-mode")));
+    });
+    document.getElementById("lobby-imp-random")?.addEventListener("click", () =>
+      actions.imposterToggleRandomCount()
+    );
+    document.getElementById("lobby-imp-dec")?.addEventListener("click", () => actions.imposterAdjustCount(-1));
+    document.getElementById("lobby-imp-inc")?.addEventListener("click", () => actions.imposterAdjustCount(1));
+    container.querySelectorAll("[data-lobby-imp-timer]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.imposterSelectTimer(Number(btn.getAttribute("data-lobby-imp-timer")))
+      );
+    });
+    container.querySelectorAll("[data-lobby-aya-rot]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.ayaSetRotations(Number(btn.getAttribute("data-lobby-aya-rot")))
+      );
+    });
+    container.querySelectorAll("[data-lobby-bs-target]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.bsSetWinTarget(Number(btn.getAttribute("data-lobby-bs-target")))
+      );
+    });
     document.getElementById("room-host-start-btn")?.addEventListener("click", () => actions.roomHostStartGame());
     return;
   }
@@ -1928,6 +2512,7 @@ export function bindRoomEvents(container, state, actions) {
   // Playing controls
   if (rs.gameType === "just_one" && rs.justOne) {
     const jo = rs.justOne;
+    const mysteryText = jo.mysteryWord ?? "";
     const secretKey = `jo_${jo.cardNumberInGame}_${jo.phase}`;
     attachHoldToReveal(
       document.getElementById("room-host-hold-unlock"),
@@ -1949,20 +2534,20 @@ export function bindRoomEvents(container, state, actions) {
         const active = state.room.joClueDrafts.slice(0, jo.cluesPerWriter).map((c) => String(c ?? "").trim());
         const twoSame =
           jo.cluesPerWriter >= 2 &&
-          isSingleWordClueValid(active[0]) &&
-          isSingleWordClueValid(active[1]) &&
+          isSingleWordClueValid(active[0], mysteryText) &&
+          isSingleWordClueValid(active[1], mysteryText) &&
           areJustOneWordsSimilar(active[0], active[1]);
         const feedbackEl = document.getElementById("room-jo-clue-feedback");
         if (feedbackEl) {
           feedbackEl.innerHTML = computeRoomJoClueFeedbackHtml(
             state.room.joClueDrafts,
             jo.cluesPerWriter,
-            jo.mysteryWord ?? ""
+            mysteryText
           );
         }
         const submitBtn = document.getElementById("room-jo-submit-clues");
         if (submitBtn) {
-          submitBtn.disabled = !(active.every((c) => isSingleWordClueValid(c)) && !twoSame);
+          submitBtn.disabled = !(active.every((c) => isSingleWordClueValid(c, mysteryText)) && !twoSame);
         }
       });
     });
@@ -1998,6 +2583,7 @@ export function bindRoomEvents(container, state, actions) {
       document.getElementById("room-host-hold-bar"),
       () => {
         state.room.unlockedSecretKey = secretKey;
+        actions.roomPlayAgeSting(aya.secretAge);
         actions.roomRerender();
       }
     );
@@ -2184,6 +2770,83 @@ export function bindRoomEvents(container, state, actions) {
     );
   }
 
+  if (rs.gameType === "imposter" && rs.imposter) {
+    const imp = rs.imposter;
+    const secretKey = `imp_${imp.roundNumber}_${imp.phase}`;
+    attachHoldToReveal(
+      document.getElementById("room-host-hold-unlock"),
+      document.getElementById("room-host-hold-bar"),
+      () => {
+        state.room.unlockedSecretKey = secretKey;
+        actions.roomRerender();
+      }
+    );
+
+    const ansInput = document.getElementById("room-imp-answer-input");
+    ansInput?.addEventListener("input", (e) => {
+      state.room.impAnswerDraft = e.target.value;
+    });
+    ansInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        actions.roomSend({ type: "IMP_SUBMIT_ANSWER", answer: (state.room.impAnswerDraft || "").trim() });
+      }
+    });
+    document.getElementById("room-imp-submit-answer")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_SUBMIT_ANSWER", answer: (state.room.impAnswerDraft || "").trim() });
+    });
+    document.getElementById("room-imp-ready-btn")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_MARK_READY", ready: !imp.isMeReady });
+    });
+    document.getElementById("room-imp-start-discussion")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_START_DISCUSSION" });
+    });
+    document.getElementById("room-imp-reroll-starter")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_REROLL_STARTER" });
+    });
+    document.getElementById("room-imp-toggle-main-q")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_TOGGLE_MAIN_QUESTION" });
+    });
+    document.getElementById("room-imp-start-voting")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_START_VOTING" });
+    });
+    container.querySelectorAll("[data-room-imp-suspect]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pid = btn.getAttribute("data-room-imp-suspect");
+        if (!pid) return;
+        const cur = new Set(state.room.impVoteSuspectIds ?? []);
+        if (cur.has(pid)) cur.delete(pid);
+        else cur.add(pid);
+        state.room.impVoteSuspectIds = [...cur];
+        state.room.impVoteNoImposters = false;
+        actions.roomRerender();
+      });
+    });
+    document.getElementById("room-imp-vote-none")?.addEventListener("click", () => {
+      state.room.impVoteNoImposters = !state.room.impVoteNoImposters;
+      if (state.room.impVoteNoImposters) {
+        state.room.impVoteSuspectIds = [];
+      }
+      actions.roomRerender();
+    });
+    document.getElementById("room-imp-cast-vote")?.addEventListener("click", () => {
+      actions.roomSend({
+        type: "IMP_CAST_VOTE",
+        noImposters: Boolean(state.room.impVoteNoImposters),
+        suspectIds: state.room.impVoteNoImposters ? [] : [...(state.room.impVoteSuspectIds ?? [])]
+      });
+    });
+    document.getElementById("room-imp-lock-results")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_LOCK_RESULTS" });
+    });
+    document.getElementById("room-imp-next-round")?.addEventListener("click", () => {
+      actions.roomSend({ type: "IMP_NEXT_ROUND" });
+    });
+  }
+
+  document.getElementById("room-switch-game-btn")?.addEventListener("click", () =>
+    showRoomSwitchGameModal(state, actions)
+  );
   document.getElementById("room-play-again-btn")?.addEventListener("click", () =>
     actions.roomSend({ type: "PLAY_AGAIN" })
   );

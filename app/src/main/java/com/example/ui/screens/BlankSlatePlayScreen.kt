@@ -48,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,12 +57,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.audio.GameStingKind
+import com.example.audio.RoomChimePlayer
+import com.example.audio.RoomChimePreferences
 import com.example.data.model.BLANK_SLATE_MAX_ANSWER_LEN
 import com.example.data.model.BlankSlatePhase
 import com.example.data.model.getBlankSlateAnswerValidationError
@@ -70,6 +76,7 @@ import com.example.ui.components.BlankSlateScoreboardHud
 import com.example.ui.components.BlankSlateStandingDisplay
 import com.example.ui.components.BlankSlateStandingsBottomSheet
 import com.example.ui.components.EndRoundConfirmDialog
+import com.example.ui.components.ExactPairSparkleBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.viewmodel.BlankSlateRoundState
@@ -91,6 +98,11 @@ fun BlankSlatePlayScreen(
     onBackToHub: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val stingPlayer = remember { RoomChimePlayer() }
+    DisposableEffect(Unit) {
+        onDispose { stingPlayer.release() }
+    }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showStandingsSheet by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
@@ -353,6 +365,13 @@ fun BlankSlatePlayScreen(
 
                     BlankSlatePhase.REVIEW_ANSWERS -> {
                         item {
+                            LaunchedEffect(roundState.roundNumber, roundState.phase) {
+                                if (roundState.answerGroups.any { it.pointsEach == 3 } &&
+                                    RoomChimePreferences.isEnabled(context)
+                                ) {
+                                    stingPlayer.playGameSting(GameStingKind.BLANK_SLATE_PAIR)
+                                }
+                            }
                             val eval = roundState.liveEvaluation
                             PastelCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -429,24 +448,27 @@ fun BlankSlatePlayScreen(
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier.weight(1f)
                                                     )
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                        PastelPill(
-                                                            text = when {
-                                                                isExactPair -> "Pair · +3 pts"
-                                                                isCrowd -> "Crowd (${group.size}) · +1 pt"
-                                                                else -> "Solo · 0 pts"
-                                                            },
-                                                            containerColor = when {
-                                                                isExactPair -> MaterialTheme.colorScheme.secondary
-                                                                isCrowd -> MaterialTheme.colorScheme.primary
-                                                                else -> MaterialTheme.colorScheme.surfaceVariant
-                                                            },
-                                                            contentColor = when {
-                                                                isExactPair -> MaterialTheme.colorScheme.onSecondary
-                                                                isCrowd -> MaterialTheme.colorScheme.onPrimary
-                                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                            }
-                                                        )
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        if (isExactPair) {
+                                                            ExactPairSparkleBadge()
+                                                        } else {
+                                                            PastelPill(
+                                                                text = if (isCrowd) "Crowd (${group.size}) · +1 pt" else "Solo · 0 pts",
+                                                                containerColor = if (isCrowd) {
+                                                                    MaterialTheme.colorScheme.primary
+                                                                } else {
+                                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                                },
+                                                                contentColor = if (isCrowd) {
+                                                                    MaterialTheme.colorScheme.onPrimary
+                                                                } else {
+                                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                                }
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 FlowRow(

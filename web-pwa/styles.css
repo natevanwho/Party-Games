@@ -1307,23 +1307,31 @@ button, input, textarea, select {
 }
 
 .pink-cow-companion-banner {
-  background: linear-gradient(135deg, #FFF0F5 0%, #FFE0EC 100%);
-  border: 2px solid #E94E87;
-  border-radius: 20px;
-  padding: 12px 14px;
+  background: linear-gradient(145deg, #FFF2F6 0%, #FFD9E7 100%);
+  border: 2.5px solid #E94E87;
+  border-radius: 22px;
+  padding: 14px 14px 12px;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   color: #5C1130;
-  box-shadow: 0 6px 18px rgba(233, 78, 135, 0.16);
+  box-shadow: 0 8px 22px rgba(233, 78, 135, 0.2);
 }
 
 @media (prefers-color-scheme: dark) {
   .pink-cow-companion-banner {
-    background: linear-gradient(135deg, #471A2D 0%, #371322 100%);
+    background: linear-gradient(145deg, #4D1A30 0%, #371122 100%);
     border-color: #F48FB1;
     color: #FFE4EE;
   }
+}
+
+.pink-cow-companion-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .pink-cow-companion-tap {
@@ -1331,14 +1339,29 @@ button, input, textarea, select {
   min-width: 0;
   min-height: 48px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 6px;
   background: transparent;
   border: none;
-  padding: 0;
-  text-align: left;
+  padding: 2px 0 0;
+  text-align: center;
   cursor: pointer;
   color: inherit;
+}
+
+.pink-cow-moo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #E94E87;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
 }
 
 .pink-cow-avatar {
@@ -1346,11 +1369,11 @@ button, input, textarea, select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  animation: cow-idle-bob 2.8s ease-in-out infinite;
+  animation: cow-idle-bob 2.6s ease-in-out infinite;
 }
 
 .pink-cow-companion-banner.is-mooing .pink-cow-avatar {
-  animation: cow-moo-wiggle 0.65s ease-in-out infinite;
+  animation: cow-moo-wiggle 0.62s ease-in-out infinite;
 }
 
 .pink-cow-holder-pill {
@@ -1565,6 +1588,94 @@ button.herd-member-chip:active {
 .bs-group-card.merge-selected {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.bs-pair-sparkle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 850;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+/* Just One Canceled Stamp */
+.canceled-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 2px solid var(--danger);
+  border-radius: 6px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+  flex-shrink: 0;
+}
+
+/* Act Your Age Bracket Mascot Pill */
+.age-bracket-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--outline-variant);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+/* iOS Tap-to-Enable Sound Banner in QR Rooms */
+.ios-audio-unlock-banner {
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--primary);
+  background: color-mix(in srgb, var(--primary-container) 78%, var(--surface));
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+/* Host Switch Game Grid */
+.switch-game-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.switch-game-btn {
+  min-height: 62px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1.5px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-weight: 750;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.switch-game-btn.current {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-container) 55%, var(--surface));
 }
 
 

@@ -20,10 +20,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+import com.example.data.room.ImposterRoomPromptItem
+
 data class SetupUiState(
     val circlePlayers: List<String> = emptyList(),
     val playerNameInput: String = "",
     val imposterCount: Int = 1,
+    val isRandomImposterCount: Boolean = false,
     val selectedMode: GameMode = GameMode.WORDS,
     val selectedWordPackIds: Set<String> = emptySet(),
     val selectedQuestionPackIds: Set<String> = emptySet(),
@@ -216,14 +219,20 @@ class GameViewModel(
         _setupState.update { state ->
             val maxAllowed = state.circlePlayers.size.coerceAtLeast(1)
             val next = (state.imposterCount + 1).coerceAtMost(maxAllowed)
-            state.copy(imposterCount = next)
+            state.copy(imposterCount = next, isRandomImposterCount = false)
         }
     }
 
     fun decrementImposters() {
         _setupState.update { state ->
             val next = (state.imposterCount - 1).coerceAtLeast(0)
-            state.copy(imposterCount = next)
+            state.copy(imposterCount = next, isRandomImposterCount = false)
+        }
+    }
+
+    fun toggleRandomImposterCount() {
+        _setupState.update { state ->
+            state.copy(isRandomImposterCount = !state.isRandomImposterCount)
         }
     }
 
@@ -322,7 +331,17 @@ class GameViewModel(
             repository.recordPlayedPrompt(picked.promptKey, picked.packId)
         }
 
-        val clampedImposters = state.imposterCount.coerceIn(0, state.circlePlayers.size)
+        val clampedImposters = if (state.isRandomImposterCount) {
+            val maxCap = state.circlePlayers.size.coerceAtMost(maxOf(1, (state.circlePlayers.size + 1) / 2))
+            val roll = Random.nextDouble()
+            when {
+                roll < 0.08 -> 0
+                maxCap >= 2 && roll > 0.72 -> 2
+                else -> 1
+            }.coerceIn(0, state.circlePlayers.size)
+        } else {
+            state.imposterCount.coerceIn(0, state.circlePlayers.size)
+        }
         val imposterIndices = state.circlePlayers.indices
             .shuffled()
             .take(clampedImposters)
@@ -430,6 +449,35 @@ class GameViewModel(
             GameMode.AGE_QUESTIONS,
             GameMode.HERD_QUESTIONS,
             GameMode.BLANK_SLATE_CUES -> null
+        }
+    }
+
+    fun getSelectedImposterRoomPrompts(mode: GameMode = _setupState.value.selectedMode): List<ImposterRoomPromptItem> {
+        val state = _setupState.value
+        val selectedIds = if (mode == GameMode.WORDS) state.selectedWordPackIds else state.selectedQuestionPackIds
+        val modePacks = _allPacks.value.filter { it.mode == mode }
+        val activePacks = modePacks.filter { it.id in selectedIds }.ifEmpty { modePacks }
+        return when (mode) {
+            GameMode.WORDS -> activePacks.flatMap { pack ->
+                pack.wordItems.map { w ->
+                    ImposterRoomPromptItem(
+                        id = w.id,
+                        category = w.category,
+                        word = w.word
+                    )
+                }
+            }.distinctBy { it.word.trim().lowercase() }
+            GameMode.QUESTIONS -> activePacks.flatMap { pack ->
+                pack.questionItems.map { q ->
+                    ImposterRoomPromptItem(
+                        id = q.id,
+                        category = q.category,
+                        mainQuestion = q.mainQuestion,
+                        imposterQuestion = q.imposterQuestion
+                    )
+                }
+            }.distinctBy { it.mainQuestion.trim().lowercase() }
+            else -> emptyList()
         }
     }
 

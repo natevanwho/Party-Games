@@ -61,32 +61,33 @@ export function renderPinkCowStatusBanner({
     const audioSuspended = isMooAudioSuspended();
     return `
       <div class="pink-cow-companion-banner ${isMooing ? "is-mooing" : ""}">
+        <div class="pink-cow-companion-top">
+          <span class="pink-cow-moo-pill">${isMooing ? "MOOOOO!" : "PINK COW HOLDER"}</span>
+          <button
+            type="button"
+            class="icon-btn"
+            id="${escapeHtml(muteId)}"
+            style="color:inherit; min-width:44px; min-height:44px;"
+            aria-label="${mooEnabled ? "Mute Moo sounds" : "Unmute Moo sounds"}"
+            title="${mooEnabled ? "Moo Sounds On" : "Moo Sounds Muted"}"
+          >
+            ${mooEnabled ? svg.volumeUp : svg.volumeOff}
+          </button>
+        </div>
         <button type="button" class="pink-cow-companion-tap" id="${escapeHtml(tapId)}">
-          <span class="pink-cow-avatar">${sillyPinkCowSvg(isMooing)}</span>
-          <div style="flex:1; min-width:0;">
-            <div style="font-weight:850; font-size:15px;">
-              ${isPassAndPlay ? `${escapeHtml(pinkCowHolderName)} Has the Pink Cow!` : "You Have the Silly Pink Cow!"}
-            </div>
-            <div style="font-size:12px; opacity:0.86; font-weight:600;">
-              ${
-                audioSuspended
-                  ? "Tap cow to unlock loud moos!"
-                  : isMooing
-                  ? "MOOOOO! (Can't win yet — tap to moo again!)"
-                  : "Can't win until someone else stands out · Tap to Moo!"
-              }
-            </div>
+          <span class="pink-cow-avatar">${sillyPinkCowSvg(isMooing, 104)}</span>
+          <div style="font-weight:850; font-size:17px;">
+            ${isPassAndPlay ? `${escapeHtml(pinkCowHolderName)} Has the Pink Cow!` : "You Have the Silly Pink Cow!"}
           </div>
-        </button>
-        <button
-          type="button"
-          class="icon-btn"
-          id="${escapeHtml(muteId)}"
-          style="color:inherit; min-width:44px; min-height:44px;"
-          aria-label="${mooEnabled ? "Mute Moo sounds" : "Unmute Moo sounds"}"
-          title="${mooEnabled ? "Moo Sounds On" : "Moo Sounds Muted"}"
-        >
-          ${mooEnabled ? svg.volumeUp : svg.volumeOff}
+          <div style="font-size:13px; opacity:0.9; font-weight:650;">
+            ${
+              audioSuspended
+                ? "Tap the cow to unlock loud moos!"
+                : isMooing
+                ? "MOOOOO! (Tap cow to moo again!)"
+                : "Tap cow to moo! You can't win while holding it."
+            }
+          </div>
         </button>
       </div>
     `;

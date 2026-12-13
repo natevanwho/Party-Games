@@ -109,8 +109,12 @@ fun JustOneClueEntryScreen(
     val clue1Trim = clue1.trim()
     val clue2Trim = clue2.trim()
 
-    val clue1Error = if (clue1Trim.isNotEmpty()) getJustOneClueValidationError(clue1Trim) else null
-    val clue2Error = if (cluesRequired >= 2 && clue2Trim.isNotEmpty()) getJustOneClueValidationError(clue2Trim) else null
+    val clue1Error = if (clue1Trim.isNotEmpty()) getJustOneClueValidationError(clue1Trim, mysteryWord) else null
+    val clue2Error = if (cluesRequired >= 2 && clue2Trim.isNotEmpty()) {
+        getJustOneClueValidationError(clue2Trim, mysteryWord)
+    } else {
+        null
+    }
     val clue1Valid = clue1Trim.isNotEmpty() && clue1Error == null
     val clue2Valid = cluesRequired < 2 || (clue2Trim.isNotEmpty() && clue2Error == null)
     val twoCluesSameStem = cluesRequired >= 2 &&

@@ -81,6 +81,12 @@ import com.example.data.model.splitBlankSlateMemberFromGroup
 import com.example.data.model.splitHerdMemberFromGroup
 import com.example.data.model.validateEmpireFakeNames
 import com.example.data.model.validateWerewolfSetup
+import com.example.audio.RoomChimeType
+import com.example.audio.determineRoomChimeType
+import com.example.data.model.doesJustOneClueContainMysteryWord
+import com.example.data.room.ImposterRoomProjection
+import com.example.data.room.RoomGameType
+import com.example.data.room.RoomStateProjection
 import com.example.data.repository.GameRepository
 import com.example.data.repository.filterUnseenRemoteAgeQuestions
 import com.example.data.repository.filterUnseenRemoteBlankSlateCues
@@ -1392,5 +1398,80 @@ class GameLogicTest {
         assertNull(tieEval.winnerPlayerId)
         assertTrue(tieEval.tiebreakerTriggered)
         assertEquals(26, tieEval.nextWinTargetPoints)
+    }
+
+    @Test
+    fun `just one disallows clues containing or contained inside mystery word`() {
+        assertTrue(doesJustOneClueContainMysteryWord("Sun", "Sunflower"))
+        assertTrue(doesJustOneClueContainMysteryWord("Sunflower", "Sun"))
+        assertTrue(doesJustOneClueContainMysteryWord("Cream", "Ice Cream"))
+        assertFalse(doesJustOneClueContainMysteryWord("Desert", "Camel"))
+
+        assertNotNull(getJustOneClueValidationError("Sun", "Sunflower"))
+        assertNull(getJustOneClueValidationError("Desert", "Camel"))
+
+        val flagged = autoFlagDuplicateClues(
+            listOf(
+                JustOneClue("c1", 1, "Alice", 1, "Sun"),
+                JustOneClue("c2", 2, "Bob", 1, "Petal")
+            ),
+            mysteryWord = "Sunflower"
+        )
+        assertTrue(flagged[0].isCanceled)
+        assertFalse(flagged[1].isCanceled)
+    }
+
+    @Test
+    fun `room game type wire parsing and imposter chime transitions work cleanly`() {
+        assertEquals(RoomGameType.IMPOSTER, RoomGameType.fromWire("imposter"))
+
+        fun makeImposterState(phase: String, status: String = "PLAYING"): RoomStateProjection =
+            RoomStateProjection(
+                roomCode = "ROOM42",
+                gameType = RoomGameType.IMPOSTER,
+                status = status,
+                myPlayerId = "p1",
+                myName = "Alice",
+                mySeatIndex = 0,
+                isHost = true,
+                seats = emptyList(),
+                justOne = null,
+                actYourAge = null,
+                imposter = if (status == "LOBBY") null else ImposterRoomProjection(
+                    mode = "WORDS",
+                    phase = phase,
+                    roundNumber = 1,
+                    discussionSeconds = 90,
+                    discussionEndsAtMs = null,
+                    category = "Food",
+                    isMeImposter = false,
+                    myWord = "Pizza",
+                    myQuestion = null,
+                    secretWord = null,
+                    mainQuestion = null,
+                    imposterQuestion = null,
+                    mainQuestionRevealed = false,
+                    startingPlayerId = "p1",
+                    startingPlayerName = "Alice",
+                    isMeReady = false,
+                    mySubmittedAnswer = null,
+                    myVoteNoImposters = false,
+                    myVoteSuspectIds = emptyList(),
+                    hasVoted = false,
+                    playerStatuses = emptyList(),
+                    results = null
+                )
+            )
+
+        val lobby = makeImposterState("ROLE_VIEW", status = "LOBBY")
+        val roleView = makeImposterState("ROLE_VIEW")
+        val discussion = makeImposterState("DISCUSSION")
+        val voting = makeImposterState("VOTING")
+        val results = makeImposterState("RESULTS")
+
+        assertEquals(RoomChimeType.ACTION_READY, determineRoomChimeType(lobby, roleView))
+        assertEquals(RoomChimeType.ALL_READY, determineRoomChimeType(roleView, discussion))
+        assertEquals(RoomChimeType.ACTION_READY, determineRoomChimeType(discussion, voting))
+        assertEquals(RoomChimeType.ROUND_DONE, determineRoomChimeType(voting, results))
     }
 }
