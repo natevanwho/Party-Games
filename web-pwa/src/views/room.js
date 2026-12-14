@@ -62,6 +62,7 @@ import {
   renderCowStackHud,
   renderHerdEvaluationBannerHtml,
   renderHerdGroupCardsHtml,
+  renderPinkCowSoundSettingsRow,
   renderPinkCowStatusBanner,
   showHerdStandingsModal
 } from "./herd-mentality.js";
@@ -272,12 +273,27 @@ export function showRoomHostControlsModal(state, actions) {
     }
   }
 
+  const isHerdRoom = rs.gameType === "herd_mentality";
+  const mooControlsHtml = isHerdRoom
+    ? `
+      <div id="host-ctrl-moo-settings">
+        ${renderPinkCowSoundSettingsRow({
+          mooEnabled: state.persisted.roomConfig?.mooEnabled !== false,
+          mooStyle: state.persisted.roomConfig?.mooStyle || "mixed",
+          compact: true
+        })}
+      </div>
+      <div class="divider"></div>
+    `
+    : "";
+
   const guests = rs.seats.filter((s) => !s.isHost);
   showModal({
     title: "Host Room Controls",
     badgeHtml: `<span class="pill primary">${escapeHtml(rs.roomCode)}</span>`,
     bodyHtml: `
       ${overrideHtml ? `${overrideHtml}<div class="divider"></div>` : ""}
+      ${mooControlsHtml}
       <div style="font-weight:750; font-size:15px;">Switch Game (Same Room &amp; Players)</div>
       <div class="muted-text" style="font-size:12px;">Keep everyone connected and jump right into another game's lobby.</div>
       <button type="button" class="btn btn-outline full" id="host-switch-game-btn">${svg.shuffle} <span>Switch Game</span></button>
@@ -306,6 +322,33 @@ export function showRoomHostControlsModal(state, actions) {
       <button type="button" class="btn btn-outline flex-1" id="host-ctrl-close">Close</button>
     `,
     onMount: (root) => {
+      const bindHostModalMooControls = () => {
+        const container = root.querySelector("#host-ctrl-moo-settings");
+        if (!container) return;
+        container.querySelectorAll("[data-hm-moo-toggle]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            actions.roomToggleMoo();
+            container.innerHTML = renderPinkCowSoundSettingsRow({
+              mooEnabled: state.persisted.roomConfig?.mooEnabled !== false,
+              mooStyle: state.persisted.roomConfig?.mooStyle || "mixed",
+              compact: true
+            });
+            bindHostModalMooControls();
+          });
+        });
+        container.querySelectorAll("[data-hm-moo-style]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            actions.roomSetMooStyle(btn.getAttribute("data-hm-moo-style"));
+            container.innerHTML = renderPinkCowSoundSettingsRow({
+              mooEnabled: state.persisted.roomConfig?.mooEnabled !== false,
+              mooStyle: state.persisted.roomConfig?.mooStyle || "mixed",
+              compact: true
+            });
+            bindHostModalMooControls();
+          });
+        });
+      };
+      bindHostModalMooControls();
       document.getElementById("host-ctrl-close")?.addEventListener("click", closeModal);
       document.getElementById("host-force-review")?.addEventListener("click", () => {
         actions.roomSend({ type: "JO_FORCE_TO_REVIEW" });
@@ -791,6 +834,16 @@ function renderLobbyScreen(state) {
                   (pts) => `<button type="button" class="chip ${(state.blankSlate?.winTargetOption ?? 25) === pts ? "selected-secondary" : ""}" data-lobby-bs-target="${pts}">Goal ${pts} pts</button>`
                 )
                 .join("")}
+            </div>
+          `
+              : isHerdMentality
+              ? `
+            <div style="margin-top:8px;">
+              ${renderPinkCowSoundSettingsRow({
+                mooEnabled: state.persisted.roomConfig?.mooEnabled !== false,
+                mooStyle: state.persisted.roomConfig?.mooStyle || "mixed",
+                compact: true
+              })}
             </div>
           `
               : ""
@@ -1603,6 +1656,7 @@ function renderHerdMentalityRoomPlaying(state) {
   );
   const topLeader = sortedLeaders[0];
   const mooEnabled = state.persisted.roomConfig?.mooEnabled !== false;
+  const mooStyle = state.persisted.roomConfig?.mooStyle || "mixed";
 
   const statusHud = `
     ${renderCowStackHud({
@@ -1619,6 +1673,7 @@ function renderHerdMentalityRoomPlaying(state) {
       pinkCowHolderName: hm.pinkCowHolderName ?? "",
       isMooing: room.isMooing,
       mooEnabled,
+      mooStyle,
       isPassAndPlay: false,
       tapId: "room-hm-tap-cow",
       muteId: "room-hm-toggle-moo"
@@ -2505,6 +2560,14 @@ export function bindRoomEvents(container, state, actions) {
         actions.bsSetWinTarget(Number(btn.getAttribute("data-lobby-bs-target")))
       );
     });
+    container.querySelectorAll("[data-hm-moo-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.roomToggleMoo());
+    });
+    container.querySelectorAll("[data-hm-moo-style]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.roomSetMooStyle(btn.getAttribute("data-hm-moo-style"))
+      );
+    });
     document.getElementById("room-host-start-btn")?.addEventListener("click", () => actions.roomHostStartGame());
     return;
   }
@@ -2659,6 +2722,11 @@ export function bindRoomEvents(container, state, actions) {
     document.getElementById("room-hm-toggle-moo")?.addEventListener("click", () =>
       actions.roomToggleMoo()
     );
+    container.querySelectorAll("[data-hm-moo-style]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        actions.roomSetMooStyle(btn.getAttribute("data-hm-moo-style"))
+      );
+    });
 
     const ansInput = document.getElementById("room-hm-answer-input");
     ansInput?.addEventListener("input", (e) => {

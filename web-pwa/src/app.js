@@ -73,6 +73,7 @@ import {
 import {
   ageBracketStingKey,
   determineRoomChimeType,
+  normalizeMooStyle,
   playGameSting,
   playRandomPinkCowMoo,
   playRoomChime,
@@ -165,7 +166,8 @@ const state = {
       guestBaseUrl: "",
       soundEnabled: true,
       hapticsEnabled: true,
-      mooEnabled: true
+      mooEnabled: true,
+      mooStyle: "mixed"
     },
     werewolfVoiceConfig: {
       preferredVoiceURI: "",
@@ -636,9 +638,10 @@ function stopPinkCowMooTimer() {
 
 function triggerPinkCowMooUi(target = "room") {
   const mooAllowed = state.persisted.roomConfig?.mooEnabled !== false;
+  const mooStyle = normalizeMooStyle(state.persisted.roomConfig?.mooStyle);
   const haptics = state.persisted.roomConfig?.hapticsEnabled !== false;
   const res = mooAllowed
-    ? playRandomPinkCowMoo({ haptics })
+    ? playRandomPinkCowMoo({ style: mooStyle, haptics })
     : { played: false, durationMs: 900 };
 
   if (target === "room") state.room.isMooing = true;
@@ -3512,6 +3515,23 @@ const actions = {
       stopPinkCowMooTimer();
     }
     showToast(next ? "Pink Cow Moo sounds enabled" : "Pink Cow Moo sounds muted");
+    render();
+  },
+  roomSetMooStyle(style) {
+    const normalized = normalizeMooStyle(style);
+    state.persisted.roomConfig = {
+      ...state.persisted.roomConfig,
+      mooStyle: normalized
+    };
+    persist();
+    unlockRoomAudio();
+    const label =
+      normalized === "realistic"
+        ? "Moo style: Realistic Cows"
+        : normalized === "digital"
+          ? "Moo style: Digital Synth"
+          : "Moo style: Mixed (Real + Funny)";
+    showToast(label);
     render();
   },
   roomUnlockSoundWithFeedback() {

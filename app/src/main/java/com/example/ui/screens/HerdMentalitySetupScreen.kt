@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -44,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -56,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +66,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.PinkCowSoundPreferences
 import com.example.data.local.DEFAULT_GUEST_PWA_BASE_URL
 import com.example.data.model.ContentPack
 import com.example.data.model.HERD_MENTALITY_DEFAULT_WIN_TARGET
@@ -73,6 +77,7 @@ import com.example.ui.components.HerdMentalityHowToPlaySheet
 import com.example.ui.components.OwnDeviceHostSetupCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.PinkCowMooStyleSelector
 import com.example.ui.components.PlayStyleSelectorCard
 import com.example.ui.components.QuickAddRecentPlayersSection
 import com.example.ui.components.RoomRelaySettingsDialog
@@ -109,10 +114,13 @@ fun HerdMentalitySetupScreen(
     onPrefillHostName: () -> Unit = {},
     onOpenQrRoom: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var showGuideSheet by remember { mutableStateOf(false) }
     // QR Room is primary play style per user request, with Pass & Play fallback option
     var ownDeviceMode by remember { mutableStateOf(true) }
     var showRelayDialog by remember { mutableStateOf(false) }
+    var mooEnabled by remember { mutableStateOf(PinkCowSoundPreferences.isMooEnabled(context)) }
+    var mooStyle by remember { mutableStateOf(PinkCowSoundPreferences.getMooStyle(context)) }
 
     LaunchedEffect(ownDeviceMode, recentPlayers) {
         if (ownDeviceMode) {
@@ -481,6 +489,64 @@ fun HerdMentalitySetupScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+
+                // Pink Cow Sound Settings Card
+                item {
+                    PastelCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.herd_sound_heading),
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.herd_moo_style_heading),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = mooEnabled,
+                                    onCheckedChange = { enabled ->
+                                        mooEnabled = enabled
+                                        PinkCowSoundPreferences.setMooEnabled(context, enabled)
+                                    },
+                                    modifier = Modifier.testTag("herd_setup_moo_switch")
+                                )
+                            }
+                            if (mooEnabled) {
+                                PinkCowMooStyleSelector(
+                                    selectedStyle = mooStyle,
+                                    onSelectStyle = { nextStyle ->
+                                        mooStyle = nextStyle
+                                        PinkCowSoundPreferences.setMooStyle(context, nextStyle)
+                                    },
+                                    testTagPrefix = "herd_setup"
+                                )
+                            }
                         }
                     }
                 }

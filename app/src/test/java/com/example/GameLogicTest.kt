@@ -81,8 +81,13 @@ import com.example.data.model.splitBlankSlateMemberFromGroup
 import com.example.data.model.splitHerdMemberFromGroup
 import com.example.data.model.validateEmpireFakeNames
 import com.example.data.model.validateWerewolfSetup
+import com.example.audio.PinkCowMooCategory
+import com.example.audio.PinkCowMooPlayer
+import com.example.audio.PinkCowMooStyle
+import com.example.audio.PinkCowMooVariant
 import com.example.audio.RoomChimeType
 import com.example.audio.determineRoomChimeType
+import com.example.audio.selectPinkCowMooCandidates
 import com.example.data.model.doesJustOneClueContainMysteryWord
 import com.example.data.room.ImposterRoomProjection
 import com.example.data.room.RoomGameType
@@ -1473,5 +1478,54 @@ class GameLogicTest {
         assertEquals(RoomChimeType.ALL_READY, determineRoomChimeType(roleView, discussion))
         assertEquals(RoomChimeType.ACTION_READY, determineRoomChimeType(discussion, voting))
         assertEquals(RoomChimeType.ROUND_DONE, determineRoomChimeType(voting, results))
+    }
+
+    @Test
+    fun `pink cow moo styles filter realistic and digital variants and synthesize bounded organic pcm`() {
+        val digital = PinkCowMooVariant.entries.filter { it.category == PinkCowMooCategory.FUNNY_DIGITAL }
+        val realistic = PinkCowMooVariant.entries.filter { it.category == PinkCowMooCategory.REALISTIC_ORGANIC }
+        assertEquals(5, digital.size)
+        assertEquals(4, realistic.size)
+        assertEquals(9, PinkCowMooVariant.entries.size)
+
+        assertEquals(PinkCowMooStyle.MIXED, PinkCowMooStyle.fromWire(null))
+        assertEquals(PinkCowMooStyle.MIXED, PinkCowMooStyle.fromWire("unknown"))
+        assertEquals(PinkCowMooStyle.REALISTIC, PinkCowMooStyle.fromWire(" REALISTIC "))
+        assertEquals(PinkCowMooStyle.DIGITAL, PinkCowMooStyle.fromWire("digital"))
+
+        val mixedNoRepeat = selectPinkCowMooCandidates(
+            style = PinkCowMooStyle.MIXED,
+            lastVariant = PinkCowMooVariant.REAL_PASTURE_COW
+        )
+        assertEquals(8, mixedNoRepeat.size)
+        assertFalse(mixedNoRepeat.contains(PinkCowMooVariant.REAL_PASTURE_COW))
+
+        val realisticOnly = selectPinkCowMooCandidates(
+            style = PinkCowMooStyle.REALISTIC,
+            lastVariant = PinkCowMooVariant.DEEP_ANGUS_BULL
+        )
+        assertEquals(3, realisticOnly.size)
+        assertTrue(realisticOnly.all { it.category == PinkCowMooCategory.REALISTIC_ORGANIC })
+        assertFalse(realisticOnly.contains(PinkCowMooVariant.DEEP_ANGUS_BULL))
+
+        val digitalOnly = selectPinkCowMooCandidates(
+            style = PinkCowMooStyle.DIGITAL,
+            lastVariant = PinkCowMooVariant.CLASSIC_BARN
+        )
+        assertEquals(4, digitalOnly.size)
+        assertTrue(digitalOnly.all { it.category == PinkCowMooCategory.FUNNY_DIGITAL })
+        assertFalse(digitalOnly.contains(PinkCowMooVariant.CLASSIC_BARN))
+
+        val player = PinkCowMooPlayer()
+        try {
+            (realistic + PinkCowMooVariant.CLASSIC_BARN).forEach { variant ->
+                val pcm = player.synthesizeVariantPcm(variant)
+                assertTrue("PCM for $variant should exceed 20000 samples", pcm.size > 20_000)
+                val peak = pcm.maxOf { kotlin.math.abs(it.toInt()) }
+                assertTrue("PCM peak for $variant should be audible ($peak)", peak > 5_000)
+            }
+        } finally {
+            player.release()
+        }
     }
 }

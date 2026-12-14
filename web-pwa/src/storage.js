@@ -1,4 +1,5 @@
 import { BUILT_IN_PACKS } from "./catalog.js";
+import { normalizeMooStyle } from "./room-chime.js";
 import { DEFAULT_ROOM_RELAY_URL } from "./room-client.js";
 
 const DB_NAME = "party_games_pwa_db";
@@ -27,7 +28,8 @@ const DEFAULT_PERSISTED = {
     guestBaseUrl: "",
     soundEnabled: true,
     hapticsEnabled: true,
-    mooEnabled: true
+    mooEnabled: true,
+    mooStyle: "mixed"
   },
   werewolfVoiceConfig: {
     preferredVoiceURI: "",
@@ -179,7 +181,8 @@ function mergeDefaults(raw) {
       hapticsEnabled:
         raw?.roomConfig?.hapticsEnabled !== undefined ? Boolean(raw.roomConfig.hapticsEnabled) : true,
       mooEnabled:
-        raw?.roomConfig?.mooEnabled !== undefined ? Boolean(raw.roomConfig.mooEnabled) : true
+        raw?.roomConfig?.mooEnabled !== undefined ? Boolean(raw.roomConfig.mooEnabled) : true,
+      mooStyle: normalizeMooStyle(raw?.roomConfig?.mooStyle)
     },
     werewolfVoiceConfig: {
       preferredVoiceURI:

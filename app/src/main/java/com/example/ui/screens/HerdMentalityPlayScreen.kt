@@ -101,6 +101,7 @@ fun HerdMentalityPlayScreen(
     val scope = rememberCoroutineScope()
     val mooPlayer = remember { PinkCowMooPlayer() }
     var mooEnabled by remember { mutableStateOf(PinkCowSoundPreferences.isMooEnabled(context)) }
+    var mooStyle by remember { mutableStateOf(PinkCowSoundPreferences.getMooStyle(context)) }
     val hapticsEnabled = remember { RoomChimePreferences.isHapticsEnabled(context) }
     var isMooing by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
@@ -108,7 +109,7 @@ fun HerdMentalityPlayScreen(
 
     fun triggerInteractiveMoo() {
         if (mooEnabled) {
-            mooPlayer.playRandomMoo(context, hapticsEnabled)
+            mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
         }
         scope.launch {
             isMooing = true
@@ -127,7 +128,7 @@ fun HerdMentalityPlayScreen(
             roundState.lastEvaluation?.pinkCowChanged == true &&
             mooEnabled
         ) {
-            mooPlayer.playRandomMoo(context, hapticsEnabled)
+            mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
             isMooing = true
             delay(1600L)
             isMooing = false
@@ -143,13 +144,13 @@ fun HerdMentalityPlayScreen(
     LaunchedEffect(activeInputIsPinkHolder, mooEnabled) {
         if (activeInputIsPinkHolder && mooEnabled) {
             delay(1400L)
-            mooPlayer.playRandomMoo(context, hapticsEnabled)
+            mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
             isMooing = true
             delay(1400L)
             isMooing = false
             while (true) {
                 delay(Random.nextLong(10_000L, 20_000L))
-                mooPlayer.playRandomMoo(context, hapticsEnabled)
+                mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
                 isMooing = true
                 delay(1400L)
                 isMooing = false
@@ -283,7 +284,12 @@ fun HerdMentalityPlayScreen(
                             if (next) triggerInteractiveMoo()
                         },
                         onTapCowMoo = ::triggerInteractiveMoo,
-                        onExpandStandings = { showStandingsSheet = true }
+                        onExpandStandings = { showStandingsSheet = true },
+                        mooStyle = mooStyle,
+                        onSelectMooStyle = { nextStyle ->
+                            mooStyle = nextStyle
+                            PinkCowSoundPreferences.setMooStyle(context, nextStyle)
+                        }
                     )
                 }
 
