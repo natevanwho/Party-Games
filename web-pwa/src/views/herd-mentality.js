@@ -16,7 +16,7 @@ import {
   resolveItemAddedAtMs
 } from "../logic.js";
 import { DEFAULT_ROOM_RELAY_URL } from "../room-client.js";
-import { isMooAudioSuspended, normalizeMooStyle } from "../room-chime.js";
+import { isMooAudioSuspended } from "../room-chime.js";
 import {
   bindQuickAddRecentEvents,
   closeModal,
@@ -48,71 +48,17 @@ export function extractHerdMentalityQuestions(allPacks, selectedPackIds = null) 
   return questions;
 }
 
-const MOO_STYLE_OPTIONS = [
-  { value: "mixed", label: "Mixed", hint: "Randomly mixes realistic cows and funny digital moos." },
-  { value: "realistic", label: "Realistic", hint: "Organic throaty pasture & barn cow moos only." },
-  { value: "digital", label: "Digital", hint: "Goofy cartoon synth cow moos only." }
-];
-
-export function renderPinkCowSoundSettingsRow({
-  mooEnabled = true,
-  mooStyle = "mixed",
-  compact = false
-} = {}) {
-  const normalized = normalizeMooStyle(mooStyle);
-  const activeOption = MOO_STYLE_OPTIONS.find((opt) => opt.value === normalized) || MOO_STYLE_OPTIONS[0];
-  return `
-    <div style="display:flex; flex-direction:column; gap:${compact ? "8px" : "10px"};">
-      <div class="row-between" style="gap:8px;">
-        <div style="font-weight:750; font-size:${compact ? "14px" : "16px"};">Pink Cow Moo Sounds</div>
-        <button
-          type="button"
-          class="chip ${mooEnabled ? "selected-pink" : ""}"
-          data-hm-moo-toggle="1"
-          style="min-height:44px;"
-          aria-pressed="${mooEnabled ? "true" : "false"}"
-        >
-          ${mooEnabled ? svg.volumeUp : svg.volumeOff}
-          <span>${mooEnabled ? "Moo On" : "Muted"}</span>
-        </button>
-      </div>
-      <div class="flow-row" style="gap:8px;">
-        ${MOO_STYLE_OPTIONS.map(
-          (opt) => `
-            <button
-              type="button"
-              class="chip ${normalized === opt.value ? "selected-pink" : ""}"
-              data-hm-moo-style="${opt.value}"
-              style="min-height:44px; flex:1 1 auto; justify-content:center;"
-              aria-pressed="${normalized === opt.value ? "true" : "false"}"
-            >
-              ${escapeHtml(opt.label)}
-            </button>
-          `
-        ).join("")}
-      </div>
-      ${
-        compact
-          ? ""
-          : `<div class="muted-text" style="font-size:12px;">${escapeHtml(activeOption.hint)}</div>`
-      }
-    </div>
-  `;
-}
-
 export function renderPinkCowStatusBanner({
   isMePinkCowHolder,
   pinkCowHolderName,
   isMooing = false,
   mooEnabled = true,
-  mooStyle = "mixed",
   isPassAndPlay = false,
   tapId = "hm-tap-cow-btn",
   muteId = "hm-toggle-moo-btn"
 }) {
   if (isMePinkCowHolder) {
     const audioSuspended = isMooAudioSuspended();
-    const normalizedStyle = normalizeMooStyle(mooStyle);
     return `
       <div class="pink-cow-companion-banner ${isMooing ? "is-mooing" : ""}">
         <div class="pink-cow-companion-top">
@@ -143,27 +89,6 @@ export function renderPinkCowStatusBanner({
             }
           </div>
         </button>
-        ${
-          mooEnabled
-            ? `
-          <div class="flow-row" style="justify-content:center; gap:6px; margin-top:4px;">
-            ${MOO_STYLE_OPTIONS.map(
-              (opt) => `
-                <button
-                  type="button"
-                  class="chip ${normalizedStyle === opt.value ? "selected-pink" : ""}"
-                  data-hm-moo-style="${opt.value}"
-                  style="min-height:44px; padding:6px 12px; font-size:12px;"
-                  aria-pressed="${normalizedStyle === opt.value ? "true" : "false"}"
-                >
-                  ${escapeHtml(opt.label)}
-                </button>
-              `
-            ).join("")}
-          </div>
-        `
-            : ""
-        }
       </div>
     `;
   }
@@ -537,13 +462,6 @@ export function renderHerdMentalityScreen(state) {
                 .join("")}
             </div>
           </div>
-
-          <div class="card low">
-            ${renderPinkCowSoundSettingsRow({
-              mooEnabled: state.persisted.roomConfig?.mooEnabled !== false,
-              mooStyle: state.persisted.roomConfig?.mooStyle || "mixed"
-            })}
-          </div>
         </div>
 
         <div class="sticky-footer">
@@ -581,7 +499,6 @@ export function renderHerdMentalityScreen(state) {
   const topLeader = sortedLeaders[0];
   const pinkHolder = hm.players.find((p) => p.id === hm.pinkCowHolderId) || null;
   const mooEnabled = state.persisted.roomConfig?.mooEnabled !== false;
-  const mooStyle = normalizeMooStyle(state.persisted.roomConfig?.mooStyle);
 
   const activeHeader = (subtitle) => `
     <div class="top-header">
@@ -615,7 +532,6 @@ export function renderHerdMentalityScreen(state) {
             pinkCowHolderName: pinkHolder?.name ?? "",
             isMooing: hm.isMooing,
             mooEnabled,
-            mooStyle,
             isPassAndPlay: true
           })}
           <div class="card primary-tint" style="text-align:center; align-items:center; padding:26px 18px;">
@@ -702,7 +618,6 @@ export function renderHerdMentalityScreen(state) {
             pinkCowHolderName: pinkHolder?.name ?? "",
             isMooing: hm.isMooing,
             mooEnabled,
-            mooStyle,
             isPassAndPlay: true
           })}
           <div class="card low" style="padding:12px 14px;">
@@ -749,7 +664,6 @@ export function renderHerdMentalityScreen(state) {
             pinkCowHolderName: pinkHolder?.name ?? "",
             isMooing: hm.isMooing,
             mooEnabled,
-            mooStyle,
             isPassAndPlay: true
           })}
           ${
@@ -892,14 +806,6 @@ export function bindHerdMentalityEvents(container, state, actions) {
     container.querySelectorAll("[data-hm-pack]").forEach((btn) => {
       btn.addEventListener("click", () => actions.hmTogglePack(btn.getAttribute("data-hm-pack")));
     });
-    container.querySelectorAll("[data-hm-moo-toggle]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.roomToggleMoo());
-    });
-    container.querySelectorAll("[data-hm-moo-style]").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        actions.roomSetMooStyle(btn.getAttribute("data-hm-moo-style"))
-      );
-    });
     document.getElementById("hm-start-game")?.addEventListener("click", () => actions.hmStartGame());
     return;
   }
@@ -913,11 +819,6 @@ export function bindHerdMentalityEvents(container, state, actions) {
   });
   document.getElementById("hm-tap-cow-btn")?.addEventListener("click", () => actions.hmTriggerManualMoo());
   document.getElementById("hm-toggle-moo-btn")?.addEventListener("click", () => actions.roomToggleMoo());
-  container.querySelectorAll("[data-hm-moo-style]").forEach((btn) => {
-    btn.addEventListener("click", () =>
-      actions.roomSetMooStyle(btn.getAttribute("data-hm-moo-style"))
-    );
-  });
 
   if (hm.phase === "PASS_HANDOFF") {
     document.getElementById("hm-pass-ready")?.addEventListener("click", () => actions.hmOpenPassInput());

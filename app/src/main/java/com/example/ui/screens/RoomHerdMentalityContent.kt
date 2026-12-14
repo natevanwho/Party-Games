@@ -52,7 +52,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.audio.PinkCowMooPlayer
-import com.example.audio.PinkCowMooStyle
 import com.example.audio.PinkCowSoundPreferences
 import com.example.audio.RoomChimePreferences
 import com.example.data.model.HERD_MENTALITY_MAX_ANSWER_LEN
@@ -82,17 +81,13 @@ fun RoomHerdMentalityContent(
     onSwitchGame: () -> Unit = {},
     onEndRoom: () -> Unit,
     externalMooEnabled: Boolean? = null,
-    externalMooStyle: PinkCowMooStyle? = null,
-    onExternalMooEnabledChange: ((Boolean) -> Unit)? = null,
-    onExternalMooStyleChange: ((PinkCowMooStyle) -> Unit)? = null
+    onExternalMooEnabledChange: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mooPlayer = remember { PinkCowMooPlayer() }
     var localMooEnabled by remember { mutableStateOf(PinkCowSoundPreferences.isMooEnabled(context)) }
-    var localMooStyle by remember { mutableStateOf(PinkCowSoundPreferences.getMooStyle(context)) }
     val mooEnabled = externalMooEnabled ?: localMooEnabled
-    val mooStyle = externalMooStyle ?: localMooStyle
     val hapticsEnabled = remember { RoomChimePreferences.isHapticsEnabled(context) }
     var isMooing by remember { mutableStateOf(false) }
     var previousWasHolder by remember { mutableStateOf(false) }
@@ -101,7 +96,7 @@ fun RoomHerdMentalityContent(
 
     fun triggerInteractiveMoo() {
         if (mooEnabled) {
-            mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
+            mooPlayer.playRandomMoo(context, hapticsEnabled)
         }
         scope.launch {
             isMooing = true
@@ -114,12 +109,12 @@ fun RoomHerdMentalityContent(
         onDispose { mooPlayer.release() }
     }
 
-    // Immediate loud funny Moo when this player newly receives the Pink Cow
+    // Immediate loud Moo when this player newly receives the Pink Cow
     LaunchedEffect(hm.isMePinkCowHolder) {
         if (hm.isMePinkCowHolder && !previousWasHolder) {
             previousWasHolder = true
             if (mooEnabled) {
-                mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
+                mooPlayer.playRandomMoo(context, hapticsEnabled)
             }
             isMooing = true
             delay(1600L)
@@ -134,7 +129,7 @@ fun RoomHerdMentalityContent(
         if (hm.isMePinkCowHolder && mooEnabled && hm.phase != "SETUP") {
             while (true) {
                 delay(Random.nextLong(12_000L, 26_000L))
-                mooPlayer.playRandomMoo(context, hapticsEnabled, styleOverride = mooStyle)
+                mooPlayer.playRandomMoo(context, hapticsEnabled)
                 isMooing = true
                 delay(1500L)
                 isMooing = false
@@ -186,13 +181,7 @@ fun RoomHerdMentalityContent(
                 if (next) triggerInteractiveMoo()
             },
             onTapCowMoo = ::triggerInteractiveMoo,
-            onExpandStandings = { showStandingsSheet = true },
-            mooStyle = mooStyle,
-            onSelectMooStyle = { nextStyle ->
-                localMooStyle = nextStyle
-                PinkCowSoundPreferences.setMooStyle(context, nextStyle)
-                onExternalMooStyleChange?.invoke(nextStyle)
-            }
+            onExpandStandings = { showStandingsSheet = true }
         )
 
         // Round Prompt Card

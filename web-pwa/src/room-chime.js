@@ -340,69 +340,31 @@ export function triggerRoomHaptic(kind) {
 // ==================== PINK COW MOO SYNTHESIZER ====================
 
 export const MOO_VOICE_VARIANTS = [
-  "CLASSIC_BARN",
-  "DRAMATIC_DIVA",
-  "SQUEAKY_CALF",
-  "DOUBLE_MOO",
-  "GRUMPY_BULL"
-];
-
-export const REALISTIC_MOO_VARIANTS = [
   "REAL_PASTURE_COW",
   "LONG_MEADOW_MOO",
   "RASPY_BARN_HEIFER",
-  "DEEP_ANGUS_BULL"
+  "DEEP_ANGUS_BULL",
+  "WARM_DAIRY_COW",
+  "LOWING_HERD_CALF",
+  "DOUBLE_PASTURE_MOO"
 ];
-
-export const ALL_MOO_VARIANTS = [
-  ...MOO_VOICE_VARIANTS,
-  ...REALISTIC_MOO_VARIANTS
-];
-
-export const MOO_SOUND_STYLES = ["mixed", "realistic", "digital"];
-
-export function normalizeMooStyle(style) {
-  const clean = String(style || "").trim().toLowerCase();
-  return MOO_SOUND_STYLES.includes(clean) ? clean : "mixed";
-}
 
 export function selectNextMooVariant({
-  style = "mixed",
   lastVariant = null,
   forceVariant = null,
   randomFn = Math.random
 } = {}) {
-  if (forceVariant && ALL_MOO_VARIANTS.includes(forceVariant)) {
+  if (forceVariant && MOO_VOICE_VARIANTS.includes(forceVariant)) {
     return forceVariant;
   }
-  const normalizedStyle = normalizeMooStyle(style);
-  const pool =
-    normalizedStyle === "realistic"
-      ? REALISTIC_MOO_VARIANTS
-      : normalizedStyle === "digital"
-        ? MOO_VOICE_VARIANTS
-        : ALL_MOO_VARIANTS;
-  const nonRepeating = pool.filter((v) => v !== lastVariant);
-  const candidates = nonRepeating.length > 0 ? nonRepeating : pool;
+  const nonRepeating = MOO_VOICE_VARIANTS.filter((v) => v !== lastVariant);
+  const candidates = nonRepeating.length > 0 ? nonRepeating : MOO_VOICE_VARIANTS;
   const rawRoll = Number(randomFn());
   const clampedRoll = Number.isFinite(rawRoll) ? Math.min(0.999999, Math.max(0, rawRoll)) : 0;
   return candidates[Math.floor(clampedRoll * candidates.length)] || candidates[0];
 }
 
 let lastMooVariant = null;
-let sharedSoftClipCurve = null;
-
-function getSoftClipCurve() {
-  if (sharedSoftClipCurve) return sharedSoftClipCurve;
-  const n = 256;
-  const curve = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = (i * 2) / n - 1;
-    curve[i] = Math.tanh(2.4 * x);
-  }
-  sharedSoftClipCurve = curve;
-  return curve;
-}
 
 export function isMooAudioSuspended() {
   const ctx = getAudioContext();
@@ -436,6 +398,7 @@ function getOrganicMooParams(variant) {
         breathWeight: 0.13,
         jitterAmount: 0.014,
         midSwell: true,
+        closeTail: false,
         seed: 202
       };
     case "RASPY_BARN_HEIFER":
@@ -451,6 +414,7 @@ function getOrganicMooParams(variant) {
         breathWeight: 0.18,
         jitterAmount: 0.022,
         midSwell: false,
+        closeTail: false,
         seed: 303
       };
     case "DEEP_ANGUS_BULL":
@@ -466,7 +430,40 @@ function getOrganicMooParams(variant) {
         breathWeight: 0.16,
         jitterAmount: 0.020,
         midSwell: false,
+        closeTail: false,
         seed: 404
+      };
+    case "WARM_DAIRY_COW":
+      return {
+        durationSec: 1.54,
+        f0Start: 112,
+        f0Peak: 134,
+        f0End: 92,
+        f1Open: 425,
+        f2Open: 860,
+        f3Hz: 1800,
+        fryWeight: 0.25,
+        breathWeight: 0.14,
+        jitterAmount: 0.015,
+        midSwell: false,
+        closeTail: true,
+        seed: 505
+      };
+    case "LOWING_HERD_CALF":
+      return {
+        durationSec: 1.18,
+        f0Start: 152,
+        f0Peak: 186,
+        f0End: 128,
+        f1Open: 505,
+        f2Open: 1030,
+        f3Hz: 2100,
+        fryWeight: 0.21,
+        breathWeight: 0.17,
+        jitterAmount: 0.018,
+        midSwell: false,
+        closeTail: true,
+        seed: 606
       };
     case "REAL_PASTURE_COW":
     default:
@@ -482,6 +479,7 @@ function getOrganicMooParams(variant) {
         breathWeight: 0.14,
         jitterAmount: 0.016,
         midSwell: false,
+        closeTail: false,
         seed: 101
       };
   }
@@ -491,15 +489,7 @@ function clamp01(value) {
   return value < 0 ? 0 : value > 1 ? 1 : value;
 }
 
-/**
- * Pure organic bovine acoustic synthesizer returning Float32Array samples in [-1, 1].
- * Combines LF-style rounded glottal excitation, cycle-to-cycle pitch jitter & shimmer,
- * subharmonic vocal fry, band-passed nasal breath turbulence, 3 bovine vocal-tract formants,
- * chest warmth low-pass, and faint early barn reflections.
- */
-export function synthesizeOrganicMooSamples(variant = "REAL_PASTURE_COW", sampleRate = 24000) {
-  const sr = Math.max(8000, Number(sampleRate) || 24000);
-  const params = getOrganicMooParams(variant);
+function renderOrganicSegmentSamples(params, sr) {
   const totalSamples = Math.max(1, Math.round(params.durationSec * sr));
   const dry = new Float64Array(totalSamples);
   const rand = createSeededPrng(params.seed);
@@ -536,6 +526,7 @@ export function synthesizeOrganicMooSamples(variant = "REAL_PASTURE_COW", sample
   const r1Sq = r1 * r1;
   const r2Sq = r2 * r2;
   const r3Sq = r3 * r3;
+  const tailCloseFactor = params.closeTail ? 0.76 : 0.32;
 
   for (let i = 0; i < totalSamples; i++) {
     const u = i / totalSamples;
@@ -606,7 +597,7 @@ export function synthesizeOrganicMooSamples(variant = "REAL_PASTURE_COW", sample
 
     const openUp = clamp01((u - 0.07) / 0.17);
     const closeDown = clamp01((u - 0.72) / 0.28);
-    const mouthOpen = openUp * (1 - 0.32 * closeDown);
+    const mouthOpen = openUp * (1 - tailCloseFactor * closeDown);
 
     const curF1 = 205 + (params.f1Open - 205) * mouthOpen;
     const curF2 = 490 + (params.f2Open - 490) * mouthOpen;
@@ -668,238 +659,67 @@ export function synthesizeOrganicMooSamples(variant = "REAL_PASTURE_COW", sample
   return out;
 }
 
-function scheduleSingleMooVoice(ctx, masterOut, startAt, spec) {
-  const {
-    duration,
-    fStart,
-    fPeak,
-    fEnd,
-    f1Start,
-    f1Peak,
-    f1End,
-    f2Start,
-    f2Peak,
-    f2End,
-    vibratoHz,
-    vibratoDepthHz,
-    gainPeak
-  } = spec;
-
-  const endAt = startAt + duration;
-  const peakAt = startAt + duration * 0.34;
-
-  // Main vocal cord sawtooth + warm subharmonic
-  const osc = ctx.createOscillator();
-  osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(fStart, startAt);
-  osc.frequency.exponentialRampToValueAtTime(fPeak, peakAt);
-  osc.frequency.exponentialRampToValueAtTime(fEnd, endAt);
-
-  const subOsc = ctx.createOscillator();
-  subOsc.type = "triangle";
-  subOsc.frequency.setValueAtTime(fStart * 0.5, startAt);
-  subOsc.frequency.exponentialRampToValueAtTime(fPeak * 0.5, peakAt);
-  subOsc.frequency.exponentialRampToValueAtTime(fEnd * 0.5, endAt);
-
-  // Subtle barnyard vibrato
-  const vib = ctx.createOscillator();
-  const vibGain = ctx.createGain();
-  vib.type = "sine";
-  vib.frequency.setValueAtTime(vibratoHz, startAt);
-  vibGain.gain.setValueAtTime(vibratoDepthHz, startAt);
-  vib.connect(vibGain);
-  vibGain.connect(osc.frequency);
-
-  // Dual vocal-tract formants: "Mmm" -> "ooo" -> "uh"
-  const f1 = ctx.createBiquadFilter();
-  f1.type = "bandpass";
-  f1.Q.setValueAtTime(4.2, startAt);
-  f1.frequency.setValueAtTime(f1Start, startAt);
-  f1.frequency.exponentialRampToValueAtTime(f1Peak, peakAt);
-  f1.frequency.exponentialRampToValueAtTime(f1End, endAt);
-
-  const f2 = ctx.createBiquadFilter();
-  f2.type = "bandpass";
-  f2.Q.setValueAtTime(6.0, startAt);
-  f2.frequency.setValueAtTime(f2Start, startAt);
-  f2.frequency.exponentialRampToValueAtTime(f2Peak, peakAt);
-  f2.frequency.exponentialRampToValueAtTime(f2End, endAt);
-
-  const f1Gain = ctx.createGain();
-  f1Gain.gain.setValueAtTime(1.5, startAt);
-  const f2Gain = ctx.createGain();
-  f2Gain.gain.setValueAtTime(0.85, startAt);
-  const subGain = ctx.createGain();
-  subGain.gain.setValueAtTime(0.42, startAt);
-
-  // Warm nasal chest drive + envelope
-  const shaper = ctx.createWaveShaper();
-  shaper.curve = getSoftClipCurve();
-  shaper.oversample = "2x";
-
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, startAt);
-  env.gain.linearRampToValueAtTime(gainPeak, startAt + Math.min(0.11, duration * 0.14));
-  env.gain.setValueAtTime(gainPeak * 0.92, startAt + duration * 0.72);
-  env.gain.exponentialRampToValueAtTime(0.0001, endAt);
-
-  osc.connect(f1);
-  osc.connect(f2);
-  f1.connect(f1Gain);
-  f2.connect(f2Gain);
-  f1Gain.connect(shaper);
-  f2Gain.connect(shaper);
-  subOsc.connect(subGain);
-  subGain.connect(shaper);
-
-  shaper.connect(env);
-  env.connect(masterOut);
-
-  osc.start(startAt);
-  subOsc.start(startAt);
-  vib.start(startAt);
-  osc.stop(endAt + 0.04);
-  subOsc.stop(endAt + 0.04);
-  vib.stop(endAt + 0.04);
-}
-
-function getMooSpec(variant) {
-  switch (variant) {
-    case "DRAMATIC_DIVA":
-      return [
-        {
-          offset: 0,
-          duration: 1.55,
-          fStart: 138,
-          fPeak: 176,
-          fEnd: 112,
-          f1Start: 320,
-          f1Peak: 510,
-          f1End: 380,
-          f2Start: 700,
-          f2Peak: 1020,
-          f2End: 760,
-          vibratoHz: 6.2,
-          vibratoDepthHz: 9,
-          gainPeak: 0.95
-        }
-      ];
-    case "SQUEAKY_CALF":
-      return [
-        {
-          offset: 0,
-          duration: 0.88,
-          fStart: 190,
-          fPeak: 238,
-          fEnd: 170,
-          f1Start: 420,
-          f1Peak: 660,
-          f1End: 480,
-          f2Start: 920,
-          f2Peak: 1250,
-          f2End: 980,
-          vibratoHz: 7.0,
-          vibratoDepthHz: 7,
-          gainPeak: 0.9
-        }
-      ];
-    case "DOUBLE_MOO":
-      return [
-        {
-          offset: 0,
-          duration: 0.42,
-          fStart: 130,
-          fPeak: 158,
-          fEnd: 124,
-          f1Start: 310,
-          f1Peak: 470,
-          f1End: 360,
-          f2Start: 690,
-          f2Peak: 920,
-          f2End: 740,
-          vibratoHz: 5.0,
-          vibratoDepthHz: 4,
-          gainPeak: 0.88
-        },
-        {
-          offset: 0.56,
-          duration: 1.05,
-          fStart: 126,
-          fPeak: 162,
-          fEnd: 102,
-          f1Start: 320,
-          f1Peak: 495,
-          f1End: 350,
-          f2Start: 710,
-          f2Peak: 960,
-          f2End: 720,
-          vibratoHz: 5.5,
-          vibratoDepthHz: 6,
-          gainPeak: 0.95
-        }
-      ];
-    case "GRUMPY_BULL":
-      return [
-        {
-          offset: 0,
-          duration: 1.4,
-          fStart: 94,
-          fPeak: 112,
-          fEnd: 78,
-          f1Start: 250,
-          f1Peak: 390,
-          f1End: 290,
-          f2Start: 580,
-          f2Peak: 800,
-          f2End: 600,
-          vibratoHz: 4.1,
-          vibratoDepthHz: 5,
-          gainPeak: 0.98
-        }
-      ];
-    case "CLASSIC_BARN":
-    default:
-      return [
-        {
-          offset: 0,
-          duration: 1.15,
-          fStart: 124,
-          fPeak: 152,
-          fEnd: 108,
-          f1Start: 300,
-          f1Peak: 480,
-          f1End: 360,
-          f2Start: 670,
-          f2Peak: 930,
-          f2End: 730,
-          vibratoHz: 4.8,
-          vibratoDepthHz: 5,
-          gainPeak: 0.95
-        }
-      ];
+/**
+ * Pure organic bovine acoustic synthesizer returning Float32Array samples in [-1, 1].
+ */
+export function synthesizeOrganicMooSamples(variant = "REAL_PASTURE_COW", sampleRate = 24000) {
+  const sr = Math.max(8000, Number(sampleRate) || 24000);
+  if (variant === "DOUBLE_PASTURE_MOO") {
+    const first = renderOrganicSegmentSamples(
+      {
+        durationSec: 0.56,
+        f0Start: 104,
+        f0Peak: 130,
+        f0End: 116,
+        f1Open: 395,
+        f2Open: 815,
+        f3Hz: 1720,
+        fryWeight: 0.30,
+        breathWeight: 0.16,
+        jitterAmount: 0.017,
+        midSwell: false,
+        closeTail: true,
+        seed: 707
+      },
+      sr
+    );
+    const gapSamples = Math.round(0.18 * sr);
+    const second = renderOrganicSegmentSamples(
+      {
+        durationSec: 1.24,
+        f0Start: 114,
+        f0Peak: 138,
+        f0End: 88,
+        f1Open: 420,
+        f2Open: 865,
+        f3Hz: 1790,
+        fryWeight: 0.28,
+        breathWeight: 0.14,
+        jitterAmount: 0.016,
+        midSwell: false,
+        closeTail: false,
+        seed: 708
+      },
+      sr
+    );
+    const joined = new Float32Array(first.length + gapSamples + second.length);
+    joined.set(first, 0);
+    joined.set(second, first.length + gapSamples);
+    return joined;
   }
+  return renderOrganicSegmentSamples(getOrganicMooParams(variant), sr);
 }
 
-export function playRandomPinkCowMoo({
-  forceVariant = null,
-  style = "mixed",
-  haptics = true
-} = {}) {
+export function playRandomPinkCowMoo({ forceVariant = null, haptics = true } = {}) {
   const variant = selectNextMooVariant({
-    style,
     lastVariant: lastMooVariant,
     forceVariant
   });
   lastMooVariant = variant;
 
-  const isRealistic = REALISTIC_MOO_VARIANTS.includes(variant);
-  const organicParams = isRealistic ? getOrganicMooParams(variant) : null;
-  const segments = isRealistic ? null : getMooSpec(variant);
-  const durationMs = isRealistic
-    ? Math.round((organicParams.durationSec + 0.06) * 1000)
-    : Math.round(
-        segments.reduce((best, s) => Math.max(best, (s.offset + s.duration) * 1000), 900)
-      );
+  const bufferSr = 24000;
+  const pcm = synthesizeOrganicMooSamples(variant, bufferSr);
+  const durationMs = Math.round((pcm.length / bufferSr) * 1000);
 
   if (haptics) {
     triggerRoomHaptic("pink_cow_moo");
@@ -924,25 +744,16 @@ export function playRandomPinkCowMoo({
       compressor.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      const tBase = ctx.currentTime + 0.02;
-      if (isRealistic) {
-        const bufferSr = 24000;
-        const pcm = synthesizeOrganicMooSamples(variant, bufferSr);
-        const audioBuffer = ctx.createBuffer(1, pcm.length, bufferSr);
-        if (typeof audioBuffer.copyToChannel === "function") {
-          audioBuffer.copyToChannel(pcm, 0);
-        } else {
-          audioBuffer.getChannelData(0).set(pcm);
-        }
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.connect(compressor);
-        source.start(tBase);
+      const audioBuffer = ctx.createBuffer(1, pcm.length, bufferSr);
+      if (typeof audioBuffer.copyToChannel === "function") {
+        audioBuffer.copyToChannel(pcm, 0);
       } else {
-        for (const seg of segments) {
-          scheduleSingleMooVoice(ctx, compressor, tBase + seg.offset, seg);
-        }
+        audioBuffer.getChannelData(0).set(pcm);
       }
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(compressor);
+      source.start(ctx.currentTime + 0.02);
     } catch {
       // Ignore Web Audio graph error on restricted environments
     }

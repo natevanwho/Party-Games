@@ -71,7 +71,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.audio.PinkCowMooStyle
 
 data class HerdStandingDisplay(
     val id: String,
@@ -365,76 +364,6 @@ fun CowTokenIcon(
     }
 }
 
-@Composable
-fun PinkCowMooStyleSelector(
-    selectedStyle: PinkCowMooStyle,
-    onSelectStyle: (PinkCowMooStyle) -> Unit,
-    testTagPrefix: String,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PinkCowMooStyle.entries.forEach { style ->
-                val isSelected = style == selectedStyle
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        }
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectStyle(style) }
-                        .testTag("${testTagPrefix}_moo_style_${style.wireValue}")
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = style.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-        if (!compact) {
-            Text(
-                text = selectedStyle.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HerdCowStackHud(
@@ -449,9 +378,7 @@ fun HerdCowStackHud(
     onToggleMooSound: () -> Unit,
     onTapCowMoo: () -> Unit,
     onExpandStandings: () -> Unit,
-    modifier: Modifier = Modifier,
-    mooStyle: PinkCowMooStyle = PinkCowMooStyle.MIXED,
-    onSelectMooStyle: ((PinkCowMooStyle) -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -532,15 +459,6 @@ fun HerdCowStackHud(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f)
                         )
-                        if (mooEnabled && onSelectMooStyle != null) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            PinkCowMooStyleSelector(
-                                selectedStyle = mooStyle,
-                                onSelectStyle = onSelectMooStyle,
-                                testTagPrefix = "herd_hud",
-                                compact = true
-                            )
-                        }
                     }
                 }
             }

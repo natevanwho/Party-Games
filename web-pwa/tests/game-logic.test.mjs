@@ -83,13 +83,9 @@ import {
   relayHttpToWsUrl
 } from "../src/room-client.js";
 import {
-  ALL_MOO_VARIANTS,
-  MOO_SOUND_STYLES,
   MOO_VOICE_VARIANTS,
-  REALISTIC_MOO_VARIANTS,
   determineRoomChimeType,
   isWebHapticsSupported,
-  normalizeMooStyle,
   selectNextMooVariant,
   synthesizeOrganicMooSamples,
   triggerRoomHaptic
@@ -836,7 +832,7 @@ test("herd mentality fuzzy grouping, merge/split, scoring, pink cow blocker, tie
   assert.equal(tieEval.tiebreakerTriggered, true);
   assert.equal(tieEval.nextWinTargetCows, 9);
 
-  assert.equal(MOO_VOICE_VARIANTS.length, 5);
+  assert.equal(MOO_VOICE_VARIANTS.length, 7);
 
   const hmLobby = { roomCode: "MOOO", status: "LOBBY", gameType: "herd_mentality", seats: [] };
   const hmWrite = {
@@ -1054,44 +1050,39 @@ test("werewolf voice ranking filters robotic novelty voices, prefers natural App
   assert.equal(explicit?.name, "Samantha");
 });
 
-test("pink cow moo engine mixes funny digital and realistic organic voices and persists mooStyle", async () => {
+test("pink cow realistic moo engine provides 7 non-repeating organic voices and no style toggle", async () => {
   const persisted = await loadPersistedData();
   assert.equal(persisted.roomConfig.mooEnabled, true);
-  assert.equal(persisted.roomConfig.mooStyle, "mixed");
+  assert.equal(persisted.roomConfig.mooStyle, undefined);
 
-  assert.equal(MOO_VOICE_VARIANTS.length, 5);
-  assert.equal(REALISTIC_MOO_VARIANTS.length, 4);
-  assert.equal(ALL_MOO_VARIANTS.length, 9);
-  assert.deepEqual(MOO_SOUND_STYLES, ["mixed", "realistic", "digital"]);
+  assert.equal(MOO_VOICE_VARIANTS.length, 7);
+  assert.deepEqual(MOO_VOICE_VARIANTS, [
+    "REAL_PASTURE_COW",
+    "LONG_MEADOW_MOO",
+    "RASPY_BARN_HEIFER",
+    "DEEP_ANGUS_BULL",
+    "WARM_DAIRY_COW",
+    "LOWING_HERD_CALF",
+    "DOUBLE_PASTURE_MOO"
+  ]);
 
-  assert.equal(normalizeMooStyle("REALISTIC"), "realistic");
-  assert.equal(normalizeMooStyle("digital"), "digital");
-  assert.equal(normalizeMooStyle("invalid"), "mixed");
-
-  for (let roll = 0; roll < 1; roll += 0.1) {
-    const pickedReal = selectNextMooVariant({
-      style: "realistic",
-      lastVariant: "DEEP_ANGUS_BULL",
-      randomFn: () => roll
-    });
-    assert.ok(REALISTIC_MOO_VARIANTS.includes(pickedReal));
-    assert.notEqual(pickedReal, "DEEP_ANGUS_BULL");
-
-    const pickedDigital = selectNextMooVariant({
-      style: "digital",
-      lastVariant: "CLASSIC_BARN",
-      randomFn: () => roll
-    });
-    assert.ok(MOO_VOICE_VARIANTS.includes(pickedDigital));
-    assert.notEqual(pickedDigital, "CLASSIC_BARN");
+  for (const previous of MOO_VOICE_VARIANTS) {
+    for (let roll = 0; roll < 1; roll += 0.1) {
+      const picked = selectNextMooVariant({
+        lastVariant: previous,
+        randomFn: () => roll
+      });
+      assert.ok(MOO_VOICE_VARIANTS.includes(picked));
+      assert.notEqual(picked, previous);
+    }
   }
 
   assert.equal(
-    selectNextMooVariant({ style: "digital", forceVariant: "REAL_PASTURE_COW" }),
-    "REAL_PASTURE_COW"
+    selectNextMooVariant({ lastVariant: "REAL_PASTURE_COW", forceVariant: "DOUBLE_PASTURE_MOO" }),
+    "DOUBLE_PASTURE_MOO"
   );
 
-  for (const variant of REALISTIC_MOO_VARIANTS) {
+  for (const variant of MOO_VOICE_VARIANTS) {
     const samples = synthesizeOrganicMooSamples(variant, 24000);
     assert.ok(samples instanceof Float32Array);
     assert.ok(samples.length > 24000, `${variant} should be longer than 1s`);

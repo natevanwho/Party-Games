@@ -23,74 +23,29 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-enum class PinkCowMooCategory {
-    FUNNY_DIGITAL,
-    REALISTIC_ORGANIC
+enum class PinkCowMooVariant(val label: String) {
+    REAL_PASTURE_COW("Pasture Cow Moo"),
+    LONG_MEADOW_MOO("Long Meadow Moo"),
+    RASPY_BARN_HEIFER("Raspy Barn Cow"),
+    DEEP_ANGUS_BULL("Deep Angus Bull"),
+    WARM_DAIRY_COW("Warm Dairy Cow"),
+    LOWING_HERD_CALF("Lowing Herd Calf"),
+    DOUBLE_PASTURE_MOO("Double Pasture Moo")
 }
 
-enum class PinkCowMooStyle(
-    val wireValue: String,
-    val label: String,
-    val description: String
-) {
-    MIXED(
-        wireValue = "mixed",
-        label = "Mixed",
-        description = "Randomly mixes realistic cows and funny digital moos"
-    ),
-    REALISTIC(
-        wireValue = "realistic",
-        label = "Realistic",
-        description = "Organic throaty pasture & barn cow moos only"
-    ),
-    DIGITAL(
-        wireValue = "digital",
-        label = "Digital",
-        description = "Goofy cartoon synth cow moos only"
-    );
-
-    companion object {
-        fun fromWire(value: String?): PinkCowMooStyle =
-            entries.firstOrNull { it.wireValue.equals(value?.trim(), ignoreCase = true) } ?: MIXED
-    }
-}
-
-enum class PinkCowMooVariant(
-    val label: String,
-    val category: PinkCowMooCategory
-) {
-    CLASSIC_BARN("Classic Barn Moo", PinkCowMooCategory.FUNNY_DIGITAL),
-    DRAMATIC_DIVA("Dramatic Diva Moo", PinkCowMooCategory.FUNNY_DIGITAL),
-    SQUEAKY_CALF("Squeaky Calf Moo", PinkCowMooCategory.FUNNY_DIGITAL),
-    DOUBLE_MOO("Double Moo-Moo", PinkCowMooCategory.FUNNY_DIGITAL),
-    GRUMPY_BULL("Grumpy Bull Moo", PinkCowMooCategory.FUNNY_DIGITAL),
-    REAL_PASTURE_COW("Pasture Cow Moo", PinkCowMooCategory.REALISTIC_ORGANIC),
-    LONG_MEADOW_MOO("Long Meadow Moo", PinkCowMooCategory.REALISTIC_ORGANIC),
-    RASPY_BARN_HEIFER("Raspy Barn Cow", PinkCowMooCategory.REALISTIC_ORGANIC),
-    DEEP_ANGUS_BULL("Deep Angus Bull", PinkCowMooCategory.REALISTIC_ORGANIC)
-}
-
-fun selectPinkCowMooCandidates(
-    style: PinkCowMooStyle,
-    lastVariant: PinkCowMooVariant? = null
-): List<PinkCowMooVariant> {
-    val pool = when (style) {
-        PinkCowMooStyle.MIXED -> PinkCowMooVariant.entries
-        PinkCowMooStyle.REALISTIC -> PinkCowMooVariant.entries.filter {
-            it.category == PinkCowMooCategory.REALISTIC_ORGANIC
-        }
-        PinkCowMooStyle.DIGITAL -> PinkCowMooVariant.entries.filter {
-            it.category == PinkCowMooCategory.FUNNY_DIGITAL
-        }
-    }
-    val nonRepeating = pool.filter { it != lastVariant }
-    return nonRepeating.ifEmpty { pool }
+fun selectNextPinkCowMooVariant(
+    lastVariant: PinkCowMooVariant? = null,
+    randomIndex: (Int) -> Int = { size -> Random.nextInt(size) }
+): PinkCowMooVariant {
+    val all = PinkCowMooVariant.entries
+    val candidates = all.filter { it != lastVariant }.ifEmpty { all }
+    val idx = randomIndex(candidates.size).coerceIn(0, candidates.lastIndex)
+    return candidates[idx]
 }
 
 object PinkCowSoundPreferences {
     private const val PREFS_NAME = "party_games_prefs"
     private const val KEY_PINK_COW_MOO_ENABLED = "pink_cow_moo_enabled"
-    private const val KEY_PINK_COW_MOO_STYLE = "pink_cow_moo_style"
 
     fun isMooEnabled(context: Context): Boolean =
         context.applicationContext
@@ -104,29 +59,13 @@ object PinkCowSoundPreferences {
             .putBoolean(KEY_PINK_COW_MOO_ENABLED, enabled)
             .apply()
     }
-
-    fun getMooStyle(context: Context): PinkCowMooStyle {
-        val raw = context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_PINK_COW_MOO_STYLE, PinkCowMooStyle.MIXED.wireValue)
-        return PinkCowMooStyle.fromWire(raw)
-    }
-
-    fun setMooStyle(context: Context, style: PinkCowMooStyle) {
-        context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_PINK_COW_MOO_STYLE, style.wireValue)
-            .apply()
-    }
 }
 
 /**
- * Dual-engine Pink Cow moo generator for Android AudioTrack:
- * - Preserves the 5 comedic digital formant-synth variants.
- * - Adds 4 realistic organic cow voices using glottal pulse shaping, cycle-to-cycle jitter/shimmer,
- *   subharmonic vocal fry, band-passed nasal breath turbulence, 3-formant bovine vocal-tract curves,
- *   and early-reflection barn airiness without external audio files.
+ * Realistic organic Pink Cow moo synthesizer for Android AudioTrack.
+ * Produces 7 distinct bovine voices using LF-style glottal pulse shaping, cycle-to-cycle
+ * pitch jitter and shimmer, subharmonic vocal fry, band-passed nasal breath turbulence,
+ * 3-formant bovine vocal-tract trajectories, and early barn reflections without external files.
  */
 class PinkCowMooPlayer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -140,12 +79,9 @@ class PinkCowMooPlayer {
     fun playRandomMoo(
         context: Context? = null,
         hapticsEnabled: Boolean = true,
-        styleOverride: PinkCowMooStyle? = null,
         onStarted: ((PinkCowMooVariant) -> Unit)? = null
     ): PinkCowMooVariant {
-        val style = styleOverride ?: context?.let(PinkCowSoundPreferences::getMooStyle) ?: PinkCowMooStyle.MIXED
-        val candidates = selectPinkCowMooCandidates(style, lastVariant)
-        val chosen = candidates[Random.nextInt(candidates.size)]
+        val chosen = selectNextPinkCowMooVariant(lastVariant)
         lastVariant = chosen
         playMoo(chosen, context, hapticsEnabled)
         onStarted?.invoke(chosen)
@@ -190,76 +126,6 @@ class PinkCowMooPlayer {
 
     internal fun synthesizeVariantPcm(variant: PinkCowMooVariant): ShortArray {
         return when (variant) {
-            PinkCowMooVariant.CLASSIC_BARN -> renderSingleMoo(
-                durationSec = 1.32,
-                f0Start = 136.0,
-                f0Peak = 172.0,
-                f0End = 112.0,
-                vibratoRate = 5.4,
-                vibratoDepth = 4.2,
-                f1Hz = 410.0,
-                f2Hz = 860.0,
-                drive = 2.2
-            )
-            PinkCowMooVariant.DRAMATIC_DIVA -> renderSingleMoo(
-                durationSec = 1.50,
-                f0Start = 148.0,
-                f0Peak = 236.0,
-                f0End = 118.0,
-                vibratoRate = 6.8,
-                vibratoDepth = 7.5,
-                f1Hz = 480.0,
-                f2Hz = 990.0,
-                drive = 2.4
-            )
-            PinkCowMooVariant.SQUEAKY_CALF -> renderSingleMoo(
-                durationSec = 0.88,
-                f0Start = 235.0,
-                f0Peak = 295.0,
-                f0End = 198.0,
-                vibratoRate = 7.2,
-                vibratoDepth = 6.0,
-                f1Hz = 560.0,
-                f2Hz = 1180.0,
-                drive = 2.0
-            )
-            PinkCowMooVariant.DOUBLE_MOO -> {
-                val first = renderSingleMoo(
-                    durationSec = 0.44,
-                    f0Start = 152.0,
-                    f0Peak = 198.0,
-                    f0End = 165.0,
-                    vibratoRate = 6.0,
-                    vibratoDepth = 3.5,
-                    f1Hz = 440.0,
-                    f2Hz = 920.0,
-                    drive = 2.3
-                )
-                val gap = ShortArray((0.12 * sampleRate).roundToInt())
-                val second = renderSingleMoo(
-                    durationSec = 0.92,
-                    f0Start = 140.0,
-                    f0Peak = 186.0,
-                    f0End = 108.0,
-                    vibratoRate = 5.5,
-                    vibratoDepth = 5.5,
-                    f1Hz = 415.0,
-                    f2Hz = 870.0,
-                    drive = 2.3
-                )
-                first + gap + second
-            }
-            PinkCowMooVariant.GRUMPY_BULL -> renderSingleMoo(
-                durationSec = 1.42,
-                f0Start = 96.0,
-                f0Peak = 116.0,
-                f0End = 78.0,
-                vibratoRate = 4.6,
-                vibratoDepth = 4.5,
-                f1Hz = 340.0,
-                f2Hz = 730.0,
-                drive = 2.7
-            )
             PinkCowMooVariant.REAL_PASTURE_COW -> renderOrganicCowPcm(
                 durationSec = 1.65,
                 f0Start = 106.0,
@@ -272,6 +138,7 @@ class PinkCowMooPlayer {
                 breathWeight = 0.14,
                 jitterAmount = 0.016,
                 midSwell = false,
+                closeTail = false,
                 seed = 101
             )
             PinkCowMooVariant.LONG_MEADOW_MOO -> renderOrganicCowPcm(
@@ -286,6 +153,7 @@ class PinkCowMooPlayer {
                 breathWeight = 0.13,
                 jitterAmount = 0.014,
                 midSwell = true,
+                closeTail = false,
                 seed = 202
             )
             PinkCowMooVariant.RASPY_BARN_HEIFER -> renderOrganicCowPcm(
@@ -300,6 +168,7 @@ class PinkCowMooPlayer {
                 breathWeight = 0.18,
                 jitterAmount = 0.022,
                 midSwell = false,
+                closeTail = false,
                 seed = 303
             )
             PinkCowMooVariant.DEEP_ANGUS_BULL -> renderOrganicCowPcm(
@@ -314,95 +183,73 @@ class PinkCowMooPlayer {
                 breathWeight = 0.16,
                 jitterAmount = 0.020,
                 midSwell = false,
+                closeTail = false,
                 seed = 404
             )
-        }
-    }
-
-    private fun renderSingleMoo(
-        durationSec: Double,
-        f0Start: Double,
-        f0Peak: Double,
-        f0End: Double,
-        vibratoRate: Double,
-        vibratoDepth: Double,
-        f1Hz: Double,
-        f2Hz: Double,
-        drive: Double
-    ): ShortArray {
-        val totalSamples = (durationSec * sampleRate).roundToInt().coerceAtLeast(1)
-        val raw = DoubleArray(totalSamples)
-
-        // Two-pole biquad formant filters for warm vocal 'M -> OOO -> uh' shaping
-        var phase = 0.0
-        var lpY1 = 0.0
-        var f1y1 = 0.0
-        var f1y2 = 0.0
-        var f2y1 = 0.0
-        var f2y2 = 0.0
-
-        val peakPoint = 0.28
-        for (i in 0 until totalSamples) {
-            val u = i.toDouble() / totalSamples
-            val t = i.toDouble() / sampleRate
-
-            // Smooth pitch arch: rise from closed nasal start to peak, then droop at tail
-            val baseF0 = if (u < peakPoint) {
-                val p = u / peakPoint
-                f0Start + (f0Peak - f0Start) * sin(p * PI * 0.5)
-            } else {
-                val p = (u - peakPoint) / (1.0 - peakPoint)
-                f0Peak + (f0End - f0Peak) * (p * p * (3.0 - 2.0 * p))
+            PinkCowMooVariant.WARM_DAIRY_COW -> renderOrganicCowPcm(
+                durationSec = 1.54,
+                f0Start = 112.0,
+                f0Peak = 134.0,
+                f0End = 92.0,
+                f1Open = 425.0,
+                f2Open = 860.0,
+                f3Hz = 1800.0,
+                fryWeight = 0.25,
+                breathWeight = 0.14,
+                jitterAmount = 0.015,
+                midSwell = false,
+                closeTail = true,
+                seed = 505
+            )
+            PinkCowMooVariant.LOWING_HERD_CALF -> renderOrganicCowPcm(
+                durationSec = 1.18,
+                f0Start = 152.0,
+                f0Peak = 186.0,
+                f0End = 128.0,
+                f1Open = 505.0,
+                f2Open = 1030.0,
+                f3Hz = 2100.0,
+                fryWeight = 0.21,
+                breathWeight = 0.17,
+                jitterAmount = 0.018,
+                midSwell = false,
+                closeTail = true,
+                seed = 606
+            )
+            PinkCowMooVariant.DOUBLE_PASTURE_MOO -> {
+                val first = renderOrganicCowPcm(
+                    durationSec = 0.56,
+                    f0Start = 104.0,
+                    f0Peak = 130.0,
+                    f0End = 116.0,
+                    f1Open = 395.0,
+                    f2Open = 815.0,
+                    f3Hz = 1720.0,
+                    fryWeight = 0.30,
+                    breathWeight = 0.16,
+                    jitterAmount = 0.017,
+                    midSwell = false,
+                    closeTail = true,
+                    seed = 707
+                )
+                val gap = ShortArray((0.18 * sampleRate).roundToInt())
+                val second = renderOrganicCowPcm(
+                    durationSec = 1.24,
+                    f0Start = 114.0,
+                    f0Peak = 138.0,
+                    f0End = 88.0,
+                    f1Open = 420.0,
+                    f2Open = 865.0,
+                    f3Hz = 1790.0,
+                    fryWeight = 0.28,
+                    breathWeight = 0.14,
+                    jitterAmount = 0.016,
+                    midSwell = false,
+                    closeTail = false,
+                    seed = 708
+                )
+                first + gap + second
             }
-            val vibRamp = ((u - 0.15) / 0.35).coerceIn(0.0, 1.0)
-            val instF0 = baseF0 + vibRamp * vibratoDepth * sin(2.0 * PI * vibratoRate * t)
-
-            phase = (phase + instF0 / sampleRate) % 1.0
-            // Rich glottal-like sawtooth + sub-octave buzz
-            val saw = 2.0 * phase - 1.0
-            val pulse = if (phase < 0.32) 0.55 else -0.30
-            val glottal = 0.65 * saw + 0.35 * pulse
-
-            // Mouth opening: nasal 'Mmm' for first 14%, then open 'ooo' vowel
-            val mouthOpen = ((u - 0.10) / 0.16).coerceIn(0.0, 1.0)
-            val curF1 = 270.0 + (f1Hz - 270.0) * mouthOpen
-            val curF2 = 620.0 + (f2Hz - 620.0) * mouthOpen
-
-            // Resonant formant filters (simple damped 2nd-order resonators)
-            val r1 = exp(-PI * 75.0 / sampleRate)
-            val a11 = -2.0 * r1 * cos(2.0 * PI * curF1 / sampleRate)
-            val a12 = r1 * r1
-            val f1Out = glottal - a11 * f1y1 - a12 * f1y2
-            f1y2 = f1y1
-            f1y1 = f1Out
-
-            val r2 = exp(-PI * 110.0 / sampleRate)
-            val a21 = -2.0 * r2 * cos(2.0 * PI * curF2 / sampleRate)
-            val a22 = r2 * r2
-            val f2Out = glottal - a21 * f2y1 - a22 * f2y2
-            f2y2 = f2y1
-            f2y1 = f2Out
-
-            // Gentle low-pass warm chest tone
-            val alpha = 0.12
-            lpY1 += alpha * (glottal - lpY1)
-
-            val vowelMix = (0.34 * lpY1) + (0.045 * f1Out) + (0.018 * mouthOpen * f2Out)
-
-            // Envelope: soft attack, full body, natural trailing release
-            val attack = (u / 0.06).coerceIn(0.0, 1.0)
-            val release = ((1.0 - u) / 0.14).coerceIn(0.0, 1.0)
-            val env = attack * release * (0.85 + 0.15 * mouthOpen)
-
-            raw[i] = vowelMix * env
-        }
-
-        // Normalize & soft-saturate for loud, unmistakable living-room volume without harsh clipping
-        val peak = raw.maxOfOrNull { abs(it) }?.coerceAtLeast(1e-6) ?: 1.0
-        return ShortArray(totalSamples) { i ->
-            val norm = (raw[i] / peak) * drive
-            val shaped = tanh(norm) * 0.96
-            (shaped * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
 
@@ -411,7 +258,7 @@ class PinkCowMooPlayer {
      * 1) Rounded LF-style glottal pulse with cycle-to-cycle pitch jitter and shimmer
      * 2) Subharmonic vocal-fry throat rattle blended heavily at onset and lazy release
      * 3) Band-passed wet nasal & breath turbulence
-     * 4) Three bovine-tract vocal formants (F1/F2/F3) sweeping Mmm -> Aaaauuu -> relaxed sigh
+     * 4) Three bovine-tract vocal formants (F1/F2/F3) sweeping Mmm -> Aaaauuu -> relaxed hum
      * 5) Faint early-reflection barn/pasture taps
      */
     private fun renderOrganicCowPcm(
@@ -426,6 +273,7 @@ class PinkCowMooPlayer {
         breathWeight: Double,
         jitterAmount: Double,
         midSwell: Boolean,
+        closeTail: Boolean,
         seed: Int
     ): ShortArray {
         val totalSamples = (durationSec * sampleRate).roundToInt().coerceAtLeast(1)
@@ -530,10 +378,11 @@ class PinkCowMooPlayer {
 
             val sourceExcitation = (glotHp * cycleShimmer) + frySignal + breathSignal
 
-            // Bovine mouth opening curve: Mmm (closed lips ~0..12%) -> open Aaaauuu -> soft taper
+            // Bovine mouth opening curve: Mmm (closed lips ~0..12%) -> open Aaaauuu -> optional closed hum
             val openUp = ((u - 0.07) / 0.17).coerceIn(0.0, 1.0)
             val closeDown = ((u - 0.72) / 0.28).coerceIn(0.0, 1.0)
-            val mouthOpen = openUp * (1.0 - 0.32 * closeDown)
+            val tailCloseFactor = if (closeTail) 0.76 else 0.32
+            val mouthOpen = openUp * (1.0 - tailCloseFactor * closeDown)
 
             val curF1 = 205.0 + (f1Open - 205.0) * mouthOpen
             val curF2 = 490.0 + (f2Open - 490.0) * mouthOpen

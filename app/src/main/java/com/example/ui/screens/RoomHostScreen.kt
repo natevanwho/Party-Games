@@ -95,7 +95,6 @@ import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.EndRoundConfirmDialog
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
-import com.example.ui.components.PinkCowMooStyleSelector
 import com.example.ui.components.RoomRelaySettingsDialog
 import com.example.ui.viewmodel.RoomHostUiState
 import com.example.ui.viewmodel.RoomHostViewModel
@@ -123,7 +122,6 @@ fun RoomHostScreen(
     var chimesEnabled by remember { mutableStateOf(RoomChimePreferences.isEnabled(context)) }
     var hapticsEnabled by remember { mutableStateOf(RoomChimePreferences.isHapticsEnabled(context)) }
     var mooEnabled by remember { mutableStateOf(PinkCowSoundPreferences.isMooEnabled(context)) }
-    var mooStyle by remember { mutableStateOf(PinkCowSoundPreferences.getMooStyle(context)) }
     val chimePlayer = remember { RoomChimePlayer() }
     var previousRoomSnapshot by remember { mutableStateOf<RoomStateProjection?>(null) }
 
@@ -511,16 +509,6 @@ fun RoomHostScreen(
                                     PinkCowSoundPreferences.setMooEnabled(context, enabled)
                                 },
                                 modifier = Modifier.testTag("room_host_moo_switch")
-                            )
-                        }
-                        if (mooEnabled) {
-                            PinkCowMooStyleSelector(
-                                selectedStyle = mooStyle,
-                                onSelectStyle = { nextStyle ->
-                                    mooStyle = nextStyle
-                                    PinkCowSoundPreferences.setMooStyle(context, nextStyle)
-                                },
-                                testTagPrefix = "room_controls"
                             )
                         }
                     }
@@ -1071,54 +1059,6 @@ fun RoomHostScreen(
                         }
                     }
 
-                    if (roomState.gameType == RoomGameType.HERD_MENTALITY) {
-                        item {
-                            PastelCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Pink Cow Sound",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Moo Voice Style",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Switch(
-                                            checked = mooEnabled,
-                                            onCheckedChange = { enabled ->
-                                                mooEnabled = enabled
-                                                PinkCowSoundPreferences.setMooEnabled(context, enabled)
-                                            },
-                                            modifier = Modifier.testTag("room_lobby_moo_switch")
-                                        )
-                                    }
-                                    if (mooEnabled) {
-                                        PinkCowMooStyleSelector(
-                                            selectedStyle = mooStyle,
-                                            onSelectStyle = { nextStyle ->
-                                                mooStyle = nextStyle
-                                                PinkCowSoundPreferences.setMooStyle(context, nextStyle)
-                                            },
-                                            testTagPrefix = "room_lobby"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     // Switch Game in Lobby
                     item {
                         OutlinedButton(
@@ -1229,9 +1169,7 @@ fun RoomHostScreen(
                                         onExitRoomToSetup()
                                     },
                                     externalMooEnabled = mooEnabled,
-                                    externalMooStyle = mooStyle,
-                                    onExternalMooEnabledChange = { mooEnabled = it },
-                                    onExternalMooStyleChange = { mooStyle = it }
+                                    onExternalMooEnabledChange = { mooEnabled = it }
                                 )
                             }
                             roomState.gameType == RoomGameType.BLANK_SLATE && roomState.blankSlate != null -> {

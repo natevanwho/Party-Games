@@ -62,11 +62,6 @@
     <string name="herd_mentality_title">Herd Mentality</string>
     <string name="herd_mentality_subtitle">Think like the herd · 8 cows wins · Dodge the Pink Cow</string>
     <string name="herd_mentality_start">Start Herd Mentality</string>
-    <string name="herd_sound_heading">Pink Cow Moo Sounds</string>
-    <string name="herd_moo_style_heading">Moo Voice Style</string>
-    <string name="herd_moo_style_mixed">Mixed</string>
-    <string name="herd_moo_style_realistic">Realistic</string>
-    <string name="herd_moo_style_digital">Digital</string>
     <string name="blank_slate_title">Blank Slate</string>
     <string name="blank_slate_subtitle">Match 1 word · +3 exact pair, +1 crowd · 25 pts wins</string>
     <string name="blank_slate_start">Start Blank Slate</string>
