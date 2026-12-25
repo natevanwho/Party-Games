@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Scoreboard
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -1087,6 +1089,101 @@ fun WerewolfHowToPlaySheet(onDismiss: () -> Unit) {
         onDismiss = onDismiss
     )
 }
+
+@Composable
+fun ScorecardGameBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp
+) {
+    val cardWidth = size * 0.72f
+    val cardHeight = size * 0.88f
+    val corner = (size.value * 0.22f).dp
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = -9f
+                    translationX = -size.value * 0.13f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        ) {}
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = 6f
+                    translationX = size.value * 0.06f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.secondary,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+            shadowElevation = 2.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Scoreboard,
+                    contentDescription = "Scorecard icon",
+                    tint = MaterialTheme.colorScheme.onSecondary,
+                    modifier = Modifier.size(size * 0.50f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GroupingToolGameBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp
+) {
+    val cardWidth = size * 0.72f
+    val cardHeight = size * 0.88f
+    val corner = (size.value * 0.22f).dp
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = 10f
+                    translationX = size.value * 0.13f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        ) {}
+        Surface(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = -6f
+                    translationX = -size.value * 0.06f
+                },
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.primary,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+            shadowElevation = 2.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = "Grouping Tool icon",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(size * 0.50f)
+                )
+            }
+        }
+    }
+}
+
 
 
 

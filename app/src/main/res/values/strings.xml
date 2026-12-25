@@ -65,4 +65,8 @@
     <string name="blank_slate_title">Blank Slate</string>
     <string name="blank_slate_subtitle">Match 1 word · +3 exact pair, +1 crowd · 25 pts wins</string>
     <string name="blank_slate_start">Start Blank Slate</string>
+    <string name="scorecard_title">Scorecard</string>
+    <string name="scorecard_subtitle">Round-by-round scores · Negative numbers &amp; target win</string>
+    <string name="grouping_tool_title">Grouping Tool</string>
+    <string name="grouping_tool_subtitle">Random team splitter · Size or group count</string>
 </resources>

@@ -36,6 +36,7 @@ import com.example.ui.screens.ActYourAgeTurnResultsScreen
 import com.example.ui.screens.BlankSlatePlayScreen
 import com.example.ui.screens.BlankSlateSetupScreen
 import com.example.ui.screens.EmpireScreen
+import com.example.ui.screens.GroupingToolScreen
 import com.example.ui.screens.HerdMentalityPlayScreen
 import com.example.ui.screens.HerdMentalitySetupScreen
 import com.example.ui.screens.HoldRevealScreen
@@ -55,6 +56,7 @@ import com.example.ui.screens.PacksScreen
 import com.example.ui.screens.PassAndPlayScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.RoomHostScreen
+import com.example.ui.screens.ScorecardScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.SpeakingOrderScreen
 import com.example.ui.screens.VotingScreen
@@ -62,12 +64,14 @@ import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.BlankSlateViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
+import com.example.ui.viewmodel.GroupingToolViewModel
 import com.example.ui.viewmodel.HerdMentalityViewModel
 import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.OneNightWerewolfViewModel
 import com.example.ui.viewmodel.PacksViewModel
 import com.example.ui.viewmodel.RoomHostViewModel
+import com.example.ui.viewmodel.ScorecardViewModel
 
 object AppRoutes {
     const val HOME = "home"
@@ -104,6 +108,9 @@ object AppRoutes {
     const val WEREWOLF_SETUP = "werewolf_setup"
     const val WEREWOLF_PLAY = "werewolf_play"
 
+    const val SCORECARD = "scorecard"
+    const val GROUPING_TOOL = "grouping_tool"
+
     const val ROOM_HOST = "room_host"
 
     fun holdReveal(playerId: String): String = "hold_reveal/$playerId"
@@ -121,6 +128,8 @@ fun ImposterPartyApp(
     herdMentalityViewModel: HerdMentalityViewModel,
     blankSlateViewModel: BlankSlateViewModel,
     oneNightWerewolfViewModel: OneNightWerewolfViewModel,
+    scorecardViewModel: ScorecardViewModel,
+    groupingToolViewModel: GroupingToolViewModel,
     packsViewModel: PacksViewModel,
     roomHostViewModel: RoomHostViewModel
 ) {
@@ -164,6 +173,9 @@ fun ImposterPartyApp(
     val werewolfSetupState by oneNightWerewolfViewModel.setupState.collectAsStateWithLifecycle()
     val werewolfRoundState by oneNightWerewolfViewModel.roundState.collectAsStateWithLifecycle()
     val werewolfRecentPlayers by oneNightWerewolfViewModel.recentPlayers.collectAsStateWithLifecycle()
+
+    val scorecardState by scorecardViewModel.state.collectAsStateWithLifecycle()
+    val groupingToolState by groupingToolViewModel.state.collectAsStateWithLifecycle()
 
     val allPacks by packsViewModel.allPacks.collectAsStateWithLifecycle()
     val editorState by packsViewModel.editorState.collectAsStateWithLifecycle()
@@ -270,6 +282,12 @@ fun ImposterPartyApp(
                     },
                     onOpenWerewolf = {
                         navController.navigate(AppRoutes.WEREWOLF_SETUP)
+                    },
+                    onOpenScorecard = {
+                        navController.navigate(AppRoutes.SCORECARD)
+                    },
+                    onOpenGroupingTool = {
+                        navController.navigate(AppRoutes.GROUPING_TOOL)
                     },
                     onOpenPacks = {
                         navController.navigate(AppRoutes.PACKS) {
@@ -1078,6 +1096,44 @@ fun ImposterPartyApp(
                         blankSlateViewModel.resetToSetup()
                         navController.popBackStack(AppRoutes.HOME, inclusive = false)
                     }
+                )
+            }
+
+            // ==================== UTILITY TOOL ROUTES ====================
+
+            composable(AppRoutes.SCORECARD) {
+                ScorecardScreen(
+                    state = scorecardState,
+                    recentPlayers = recentPlayers,
+                    onAddPlayersFromText = scorecardViewModel::addPlayersFromText,
+                    onLoadRecentCircle = scorecardViewModel::loadRecentCircle,
+                    onRenamePlayer = scorecardViewModel::renamePlayer,
+                    onRemovePlayer = scorecardViewModel::removePlayer,
+                    onSetTargetScoreFromText = scorecardViewModel::setTargetScoreFromText,
+                    onClearTargetScore = scorecardViewModel::clearTargetScore,
+                    onSetWinMode = scorecardViewModel::setWinMode,
+                    onAddRound = scorecardViewModel::addRound,
+                    onRemoveLastRound = scorecardViewModel::removeLastRound,
+                    onSetScore = scorecardViewModel::setScore,
+                    onResetScoresKeepPlayers = scorecardViewModel::resetScoresKeepPlayers,
+                    onClearAll = scorecardViewModel::clearAll,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(AppRoutes.GROUPING_TOOL) {
+                GroupingToolScreen(
+                    state = groupingToolState,
+                    recentPlayers = recentPlayers,
+                    onNamesTextChange = groupingToolViewModel::updateNamesText,
+                    onAppendRecentCircle = groupingToolViewModel::appendRecentCircle,
+                    onSelectMode = groupingToolViewModel::setMode,
+                    onValueChange = groupingToolViewModel::setValue,
+                    onSelectRemainderMode = groupingToolViewModel::setRemainderMode,
+                    onRandomize = groupingToolViewModel::randomizeGroups,
+                    onClearGroupsOnly = groupingToolViewModel::clearGroupsOnly,
+                    onClearAll = groupingToolViewModel::clearAll,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

@@ -1,4 +1,12 @@
 import { BUILT_IN_PACKS } from "./catalog.js";
+import {
+  GROUPING_MODES,
+  GROUPING_REMAINDER_MODES,
+  SCORECARD_WIN_MODES,
+  normalizeGroupingMode,
+  normalizeGroupingRemainderMode,
+  normalizeScorecardWinMode
+} from "./logic.js";
 import { DEFAULT_ROOM_RELAY_URL } from "./room-client.js";
 
 const DB_NAME = "party_games_pwa_db";
@@ -33,6 +41,20 @@ const DEFAULT_PERSISTED = {
     preferredVoiceURI: "",
     geminiVoiceEnabled: false,
     geminiApiKey: ""
+  },
+  scorecardState: {
+    players: [],
+    roundCount: 1,
+    scores: {},
+    targetScore: null,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  },
+  groupingToolState: {
+    rawNamesText: "",
+    mode: GROUPING_MODES.SIZE,
+    value: 2,
+    remainderMode: GROUPING_REMAINDER_MODES.BALANCE,
+    groups: []
   },
   installDismissed: false
 };
@@ -192,8 +214,57 @@ function mergeDefaults(raw) {
           ? raw.werewolfVoiceConfig.geminiApiKey.trim()
           : ""
     },
+    scorecardState: sanitizeScorecardState(raw?.scorecardState),
+    groupingToolState: sanitizeGroupingToolState(raw?.groupingToolState),
     installDismissed: Boolean(raw?.installDismissed)
   };
+}
+
+function sanitizeScorecardState(raw) {
+  const players = Array.isArray(raw?.players)
+    ? raw.players
+        .map((p) => ({
+          id: typeof p?.id === "string" ? p.id.trim() : "",
+          name: typeof p?.name === "string" ? p.name.trim() : ""
+        }))
+        .filter((p) => p.id && p.name)
+    : [];
+  const roundCount = Math.max(1, Math.trunc(Number(raw?.roundCount) || 1));
+  const targetScore =
+    typeof raw?.targetScore === "number" && Number.isFinite(raw.targetScore)
+      ? Math.trunc(raw.targetScore)
+      : null;
+  const winMode = normalizeScorecardWinMode(raw?.winMode);
+  const scores = {};
+  if (raw?.scores && typeof raw.scores === "object") {
+    for (const [playerId, roundMap] of Object.entries(raw.scores)) {
+      if (!roundMap || typeof roundMap !== "object") continue;
+      const cleanMap = {};
+      for (const [rKey, val] of Object.entries(roundMap)) {
+        const rIdx = Number.parseInt(rKey, 10);
+        if (Number.isInteger(rIdx) && rIdx >= 0 && typeof val === "number" && Number.isFinite(val)) {
+          cleanMap[rIdx] = Math.trunc(val);
+        }
+      }
+      if (Object.keys(cleanMap).length > 0) {
+        scores[playerId] = cleanMap;
+      }
+    }
+  }
+  return { players, roundCount, scores, targetScore, winMode };
+}
+
+function sanitizeGroupingToolState(raw) {
+  const rawNamesText = typeof raw?.rawNamesText === "string" ? raw.rawNamesText : "";
+  const mode = normalizeGroupingMode(raw?.mode);
+  const value = Math.max(1, Math.min(50, Math.trunc(Number(raw?.value) || 2)));
+  const remainderMode = normalizeGroupingRemainderMode(raw?.remainderMode);
+  const groups = Array.isArray(raw?.groups)
+    ? raw.groups
+        .map((g) => (Array.isArray(g) ? g.map((m) => String(m ?? "").trim()).filter(Boolean) : []))
+        .filter((g) => g.length > 0)
+    : [];
+  return { rawNamesText, mode, value, remainderMode, groups };
 }
 
 export function buildAllPacks(persisted) {

@@ -2,10 +2,12 @@ import {
   badgeActYourAge,
   badgeBlankSlate,
   badgeEmpire,
+  badgeGroupingTool,
   badgeHerdMentality,
   badgeImposter,
   badgeJustOne,
   badgeMafia,
+  badgeScorecard,
   badgeWerewolf,
   svg
 } from "../icons.js";
@@ -267,6 +269,50 @@ export function renderHomeScreen(state) {
           </div>
           <button type="button" class="btn btn-primary full" data-open-game="werewolf">
             ${svg.play} <span>Play One Night Werewolf</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="scorecard">
+          <div class="row-gap">
+            ${badgeScorecard()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Scorecard</div>
+              <div class="muted-text" style="font-weight:600;">Round-by-Round · Negative Scores &amp; Target Win</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Track scores for any game round by round with automatic totals, negative number entry, optional target win score, and highest/lowest wins toggle.
+          </div>
+          <div class="flow-row">
+            <span class="pill">Any Game</span>
+            <span class="pill">Negative Scores</span>
+            <span class="pill">Target to Win</span>
+            <span class="pill">Auto-Saved</span>
+          </div>
+          <button type="button" class="btn btn-secondary full" data-open-game="scorecard">
+            ${svg.play} <span>Open Scorecard</span>
+          </button>
+        </div>
+
+        <div class="card clickable" data-open-game="grouping-tool">
+          <div class="row-gap">
+            ${badgeGroupingTool()}
+            <div style="flex:1;">
+              <div style="font-size:21px; font-weight:800;">Grouping Tool</div>
+              <div class="muted-text" style="font-weight:600;">Random Team Splitter · Size or Group Count</div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:14px;">
+            Paste or type a list of names, pick a group size or number of groups, choose balanced or remainder splits, and reshuffle or clear anytime.
+          </div>
+          <div class="flow-row">
+            <span class="pill">Size or Count</span>
+            <span class="pill">Balance / Remainder</span>
+            <span class="pill">Reshuffle &amp; Clear</span>
+            <span class="pill">Auto-Saved</span>
+          </div>
+          <button type="button" class="btn btn-primary full" data-open-game="grouping-tool">
+            ${svg.play} <span>Open Grouping Tool</span>
           </button>
         </div>
 

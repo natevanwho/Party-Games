@@ -19,12 +19,14 @@ import com.example.ui.viewmodel.ActYourAgeViewModel
 import com.example.ui.viewmodel.BlankSlateViewModel
 import com.example.ui.viewmodel.EmpireViewModel
 import com.example.ui.viewmodel.GameViewModel
+import com.example.ui.viewmodel.GroupingToolViewModel
 import com.example.ui.viewmodel.HerdMentalityViewModel
 import com.example.ui.viewmodel.JustOneViewModel
 import com.example.ui.viewmodel.MafiaViewModel
 import com.example.ui.viewmodel.OneNightWerewolfViewModel
 import com.example.ui.viewmodel.PacksViewModel
 import com.example.ui.viewmodel.RoomHostViewModel
+import com.example.ui.viewmodel.ScorecardViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +66,12 @@ class MainActivity : ComponentActivity() {
                 val oneNightWerewolfViewModel: OneNightWerewolfViewModel = viewModel(
                     factory = OneNightWerewolfViewModel.Factory(application, repository)
                 )
+                val scorecardViewModel: ScorecardViewModel = viewModel(
+                    factory = ScorecardViewModel.Factory(application)
+                )
+                val groupingToolViewModel: GroupingToolViewModel = viewModel(
+                    factory = GroupingToolViewModel.Factory(application)
+                )
                 val packsViewModel: PacksViewModel = viewModel(
                     factory = PacksViewModel.Factory(repository, catalogClient)
                 )
@@ -91,6 +99,8 @@ class MainActivity : ComponentActivity() {
                     herdMentalityViewModel = herdMentalityViewModel,
                     blankSlateViewModel = blankSlateViewModel,
                     oneNightWerewolfViewModel = oneNightWerewolfViewModel,
+                    scorecardViewModel = scorecardViewModel,
+                    groupingToolViewModel = groupingToolViewModel,
                     packsViewModel = packsViewModel,
                     roomHostViewModel = roomHostViewModel
                 )

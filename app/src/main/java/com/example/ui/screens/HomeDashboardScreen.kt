@@ -47,12 +47,14 @@ import com.example.data.model.ContentPack
 import com.example.ui.components.ActYourAgeGameBadge
 import com.example.ui.components.BlankSlateGameBadge
 import com.example.ui.components.EmpireGameBadge
+import com.example.ui.components.GroupingToolGameBadge
 import com.example.ui.components.HerdMentalityGameBadge
 import com.example.ui.components.ImposterGameBadge
 import com.example.ui.components.JustOneGameBadge
 import com.example.ui.components.MafiaGameBadge
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
+import com.example.ui.components.ScorecardGameBadge
 import com.example.ui.components.WerewolfGameBadge
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,6 +70,8 @@ fun HomeDashboardScreen(
     onOpenHerdMentality: () -> Unit,
     onOpenBlankSlate: () -> Unit,
     onOpenWerewolf: () -> Unit,
+    onOpenScorecard: () -> Unit,
+    onOpenGroupingTool: () -> Unit,
     onOpenPacks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -314,6 +318,50 @@ fun HomeDashboardScreen(
                     buttonContentColor = MaterialTheme.colorScheme.onSecondary,
                     onClick = onOpenWerewolf,
                     testTag = "dashboard_werewolf_card"
+                )
+            }
+
+            // Utility 1: Scorecard
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.scorecard_title),
+                    tagline = stringResource(R.string.scorecard_subtitle),
+                    description = "Track scores for any game round by round with automatic totals, negative number entry, optional target win score, and highest/lowest wins toggle.",
+                    badges = listOf(
+                        "Any Game",
+                        "Negative Scores",
+                        "Target to Win",
+                        "Auto-Saved"
+                    ),
+                    buttonLabel = "Open Scorecard",
+                    badgeIcon = { ScorecardGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.secondary,
+                    buttonContentColor = MaterialTheme.colorScheme.onSecondary,
+                    onClick = onOpenScorecard,
+                    testTag = "dashboard_scorecard_card"
+                )
+            }
+
+            // Utility 2: Grouping Tool
+            item {
+                DashboardGameCard(
+                    title = stringResource(R.string.grouping_tool_title),
+                    tagline = stringResource(R.string.grouping_tool_subtitle),
+                    description = "Paste or type a list of names, pick a group size or number of groups, choose balanced or remainder splits, and reshuffle or clear anytime.",
+                    badges = listOf(
+                        "Size or Count",
+                        "Balance / Remainder",
+                        "Reshuffle & Clear",
+                        "Auto-Saved"
+                    ),
+                    buttonLabel = "Open Grouping Tool",
+                    badgeIcon = { GroupingToolGameBadge(size = 58.dp) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    buttonColor = MaterialTheme.colorScheme.primary,
+                    buttonContentColor = MaterialTheme.colorScheme.onPrimary,
+                    onClick = onOpenGroupingTool,
+                    testTag = "dashboard_grouping_tool_card"
                 )
             }
 

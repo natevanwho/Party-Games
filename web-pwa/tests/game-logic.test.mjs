@@ -67,7 +67,17 @@ import {
   splitHerdMemberFromGroup,
   validateEmpireFakeNames,
   validateMafiaRoleConfig,
-  validateWerewolfSetup
+  validateWerewolfSetup,
+  GROUPING_MODES,
+  GROUPING_REMAINDER_MODES,
+  SCORECARD_WIN_MODES,
+  computeGroupSizePreview,
+  evaluateScorecard,
+  formatGroupsForSharing,
+  generateShuffledGroups,
+  hasUnevenGroupDivision,
+  parsePlayerNamesList,
+  parseSignedScoreInput
 } from "../src/logic.js";
 import {
   DEFAULT_GITHUB_RAW_URL,
@@ -1094,6 +1104,92 @@ test("pink cow realistic moo engine provides 7 non-repeating organic voices and 
     }
     assert.ok(peak > 0.35, `${variant} should produce audible peak energy (${peak})`);
   }
+});
+
+test("scorecard handles negative scores, highest/lowest target win rules, ties, and persistence defaults", async () => {
+  const persisted = await loadPersistedData();
+  assert.deepEqual(persisted.scorecardState, {
+    players: [],
+    roundCount: 1,
+    scores: {},
+    targetScore: null,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  });
+
+  assert.equal(parseSignedScoreInput(" -15 "), -15);
+  assert.equal(parseSignedScoreInput("\u22127"), -7);
+  assert.equal(parseSignedScoreInput("+42"), 42);
+  assert.equal(parseSignedScoreInput("-"), null);
+  assert.equal(parseSignedScoreInput("abc"), null);
+  assert.equal(parseSignedScoreInput("12.5"), null);
+
+  const players = [
+    { id: "a", name: "Alex" },
+    { id: "b", name: "Sam" },
+    { id: "c", name: "Maya" }
+  ];
+  const highState = {
+    players,
+    roundCount: 3,
+    scores: {
+      a: { 0: 40, 1: -10, 2: 20 },
+      b: { 0: 30, 1: 20 },
+      c: { 0: 15, 1: -25 }
+    },
+    targetScore: 50,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  };
+  const evalHigh = evaluateScorecard(highState);
+  assert.equal(evalHigh.gameOver, true);
+  assert.deepEqual(evalHigh.winners.map((w) => w.player.id), ["a", "b"]);
+  assert.equal(evalHigh.summaries.find((s) => s.player.id === "c").total, -10);
+
+  const evalLow = evaluateScorecard({ ...highState, winMode: SCORECARD_WIN_MODES.LOWEST });
+  assert.equal(evalLow.gameOver, true);
+  assert.deepEqual(evalLow.winners.map((w) => w.player.id), ["c"]);
+
+  const evalOpen = evaluateScorecard({ ...highState, targetScore: null, winMode: SCORECARD_WIN_MODES.LOWEST });
+  assert.equal(evalOpen.gameOver, false);
+  assert.deepEqual(evalOpen.winners, []);
+  assert.deepEqual(evalOpen.leaders.map((l) => l.player.id), ["c"]);
+});
+
+test("grouping tool parses names, handles size/count and balance/remainder splits, and persists defaults", async () => {
+  const persisted = await loadPersistedData();
+  assert.deepEqual(persisted.groupingToolState, {
+    rawNamesText: "",
+    mode: GROUPING_MODES.SIZE,
+    value: 2,
+    remainderMode: GROUPING_REMAINDER_MODES.BALANCE,
+    groups: []
+  });
+
+  const names = parsePlayerNamesList("Alex, Sam\nMaya; Zoe\n\nLiam, Noah, Emma, Oli, Kai, Tess");
+  assert.equal(names.length, 10);
+
+  assert.equal(hasUnevenGroupDivision(10, GROUPING_MODES.SIZE, 3), true);
+  assert.equal(hasUnevenGroupDivision(10, GROUPING_MODES.COUNT, 3), true);
+  assert.equal(hasUnevenGroupDivision(9, GROUPING_MODES.SIZE, 3), false);
+
+  assert.deepEqual(computeGroupSizePreview(10, GROUPING_MODES.SIZE, 3, GROUPING_REMAINDER_MODES.BALANCE), [3, 3, 2, 2]);
+  assert.deepEqual(computeGroupSizePreview(10, GROUPING_MODES.SIZE, 3, GROUPING_REMAINDER_MODES.REMAINDER), [3, 3, 3, 1]);
+  assert.deepEqual(computeGroupSizePreview(10, GROUPING_MODES.COUNT, 3, GROUPING_REMAINDER_MODES.BALANCE), [4, 3, 3]);
+  assert.deepEqual(computeGroupSizePreview(10, GROUPING_MODES.COUNT, 3, GROUPING_REMAINDER_MODES.REMAINDER), [3, 3, 3, 1]);
+
+  let seed = 0.37;
+  const groups = generateShuffledGroups(
+    names,
+    GROUPING_MODES.COUNT,
+    3,
+    GROUPING_REMAINDER_MODES.BALANCE,
+    () => {
+      seed = (seed + 0.29) % 1;
+      return seed;
+    }
+  );
+  assert.deepEqual(groups.map((g) => g.length), [4, 3, 3]);
+  assert.deepEqual(new Set(groups.flat()), new Set(names));
+  assert.ok(formatGroupsForSharing(groups).startsWith("Group 1:"));
 });
 
 

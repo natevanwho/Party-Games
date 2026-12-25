@@ -58,7 +58,16 @@ import {
   splitHerdMemberFromGroup,
   validateEmpireFakeNames,
   validateMafiaRoleConfig,
-  validateWerewolfSetup
+  validateWerewolfSetup,
+  GROUPING_MODES,
+  GROUPING_REMAINDER_MODES,
+  SCORECARD_WIN_MODES,
+  generateShuffledGroups,
+  normalizeGroupingMode,
+  normalizeGroupingRemainderMode,
+  normalizeScorecardWinMode,
+  parsePlayerNamesList,
+  parseSignedScoreInput
 } from "./logic.js";
 import {
   DEFAULT_ROOM_RELAY_URL,
@@ -107,6 +116,8 @@ import { bindMafiaEvents, renderMafiaScreen } from "./views/mafia.js";
 import { bindPacksEvents, renderPacksScreen } from "./views/packs.js";
 import { bindRoomEvents, renderRoomScreen, showRoomRelaySettingsModal } from "./views/room.js";
 import { bindWerewolfEvents, renderWerewolfScreen } from "./views/werewolf.js";
+import { bindScorecardEvents, renderScorecardScreen } from "./views/scorecard.js";
+import { bindGroupingToolEvents, renderGroupingToolScreen } from "./views/grouping-tool.js";
 import {
   ONUW_CUE_DAWN_WAKE,
   ONUW_CUE_MORNING_INTRO,
@@ -172,7 +183,25 @@ const state = {
       geminiVoiceEnabled: false,
       geminiApiKey: ""
     },
+    scorecardState: {
+      players: [],
+      roundCount: 1,
+      scores: {},
+      targetScore: null,
+      winMode: SCORECARD_WIN_MODES.HIGHEST
+    },
+    groupingToolState: {
+      rawNamesText: "",
+      mode: GROUPING_MODES.SIZE,
+      value: 2,
+      remainderMode: GROUPING_REMAINDER_MODES.BALANCE,
+      groups: []
+    },
     installDismissed: false
+  },
+  scorecardUi: {
+    playerInput: "",
+    rulesExpanded: true
   },
   room: {
     overrideRelayUrl: "",
@@ -823,6 +852,10 @@ const actions = {
     window.scrollTo({ top: 0, behavior: "instant" });
   },
   openGame(game) {
+    if (game === "scorecard") {
+      const sc = state.persisted.scorecardState;
+      state.scorecardUi.rulesExpanded = (sc?.players?.length ?? 0) === 0 || sc?.targetScore !== null;
+    }
     actions.navigate(game);
   },
   dismissInstallBanner() {
@@ -841,6 +874,244 @@ const actions = {
   },
   clearRecentPlayers() {
     state.persisted.recentPlayers = [];
+    persist();
+    render();
+  },
+
+  // ==================== SCORECARD ====================
+  scorecardAddPlayers(raw) {
+    const names = parsePlayerNamesList(raw);
+    if (names.length === 0) return;
+    const sc = state.persisted.scorecardState;
+    const added = names.map((name, idx) => ({
+      id: `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+      name
+    }));
+    state.persisted.scorecardState = {
+      ...sc,
+      players: [...(sc.players || []), ...added],
+      roundCount: Math.max(1, sc.roundCount || 1)
+    };
+    state.scorecardUi.playerInput = "";
+    persist();
+    render();
+  },
+  scorecardLoadRecent() {
+    const recent = state.persisted.recentPlayers || [];
+    if (recent.length === 0) return;
+    const sc = state.persisted.scorecardState;
+    const existingLower = new Set((sc.players || []).map((p) => p.name.trim().toLowerCase()));
+    const toAdd = recent
+      .map((n) => String(n ?? "").trim())
+      .filter((n) => n && !existingLower.has(n.toLowerCase()))
+      .map((name, idx) => ({
+        id: `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+        name
+      }));
+    if (toAdd.length === 0) return;
+    state.persisted.scorecardState = {
+      ...sc,
+      players: [...(sc.players || []), ...toAdd]
+    };
+    persist();
+    render();
+  },
+  scorecardRenamePlayer(playerId, newName) {
+    const clean = String(newName ?? "").trim();
+    if (!clean) return;
+    const sc = state.persisted.scorecardState;
+    state.persisted.scorecardState = {
+      ...sc,
+      players: (sc.players || []).map((p) => (p.id === playerId ? { ...p, name: clean } : p))
+    };
+    persist();
+    render();
+  },
+  scorecardRemovePlayer(playerId) {
+    const sc = state.persisted.scorecardState;
+    const nextScores = { ...(sc.scores || {}) };
+    delete nextScores[playerId];
+    state.persisted.scorecardState = {
+      ...sc,
+      players: (sc.players || []).filter((p) => p.id !== playerId),
+      scores: nextScores
+    };
+    persist();
+    render();
+  },
+  scorecardToggleRules() {
+    state.scorecardUi.rulesExpanded = !state.scorecardUi.rulesExpanded;
+    render();
+  },
+  scorecardSetWinMode(mode) {
+    state.persisted.scorecardState = {
+      ...state.persisted.scorecardState,
+      winMode: normalizeScorecardWinMode(mode)
+    };
+    persist();
+    render();
+  },
+  scorecardSetTargetFromText(raw, shouldRender = true) {
+    const trimmed = String(raw ?? "").trim();
+    const sc = state.persisted.scorecardState;
+    if (!trimmed) {
+      state.persisted.scorecardState = { ...sc, targetScore: null };
+      persist();
+      if (shouldRender) render();
+      return;
+    }
+    const parsed = parseSignedScoreInput(trimmed);
+    if (parsed === null) return;
+    state.persisted.scorecardState = { ...sc, targetScore: parsed };
+    persist();
+    if (shouldRender) render();
+  },
+  scorecardAddRound() {
+    const sc = state.persisted.scorecardState;
+    const nextCount = Math.max(1, sc.roundCount || 1) + 1;
+    state.persisted.scorecardState = { ...sc, roundCount: nextCount };
+    persist();
+    render();
+    return nextCount;
+  },
+  scorecardRemoveLastRound() {
+    const sc = state.persisted.scorecardState;
+    if ((sc.roundCount || 1) <= 1) return;
+    const lastIdx = sc.roundCount - 1;
+    const nextScores = {};
+    for (const [pId, rm] of Object.entries(sc.scores || {})) {
+      const copy = { ...rm };
+      delete copy[lastIdx];
+      if (Object.keys(copy).length > 0) nextScores[pId] = copy;
+    }
+    state.persisted.scorecardState = { ...sc, roundCount: lastIdx, scores: nextScores };
+    persist();
+    render();
+  },
+  scorecardSetScore(playerId, roundIndex, score) {
+    const sc = state.persisted.scorecardState;
+    if (!playerId || roundIndex < 0) return;
+    const nextScores = { ...(sc.scores || {}) };
+    const pMap = { ...(nextScores[playerId] || {}) };
+    if (score === null || score === undefined) {
+      delete pMap[roundIndex];
+    } else {
+      pMap[roundIndex] = Math.trunc(score);
+    }
+    if (Object.keys(pMap).length > 0) nextScores[playerId] = pMap;
+    else delete nextScores[playerId];
+    state.persisted.scorecardState = {
+      ...sc,
+      roundCount: Math.max(sc.roundCount || 1, roundIndex + 1),
+      scores: nextScores
+    };
+    persist();
+    render();
+  },
+  scorecardResetScores() {
+    const sc = state.persisted.scorecardState;
+    state.persisted.scorecardState = { ...sc, roundCount: 1, scores: {} };
+    persist();
+    render();
+  },
+  scorecardClearAll() {
+    state.persisted.scorecardState = {
+      players: [],
+      roundCount: 1,
+      scores: {},
+      targetScore: null,
+      winMode: SCORECARD_WIN_MODES.HIGHEST
+    };
+    state.scorecardUi = { playerInput: "", rulesExpanded: true };
+    persist();
+    render();
+  },
+
+  // ==================== GROUPING TOOL ====================
+  groupingUpdateNames(raw, shouldRender = false) {
+    state.persisted.groupingToolState = {
+      ...state.persisted.groupingToolState,
+      rawNamesText: String(raw ?? "")
+    };
+    persist();
+    if (shouldRender) render();
+  },
+  groupingAppendRecent() {
+    const recent = state.persisted.recentPlayers || [];
+    if (recent.length === 0) return;
+    const gt = state.persisted.groupingToolState;
+    const existing = parsePlayerNamesList(gt.rawNamesText);
+    const existingLower = new Set(existing.map((n) => n.toLowerCase()));
+    const added = recent.map((n) => String(n ?? "").trim()).filter((n) => n && !existingLower.has(n.toLowerCase()));
+    state.persisted.groupingToolState = {
+      ...gt,
+      rawNamesText: [...existing, ...added].join("\n")
+    };
+    persist();
+    render();
+  },
+  groupingSetMode(mode) {
+    const gt = state.persisted.groupingToolState;
+    const nextMode = normalizeGroupingMode(mode);
+    const names = parsePlayerNamesList(gt.rawNamesText);
+    const nextGroups =
+      gt.groups.length > 0 && names.length > 0
+        ? generateShuffledGroups(names, nextMode, gt.value, gt.remainderMode)
+        : gt.groups;
+    state.persisted.groupingToolState = { ...gt, mode: nextMode, groups: nextGroups };
+    persist();
+    render();
+  },
+  groupingSetValue(val) {
+    const gt = state.persisted.groupingToolState;
+    const nextVal = Math.max(1, Math.min(50, Math.trunc(Number(val) || 1)));
+    const names = parsePlayerNamesList(gt.rawNamesText);
+    const nextGroups =
+      gt.groups.length > 0 && names.length > 0
+        ? generateShuffledGroups(names, gt.mode, nextVal, gt.remainderMode)
+        : gt.groups;
+    state.persisted.groupingToolState = { ...gt, value: nextVal, groups: nextGroups };
+    persist();
+    render();
+  },
+  groupingSetRemainderMode(remainderMode) {
+    const gt = state.persisted.groupingToolState;
+    const nextRem = normalizeGroupingRemainderMode(remainderMode);
+    const names = parsePlayerNamesList(gt.rawNamesText);
+    const nextGroups =
+      gt.groups.length > 0 && names.length > 0
+        ? generateShuffledGroups(names, gt.mode, gt.value, nextRem)
+        : gt.groups;
+    state.persisted.groupingToolState = { ...gt, remainderMode: nextRem, groups: nextGroups };
+    persist();
+    render();
+  },
+  groupingRandomize() {
+    const gt = state.persisted.groupingToolState;
+    const names = parsePlayerNamesList(gt.rawNamesText);
+    if (names.length === 0) return false;
+    const groups = generateShuffledGroups(names, gt.mode, gt.value, gt.remainderMode);
+    state.persisted.groupingToolState = { ...gt, groups };
+    persist();
+    render();
+    return true;
+  },
+  groupingClearGroupsOnly() {
+    state.persisted.groupingToolState = {
+      ...state.persisted.groupingToolState,
+      groups: []
+    };
+    persist();
+    render();
+  },
+  groupingClearAll() {
+    state.persisted.groupingToolState = {
+      rawNamesText: "",
+      mode: GROUPING_MODES.SIZE,
+      value: 2,
+      remainderMode: GROUPING_REMAINDER_MODES.BALANCE,
+      groups: []
+    };
     persist();
     render();
   },
@@ -3924,6 +4195,8 @@ function render() {
   else if (state.route === "herd-mentality") html = renderHerdMentalityScreen(state);
   else if (state.route === "blank-slate") html = renderBlankSlateScreen(state);
   else if (state.route === "werewolf") html = renderWerewolfScreen(state);
+  else if (state.route === "scorecard") html = renderScorecardScreen(state);
+  else if (state.route === "grouping-tool") html = renderGroupingToolScreen(state);
   else if (state.route === "room") html = renderRoomScreen(state);
 
   appRoot.innerHTML = html;
@@ -3943,6 +4216,8 @@ function render() {
   else if (state.route === "herd-mentality") bindHerdMentalityEvents(appRoot, state, actions);
   else if (state.route === "blank-slate") bindBlankSlateEvents(appRoot, state, actions);
   else if (state.route === "werewolf") bindWerewolfEvents(appRoot, state, actions);
+  else if (state.route === "scorecard") bindScorecardEvents(appRoot, state, actions);
+  else if (state.route === "grouping-tool") bindGroupingToolEvents(appRoot, state, actions);
   else if (state.route === "room") bindRoomEvents(appRoot, state, actions);
 
   if (focusedId) {

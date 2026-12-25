@@ -79,6 +79,19 @@ import com.example.data.model.resolveJustOneDeckSize
 import com.example.data.model.scoreActYourAgeTurn
 import com.example.data.model.splitBlankSlateMemberFromGroup
 import com.example.data.model.splitHerdMemberFromGroup
+import com.example.data.model.GroupingMode
+import com.example.data.model.GroupingRemainderMode
+import com.example.data.model.GroupingToolState
+import com.example.data.model.ScorecardPlayer
+import com.example.data.model.ScorecardState
+import com.example.data.model.ScorecardWinMode
+import com.example.data.model.computeGroupSizePreview
+import com.example.data.model.evaluateScorecard
+import com.example.data.model.formatGroupsForSharing
+import com.example.data.model.generateShuffledGroups
+import com.example.data.model.hasUnevenGroupDivision
+import com.example.data.model.parsePlayerNamesList
+import com.example.data.model.parseSignedScoreInput
 import com.example.data.model.validateEmpireFakeNames
 import com.example.data.model.validateWerewolfSetup
 import com.example.audio.PinkCowMooPlayer
@@ -1519,5 +1532,88 @@ class GameLogicTest {
         } finally {
             player.release()
         }
+    }
+
+    @Test
+    fun `scorecard handles negative scores, target win in highest and lowest modes, and ties`() {
+        assertEquals(-15, parseSignedScoreInput(" -15 "))
+        assertEquals(-7, parseSignedScoreInput("\u22127"))
+        assertEquals(42, parseSignedScoreInput("+42"))
+        assertNull(parseSignedScoreInput("-"))
+        assertNull(parseSignedScoreInput("abc"))
+        assertNull(parseSignedScoreInput("12.5"))
+
+        val players = listOf(
+            ScorecardPlayer(id = "a", name = "Alex"),
+            ScorecardPlayer(id = "b", name = "Sam"),
+            ScorecardPlayer(id = "c", name = "Maya")
+        )
+        val stateHigh = ScorecardState(
+            players = players,
+            roundCount = 3,
+            scores = mapOf(
+                "a" to mapOf(0 to 40, 1 to -10, 2 to 20), // 50
+                "b" to mapOf(0 to 30, 1 to 20), // 50
+                "c" to mapOf(0 to 15, 1 to -25) // -10
+            ),
+            targetScore = 50,
+            winMode = ScorecardWinMode.HIGHEST_WINS
+        )
+        val evalHigh = evaluateScorecard(stateHigh)
+        assertTrue(evalHigh.gameOver)
+        assertEquals(listOf("a", "b"), evalHigh.winners.map { it.player.id })
+        assertEquals(-10, evalHigh.summaries.first { it.player.id == "c" }.total)
+
+        val stateLow = stateHigh.copy(
+            targetScore = 50,
+            winMode = ScorecardWinMode.LOWEST_WINS
+        )
+        val evalLow = evaluateScorecard(stateLow)
+        assertTrue(evalLow.gameOver)
+        assertEquals(listOf("c"), evalLow.winners.map { it.player.id })
+
+        val stateOpen = stateHigh.copy(targetScore = null, winMode = ScorecardWinMode.LOWEST_WINS)
+        val evalOpen = evaluateScorecard(stateOpen)
+        assertFalse(evalOpen.gameOver)
+        assertTrue(evalOpen.winners.isEmpty())
+        assertEquals(listOf("c"), evalOpen.leaders.map { it.player.id })
+    }
+
+    @Test
+    fun `grouping tool parses names and supports size and count modes with balance or remainder`() {
+        val names = parsePlayerNamesList("Alex, Sam\nMaya; Zoe\n\nLiam, Noah, Emma, Oli, Kai, Tess")
+        assertEquals(10, names.size)
+
+        assertTrue(hasUnevenGroupDivision(10, GroupingMode.BY_GROUP_SIZE, 3))
+        assertTrue(hasUnevenGroupDivision(10, GroupingMode.BY_GROUP_COUNT, 3))
+        assertFalse(hasUnevenGroupDivision(9, GroupingMode.BY_GROUP_SIZE, 3))
+
+        assertEquals(
+            listOf(3, 3, 2, 2),
+            computeGroupSizePreview(10, GroupingMode.BY_GROUP_SIZE, 3, GroupingRemainderMode.BALANCE_EVENLY)
+        )
+        assertEquals(
+            listOf(3, 3, 3, 1),
+            computeGroupSizePreview(10, GroupingMode.BY_GROUP_SIZE, 3, GroupingRemainderMode.LEAVE_REMAINDER)
+        )
+        assertEquals(
+            listOf(4, 3, 3),
+            computeGroupSizePreview(10, GroupingMode.BY_GROUP_COUNT, 3, GroupingRemainderMode.BALANCE_EVENLY)
+        )
+        assertEquals(
+            listOf(3, 3, 3, 1),
+            computeGroupSizePreview(10, GroupingMode.BY_GROUP_COUNT, 3, GroupingRemainderMode.LEAVE_REMAINDER)
+        )
+
+        val groups = generateShuffledGroups(
+            names = names,
+            mode = GroupingMode.BY_GROUP_COUNT,
+            value = 3,
+            remainderMode = GroupingRemainderMode.BALANCE_EVENLY,
+            random = kotlin.random.Random(42)
+        )
+        assertEquals(listOf(4, 3, 3), groups.map { it.size })
+        assertEquals(names.toSet(), groups.flatten().toSet())
+        assertTrue(formatGroupsForSharing(groups).startsWith("Group 1:"))
     }
 }

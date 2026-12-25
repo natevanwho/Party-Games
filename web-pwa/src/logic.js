@@ -2050,4 +2050,180 @@ export function evaluateBlankSlateRound({
   };
 }
 
+// ==================== SCORECARD UTILITY ====================
+
+export const SCORECARD_WIN_MODES = {
+  HIGHEST: "highest",
+  LOWEST: "lowest"
+};
+
+export function normalizeScorecardWinMode(raw) {
+  return String(raw ?? "").trim().toLowerCase() === SCORECARD_WIN_MODES.LOWEST
+    ? SCORECARD_WIN_MODES.LOWEST
+    : SCORECARD_WIN_MODES.HIGHEST;
+}
+
+export function parseSignedScoreInput(raw) {
+  const cleaned = String(raw ?? "").trim().replace(/\u2212/g, "-");
+  if (!cleaned || cleaned === "-" || cleaned === "+") return null;
+  if (!/^[+-]?\d+$/.test(cleaned)) return null;
+  const parsed = Number.parseInt(cleaned, 10);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+export function parsePlayerNamesList(raw) {
+  return String(raw ?? "")
+    .split(/[\r\n,;]+/)
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+export function evaluateScorecard(scorecardState) {
+  const players = Array.isArray(scorecardState?.players) ? scorecardState.players : [];
+  const roundCount = Math.max(1, Number(scorecardState?.roundCount) || 1);
+  const scores = scorecardState?.scores && typeof scorecardState.scores === "object" ? scorecardState.scores : {};
+  const targetScore =
+    typeof scorecardState?.targetScore === "number" && Number.isFinite(scorecardState.targetScore)
+      ? Math.trunc(scorecardState.targetScore)
+      : null;
+  const winMode = normalizeScorecardWinMode(scorecardState?.winMode);
+
+  if (players.length === 0) {
+    return { summaries: [], gameOver: false, leaders: [], winners: [] };
+  }
+
+  const rawTotals = players.map((player) => {
+    const playerRounds = scores[player.id] && typeof scores[player.id] === "object" ? scores[player.id] : {};
+    let total = 0;
+    let enteredRounds = 0;
+    for (let r = 0; r < roundCount; r++) {
+      const val = playerRounds[r];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        total += Math.trunc(val);
+        enteredRounds += 1;
+      }
+    }
+    return { player, total, enteredRounds };
+  });
+
+  const anyEntered = rawTotals.some((entry) => entry.enteredRounds > 0);
+  const anyHitTarget = targetScore !== null && anyEntered && rawTotals.some((entry) => entry.total >= targetScore);
+
+  let bestTotal = null;
+  if (anyEntered) {
+    bestTotal =
+      winMode === SCORECARD_WIN_MODES.LOWEST
+        ? Math.min(...rawTotals.map((entry) => entry.total))
+        : Math.max(...rawTotals.map((entry) => entry.total));
+  }
+
+  const summaries = rawTotals.map((entry) => {
+    const hitTarget = targetScore !== null && anyEntered && entry.total >= targetScore;
+    const isLeader = bestTotal !== null && entry.total === bestTotal;
+    const isWinner = anyHitTarget && isLeader;
+    return {
+      ...entry,
+      hitTarget,
+      isLeader,
+      isWinner
+    };
+  });
+
+  return {
+    summaries,
+    gameOver: anyHitTarget,
+    leaders: summaries.filter((s) => s.isLeader),
+    winners: summaries.filter((s) => s.isWinner)
+  };
+}
+
+// ==================== GROUPING TOOL UTILITY ====================
+
+export const GROUPING_MODES = {
+  SIZE: "size",
+  COUNT: "count"
+};
+
+export const GROUPING_REMAINDER_MODES = {
+  BALANCE: "balance",
+  REMAINDER: "remainder"
+};
+
+export function normalizeGroupingMode(raw) {
+  return String(raw ?? "").trim().toLowerCase() === GROUPING_MODES.COUNT
+    ? GROUPING_MODES.COUNT
+    : GROUPING_MODES.SIZE;
+}
+
+export function normalizeGroupingRemainderMode(raw) {
+  return String(raw ?? "").trim().toLowerCase() === GROUPING_REMAINDER_MODES.REMAINDER
+    ? GROUPING_REMAINDER_MODES.REMAINDER
+    : GROUPING_REMAINDER_MODES.BALANCE;
+}
+
+export function computeGroupSizePreview(nameCount, mode, value, remainderMode) {
+  const n = Math.max(0, Math.trunc(Number(nameCount) || 0));
+  if (n === 0) return [];
+  const safeVal = Math.max(1, Math.trunc(Number(value) || 1));
+  const m = normalizeGroupingMode(mode);
+  const rMode = normalizeGroupingRemainderMode(remainderMode);
+
+  if (m === GROUPING_MODES.SIZE) {
+    const size = Math.min(safeVal, n);
+    if (rMode === GROUPING_REMAINDER_MODES.REMAINDER) {
+      const full = Math.floor(n / size);
+      const rem = n % size;
+      const out = Array(full).fill(size);
+      if (rem > 0) out.push(rem);
+      return out;
+    }
+    const groupCount = Math.max(1, Math.ceil(n / size));
+    const base = Math.floor(n / groupCount);
+    const rem = n % groupCount;
+    return Array.from({ length: groupCount }, (_, i) => base + (i < rem ? 1 : 0));
+  }
+
+  const groupCount = Math.min(safeVal, n);
+  const base = Math.floor(n / groupCount);
+  const rem = n % groupCount;
+  if (rMode === GROUPING_REMAINDER_MODES.REMAINDER && rem > 0) {
+    return [...Array(groupCount).fill(base), rem];
+  }
+  return Array.from({ length: groupCount }, (_, i) => base + (i < rem ? 1 : 0));
+}
+
+export function hasUnevenGroupDivision(nameCount, mode, value) {
+  const n = Math.max(0, Math.trunc(Number(nameCount) || 0));
+  if (n <= 1) return false;
+  const safeVal = Math.max(1, Math.trunc(Number(value) || 1));
+  const m = normalizeGroupingMode(mode);
+  const clamped = Math.min(safeVal, n);
+  return clamped > 1 && n % clamped !== 0;
+}
+
+export function partitionIntoGroups(names, mode, value, remainderMode) {
+  if (!Array.isArray(names) || names.length === 0) return [];
+  const sizes = computeGroupSizePreview(names.length, mode, value, remainderMode);
+  const result = [];
+  let cursor = 0;
+  for (const size of sizes) {
+    if (size <= 0 || cursor >= names.length) continue;
+    result.push(names.slice(cursor, cursor + size));
+    cursor += size;
+  }
+  return result;
+}
+
+export function generateShuffledGroups(names, mode, value, remainderMode, randomFn = Math.random) {
+  if (!Array.isArray(names) || names.length === 0) return [];
+  const shuffled = shuffleArray(names, randomFn);
+  return partitionIntoGroups(shuffled, mode, value, remainderMode);
+}
+
+export function formatGroupsForSharing(groups) {
+  if (!Array.isArray(groups) || groups.length === 0) return "";
+  return groups.map((members, idx) => `Group ${idx + 1}: ${members.join(", ")}`).join("\n");
+}
+
+
 
