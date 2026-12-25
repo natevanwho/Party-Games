@@ -1115,7 +1115,7 @@ fun ImposterPartyApp(
                     onAddRound = scorecardViewModel::addRound,
                     onRemoveLastRound = scorecardViewModel::removeLastRound,
                     onSetScore = scorecardViewModel::setScore,
-                    onResetScoresKeepPlayers = scorecardViewModel::resetScoresKeepPlayers,
+                    onResetScoresWithPlayers = scorecardViewModel::resetScoresWithPlayers,
                     onClearAll = scorecardViewModel::clearAll,
                     onBack = { navController.popBackStack() }
                 )

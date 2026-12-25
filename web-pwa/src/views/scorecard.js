@@ -2,6 +2,7 @@ import { svg } from "../icons.js";
 import {
   SCORECARD_WIN_MODES,
   evaluateScorecard,
+  parsePlayerNamesList,
   parseSignedScoreInput
 } from "../logic.js";
 import { closeModal, escapeHtml, showModal, showToast } from "./components.js";
@@ -62,6 +63,7 @@ export function renderScorecardScreen(state) {
             >
               ${summary.isWinner || summary.isLeader ? `<span style="display:inline-flex; flex-shrink:0; color:${summary.isWinner ? "inherit" : "var(--secondary)"};">${svg.trophy.replace('width="26" height="26"', 'width="15" height="15"')}</span>` : ""}
               <span class="sc-player-name">${escapeHtml(player.name)}</span>
+              <span style="display:inline-flex; flex-shrink:0; opacity:0.45; margin-left:auto;">${svg.edit.replace('width="18" height="18"', 'width="12" height="12"')}</span>
             </button>
           </td>
           ${cellsHtml}
@@ -248,7 +250,6 @@ function openScoreEntryModal(state, actions, playerIdx, roundIdx) {
   if (!player) return;
   const initialVal = typeof sc.scores?.[player.id]?.[roundIdx] === "number" ? sc.scores[player.id][roundIdx] : null;
   const hasNext = playerIdx < sc.players.length - 1;
-  const deltas = [-10, -5, -1, 1, 5, 10];
 
   showModal({
     title: player.name,
@@ -266,14 +267,6 @@ function openScoreEntryModal(state, actions, playerIdx, roundIdx) {
             style="font-size:20px; font-weight:750; font-variant-numeric:tabular-nums;"
           />
           <button type="button" class="btn btn-outline" id="sc-entry-sign-btn" style="min-width:64px; font-weight:800;">+/−</button>
-        </div>
-
-        <div class="sc-delta-grid">
-          ${deltas
-            .map(
-              (d) => `<button type="button" class="sc-delta-btn ${d < 0 ? "neg" : "pos"}" data-sc-delta="${d}">${d > 0 ? `+${d}` : d}</button>`
-            )
-            .join("")}
         </div>
 
         ${
@@ -317,15 +310,6 @@ function openScoreEntryModal(state, actions, playerIdx, roundIdx) {
         else if (!t) input.value = "-";
         else input.value = `-${t}`;
         input.focus();
-      });
-
-      root.querySelectorAll("[data-sc-delta]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (!input) return;
-          const delta = Number.parseInt(btn.getAttribute("data-sc-delta"), 10) || 0;
-          const base = parseSignedScoreInput(input.value) ?? 0;
-          input.value = String(base + delta);
-        });
       });
 
       input?.addEventListener("keydown", (e) => {
@@ -379,21 +363,98 @@ function openEditPlayerModal(state, actions, playerId) {
   });
 }
 
-function openResetScorecardModal(actions) {
+function openResetScorecardModal(state, actions) {
+  let draftPlayers = (state.persisted.scorecardState?.players || []).map((p) => ({ ...p }));
+
   showModal({
     title: "Reset Scorecard?",
-    bodyHtml: `<p class="muted-text" style="margin:0; font-size:15px;">Keep your player names for a quick rematch, or clear everything and start fresh.</p>`,
+    bodyHtml: `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <p class="muted-text" style="margin:0; font-size:14px;">Clear all scores back to Round 1. Add or remove players for your rematch below.</p>
+        <div class="row-gap">
+          <input
+            type="text"
+            class="text-input"
+            id="sc-reset-add-input"
+            autocapitalize="words"
+            placeholder="Add player(s): Alex, Sam…"
+            enterkeyhint="done"
+          />
+          <button type="button" class="btn btn-secondary" id="sc-reset-add-btn">Add</button>
+        </div>
+        <div id="sc-reset-players-wrap" style="max-height:220px; overflow-y:auto;"></div>
+        <div class="muted-text" id="sc-reset-note" style="font-size:12px;"></div>
+      </div>
+    `,
     actionsHtml: `
       <button type="button" class="btn btn-outline" id="sc-reset-all-btn" style="color:var(--danger);">Clear All</button>
       <button type="button" class="btn btn-outline flex-1" id="sc-reset-cancel-btn">Cancel</button>
       <button type="button" class="btn btn-primary flex-1" id="sc-reset-scores-btn">Reset Scores</button>
     `,
     onMount: (root) => {
+      const addInput = root.querySelector("#sc-reset-add-input");
+      const wrap = root.querySelector("#sc-reset-players-wrap");
+      const note = root.querySelector("#sc-reset-note");
+
+      const renderDraft = () => {
+        if (!wrap) return;
+        if (draftPlayers.length === 0) {
+          wrap.innerHTML = `<div class="muted-text" style="font-size:13px;">No players in list — resetting will clear the scorecard.</div>`;
+          if (note) note.textContent = "";
+          return;
+        }
+        wrap.innerHTML = `<div class="flow-row">${draftPlayers
+          .map(
+            (p) => `
+          <span class="sc-reset-chip">
+            <span>${escapeHtml(p.name)}</span>
+            <button type="button" class="sc-reset-chip-remove" data-sc-reset-remove="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">${svg.close.replace('width="18" height="18"', 'width="14" height="14"')}</button>
+          </span>
+        `
+          )
+          .join("")}</div>`;
+        if (note) note.textContent = "This list will also be saved as your last played group.";
+
+        wrap.querySelectorAll("[data-sc-reset-remove]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-sc-reset-remove");
+            draftPlayers = draftPlayers.filter((p) => p.id !== id);
+            renderDraft();
+          });
+        });
+      };
+
+      const addDraft = () => {
+        const names = parsePlayerNamesList(addInput?.value ?? "");
+        if (names.length === 0) return;
+        names.forEach((name, idx) => {
+          draftPlayers.push({
+            id: `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+            name
+          });
+        });
+        if (addInput) {
+          addInput.value = "";
+          addInput.focus();
+        }
+        renderDraft();
+      };
+
+      renderDraft();
+
+      addInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addDraft();
+        }
+      });
+      root.querySelector("#sc-reset-add-btn")?.addEventListener("click", addDraft);
       root.querySelector("#sc-reset-cancel-btn")?.addEventListener("click", closeModal);
       root.querySelector("#sc-reset-scores-btn")?.addEventListener("click", () => {
+        const hasPlayers = draftPlayers.length > 0;
         closeModal();
-        actions.scorecardResetScores();
-        showToast("Scores cleared — players kept");
+        actions.scorecardResetScores(draftPlayers);
+        showToast(hasPlayers ? "Scores reset — group saved" : "Scorecard reset");
       });
       root.querySelector("#sc-reset-all-btn")?.addEventListener("click", () => {
         closeModal();
@@ -482,7 +543,7 @@ export function bindScorecardEvents(container, state, actions) {
   });
 
   container.querySelector("#sc-reset-btn")?.addEventListener("click", () => {
-    openResetScorecardModal(actions);
+    openResetScorecardModal(state, actions);
   });
 
   container.querySelectorAll("[data-sc-cell]").forEach((btn) => {

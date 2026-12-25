@@ -4,19 +4,23 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.example.data.local.UtilityToolsPreferences
 import com.example.data.model.ScorecardPlayer
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import com.example.data.model.parsePlayerNamesList
 import com.example.data.model.parseSignedScoreInput
+import com.example.data.repository.GameRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 class ScorecardViewModel(
-    application: Application
+    application: Application,
+    private val repository: GameRepository? = null
 ) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(UtilityToolsPreferences.loadScorecard(application))
@@ -30,21 +34,33 @@ class ScorecardViewModel(
         }
     }
 
+    private fun saveAsLastPlayedGroup(players: List<ScorecardPlayer>) {
+        val repo = repository ?: return
+        val names = players.map { it.name.trim() }.filter { it.isNotEmpty() }
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            repo.recordRecentPlayers(names)
+        }
+    }
+
     fun addPlayersFromText(raw: String): Int {
         val names = parsePlayerNamesList(raw)
         if (names.isEmpty()) return 0
         var added = 0
+        var updatedPlayers: List<ScorecardPlayer> = emptyList()
         updateAndPersist { current ->
             val newPlayers = current.players.toMutableList()
             names.forEach { name ->
                 newPlayers.add(ScorecardPlayer(name = name))
                 added += 1
             }
+            updatedPlayers = newPlayers
             current.copy(
                 players = newPlayers,
                 roundCount = current.roundCount.coerceAtLeast(1)
             )
         }
+        saveAsLastPlayedGroup(updatedPlayers)
         return added
     }
 
@@ -63,13 +79,15 @@ class ScorecardViewModel(
     fun renamePlayer(playerId: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
+        var updatedPlayers: List<ScorecardPlayer> = emptyList()
         updateAndPersist { current ->
-            current.copy(
-                players = current.players.map { p ->
-                    if (p.id == playerId) p.copy(name = trimmed) else p
-                }
-            )
+            val nextPlayers = current.players.map { p ->
+                if (p.id == playerId) p.copy(name = trimmed) else p
+            }
+            updatedPlayers = nextPlayers
+            current.copy(players = nextPlayers)
         }
+        saveAsLastPlayedGroup(updatedPlayers)
     }
 
     fun removePlayer(playerId: String) {
@@ -116,6 +134,7 @@ class ScorecardViewModel(
     }
 
     fun setScore(playerId: String, roundIndex: Int, score: Int?) {
+        var activePlayers: List<ScorecardPlayer> = emptyList()
         updateAndPersist { current ->
             if (roundIndex < 0) return@updateAndPersist current
             val playerRounds = current.scores[playerId].orEmpty().toMutableMap()
@@ -130,30 +149,46 @@ class ScorecardViewModel(
             } else {
                 nextScores[playerId] = playerRounds
             }
+            activePlayers = current.players
             current.copy(
                 roundCount = current.roundCount.coerceAtLeast(roundIndex + 1),
                 scores = nextScores
             )
         }
+        if (score != null && activePlayers.isNotEmpty()) {
+            saveAsLastPlayedGroup(activePlayers)
+        }
     }
 
     fun resetScoresKeepPlayers() {
+        resetScoresWithPlayers(_state.value.players)
+    }
+
+    fun resetScoresWithPlayers(updatedPlayers: List<ScorecardPlayer>) {
+        val cleaned = updatedPlayers
+            .map { it.copy(name = it.name.trim()) }
+            .filter { it.name.isNotEmpty() }
         updateAndPersist { current ->
             current.copy(
+                players = cleaned,
                 roundCount = 1,
                 scores = emptyMap()
             )
         }
+        saveAsLastPlayedGroup(cleaned)
     }
 
     fun clearAll() {
         updateAndPersist { ScorecardState() }
     }
 
-    class Factory(private val application: Application) : ViewModelProvider.Factory {
+    class Factory(
+        private val application: Application,
+        private val repository: GameRepository? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ScorecardViewModel(application) as T
+            return ScorecardViewModel(application, repository) as T
         }
     }
 }

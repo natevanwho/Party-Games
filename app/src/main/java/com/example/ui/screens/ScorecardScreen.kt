@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,10 +82,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.data.model.ScorecardPlayer
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import com.example.data.model.evaluateScorecard
+import com.example.data.model.parsePlayerNamesList
 import com.example.data.model.parseSignedScoreInput
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
@@ -114,7 +117,7 @@ fun ScorecardScreen(
     onAddRound: () -> Int,
     onRemoveLastRound: () -> Unit,
     onSetScore: (String, Int, Int?) -> Unit,
-    onResetScoresKeepPlayers: () -> Unit,
+    onResetScoresWithPlayers: (List<ScorecardPlayer>) -> Unit,
     onClearAll: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -670,6 +673,12 @@ fun ScorecardScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "Edit or remove ${player.name}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            modifier = Modifier.size(13.dp)
+                                        )
                                     }
 
                                     // Horizontally scrollable round cells
@@ -921,49 +930,25 @@ fun ScorecardScreen(
         )
     }
 
-    // Reset Confirmation Dialog
+    // Reset Confirmation Dialog (with editable rematch players)
     if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
-            title = { Text("Reset Scorecard?") },
-            text = {
-                Text(
-                    text = "Keep your player names for a quick rematch, or clear everything and start fresh.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        ResetScorecardDialog(
+            initialPlayers = state.players,
+            onDismiss = { showResetDialog = false },
+            onClearAll = {
+                onClearAll()
+                showResetDialog = false
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onResetScoresKeepPlayers()
-                        showResetDialog = false
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Scores cleared — players kept")
-                        }
-                    },
-                    modifier = Modifier.testTag("scorecard_reset_scores_only_button")
-                ) {
-                    Text("Reset Scores")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = {
-                            onClearAll()
-                            showResetDialog = false
-                        },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        modifier = Modifier.testTag("scorecard_clear_all_button")
-                    ) {
-                        Text("Clear All")
+            onResetScores = { updatedPlayers ->
+                onResetScoresWithPlayers(updatedPlayers)
+                showResetDialog = false
+                coroutineScope.launch {
+                    val msg = if (updatedPlayers.isNotEmpty()) {
+                        "Scores reset — group saved"
+                    } else {
+                        "Scorecard reset"
                     }
-                    TextButton(onClick = { showResetDialog = false }) {
-                        Text("Cancel")
-                    }
+                    snackbarHostState.showSnackbar(msg)
                 }
             }
         )
@@ -971,6 +956,156 @@ fun ScorecardScreen(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ResetScorecardDialog(
+    initialPlayers: List<ScorecardPlayer>,
+    onDismiss: () -> Unit,
+    onClearAll: () -> Unit,
+    onResetScores: (List<ScorecardPlayer>) -> Unit
+) {
+    var draftPlayers by remember(initialPlayers) { mutableStateOf(initialPlayers) }
+    var newPlayerInput by remember { mutableStateOf("") }
+
+    fun addDraftPlayers() {
+        val names = parsePlayerNamesList(newPlayerInput)
+        if (names.isEmpty()) return
+        draftPlayers = draftPlayers + names.map { ScorecardPlayer(name = it) }
+        newPlayerInput = ""
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
+        title = { Text("Reset Scorecard?") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Clear all scores back to Round 1. Add or remove players for your rematch below.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newPlayerInput,
+                        onValueChange = { newPlayerInput = it },
+                        label = { Text("Add player(s)") },
+                        placeholder = { Text("Alex, Sam…") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { addDraftPlayers() }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("scorecard_reset_add_input")
+                    )
+                    Button(
+                        onClick = { addDraftPlayers() },
+                        enabled = newPlayerInput.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("scorecard_reset_add_button")
+                    ) {
+                        Text("Add")
+                    }
+                }
+
+                if (draftPlayers.isEmpty()) {
+                    Text(
+                        text = "No players in list — resetting will clear the scorecard.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        draftPlayers.forEach { player ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.heightIn(min = 40.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 12.dp, end = 2.dp)
+                                ) {
+                                    Text(
+                                        text = player.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            draftPlayers = draftPlayers.filterNot { it.id == player.id }
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("scorecard_reset_remove_${player.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remove ${player.name}",
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "This list will also be saved as your last played group.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onResetScores(draftPlayers) },
+                modifier = Modifier.testTag("scorecard_reset_scores_only_button")
+            ) {
+                Text("Reset Scores")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = onClearAll,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.testTag("scorecard_clear_all_button")
+                ) {
+                    Text("Clear All")
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
+}
+
 @Composable
 private fun ScoreEntryDialog(
     playerName: String,
@@ -985,7 +1120,6 @@ private fun ScoreEntryDialog(
         mutableStateOf(initialScore?.toString() ?: "")
     }
     val parsedPreview = parseSignedScoreInput(draft)
-    val deltaPresets = listOf(-10, -5, -1, 1, 5, 10)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1055,47 +1189,6 @@ private fun ScoreEntryDialog(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                    }
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    deltaPresets.forEach { delta ->
-                        val isNeg = delta < 0
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isNeg) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    val base = parseSignedScoreInput(draft) ?: 0
-                                    draft = (base + delta).toString()
-                                }
-                                .testTag("scorecard_delta_$delta")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = if (delta > 0) "+$delta" else "$delta",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isNeg) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
 

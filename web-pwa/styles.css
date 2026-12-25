@@ -1871,29 +1871,34 @@ button.herd-member-chip:active {
   }
 }
 
-.sc-delta-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+.sc-reset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 2px 4px 2px 12px;
+  border-radius: 999px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 14px;
+  font-weight: 700;
 }
 
-.sc-delta-btn {
-  min-height: 48px;
-  border-radius: 12px;
-  border: 1px solid var(--outline-variant);
-  font-size: 15px;
-  font-weight: 750;
+.sc-reset-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--on-secondary-container);
   cursor: pointer;
 }
 
-.sc-delta-btn.neg {
-  background: var(--tertiary-container);
-  color: var(--danger);
-}
-
-.sc-delta-btn.pos {
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
+.sc-reset-chip-remove:hover {
+  background: rgba(0, 0, 0, 0.08);
 }
 
 .sc-textarea {

@@ -893,7 +893,9 @@ const actions = {
       roundCount: Math.max(1, sc.roundCount || 1)
     };
     state.scorecardUi.playerInput = "";
-    persist();
+    const allNames = state.persisted.scorecardState.players.map((p) => p.name.trim()).filter(Boolean);
+    if (allNames.length > 0) recordRecentPlayers(allNames);
+    else persist();
     render();
   },
   scorecardLoadRecent() {
@@ -924,7 +926,9 @@ const actions = {
       ...sc,
       players: (sc.players || []).map((p) => (p.id === playerId ? { ...p, name: clean } : p))
     };
-    persist();
+    const allNames = state.persisted.scorecardState.players.map((p) => p.name.trim()).filter(Boolean);
+    if (allNames.length > 0) recordRecentPlayers(allNames);
+    else persist();
     render();
   },
   scorecardRemovePlayer(playerId) {
@@ -1005,13 +1009,25 @@ const actions = {
       roundCount: Math.max(sc.roundCount || 1, roundIndex + 1),
       scores: nextScores
     };
-    persist();
+    const allNames = (state.persisted.scorecardState.players || []).map((p) => p.name.trim()).filter(Boolean);
+    if (score !== null && score !== undefined && allNames.length > 0) recordRecentPlayers(allNames);
+    else persist();
     render();
   },
-  scorecardResetScores() {
+  scorecardResetScores(updatedPlayers = null) {
     const sc = state.persisted.scorecardState;
-    state.persisted.scorecardState = { ...sc, roundCount: 1, scores: {} };
-    persist();
+    const nextPlayers = Array.isArray(updatedPlayers)
+      ? updatedPlayers
+          .map((p, idx) => ({
+            id: p?.id || `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+            name: String(p?.name ?? "").trim()
+          }))
+          .filter((p) => p.name.length > 0)
+      : sc.players || [];
+    state.persisted.scorecardState = { ...sc, players: nextPlayers, roundCount: 1, scores: {} };
+    const allNames = nextPlayers.map((p) => p.name);
+    if (allNames.length > 0) recordRecentPlayers(allNames);
+    else persist();
     render();
   },
   scorecardClearAll() {

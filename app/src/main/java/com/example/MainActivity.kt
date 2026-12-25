@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                     factory = OneNightWerewolfViewModel.Factory(application, repository)
                 )
                 val scorecardViewModel: ScorecardViewModel = viewModel(
-                    factory = ScorecardViewModel.Factory(application)
+                    factory = ScorecardViewModel.Factory(application, repository)
                 )
                 val groupingToolViewModel: GroupingToolViewModel = viewModel(
                     factory = GroupingToolViewModel.Factory(application)
