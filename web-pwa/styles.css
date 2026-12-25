@@ -1747,8 +1747,8 @@ button.herd-member-chip:active {
   left: 0;
   z-index: 2;
   background: var(--surface);
-  min-width: 108px;
-  max-width: 132px;
+  min-width: 126px;
+  max-width: 152px;
   border-right: 1px solid var(--outline-variant);
 }
 
@@ -1774,10 +1774,50 @@ button.herd-member-chip:active {
   z-index: 3;
 }
 
-.sc-player-btn {
+.sc-player-cell-inner {
+  display: flex;
+  align-items: center;
   width: 100%;
   min-height: 52px;
-  padding: 8px 10px;
+}
+
+.sc-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: 0;
+}
+
+.sc-drag-handle:active {
+  cursor: grabbing;
+  color: var(--primary);
+}
+
+.sc-row-dragging {
+  position: relative;
+  z-index: 10 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+
+.sc-row-dragging td {
+  background: var(--primary-container) !important;
+}
+
+.sc-player-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 8px 8px 4px;
   border: none;
   background: transparent;
   color: var(--ink);
@@ -1785,7 +1825,7 @@ button.herd-member-chip:active {
   font-weight: 650;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   text-align: left;
   cursor: pointer;
 }
@@ -1871,29 +1911,52 @@ button.herd-member-chip:active {
   }
 }
 
-.sc-reset-chip {
-  display: inline-flex;
+.sc-reset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sc-reset-row {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  min-height: 40px;
-  padding: 2px 4px 2px 12px;
-  border-radius: 999px;
+  gap: 4px;
+  min-height: 46px;
+  padding: 2px 4px;
+  border-radius: 14px;
   background: var(--secondary-container);
   color: var(--on-secondary-container);
   font-size: 14px;
   font-weight: 700;
+  position: relative;
+}
+
+.sc-reset-row.sc-row-dragging {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.16);
+  z-index: 10;
+}
+
+.sc-reset-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sc-reset-chip-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: var(--on-secondary-container);
+  color: inherit;
   cursor: pointer;
 }
 

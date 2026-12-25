@@ -943,6 +943,26 @@ const actions = {
     persist();
     render();
   },
+  scorecardReorderPlayers(fromIndex, toIndex) {
+    const sc = state.persisted.scorecardState;
+    const players = [...(sc.players || [])];
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= players.length ||
+      toIndex >= players.length
+    ) {
+      return;
+    }
+    const [moved] = players.splice(fromIndex, 1);
+    players.splice(toIndex, 0, moved);
+    state.persisted.scorecardState = { ...sc, players };
+    const allNames = players.map((p) => p.name.trim()).filter(Boolean);
+    if (allNames.length > 0) recordRecentPlayers(allNames);
+    else persist();
+    render();
+  },
   scorecardToggleRules() {
     state.scorecardUi.rulesExpanded = !state.scorecardUi.rulesExpanded;
     render();

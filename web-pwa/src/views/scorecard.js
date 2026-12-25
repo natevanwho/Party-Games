@@ -7,6 +7,91 @@ import {
 } from "../logic.js";
 import { closeModal, escapeHtml, showModal, showToast } from "./components.js";
 
+function attachVerticalDragReorder({ root, rowSelector, handleSelector, onReorder }) {
+  if (!root) return;
+  root.querySelectorAll(handleSelector).forEach((handle) => {
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+      const row = handle.closest(rowSelector);
+      const listParent = row?.parentElement;
+      if (!row || !listParent) return;
+      const rows = Array.from(listParent.querySelectorAll(`:scope > ${rowSelector}`));
+      if (rows.length <= 1) return;
+
+      const fromIdx = rows.indexOf(row);
+      if (fromIdx === -1) return;
+
+      e.preventDefault();
+      try {
+        handle.setPointerCapture(e.pointerId);
+      } catch {
+        // Fallback if capture unavailable
+      }
+
+      const startY = e.clientY;
+      let currentIdx = fromIdx;
+      const heights = rows.map((r) => r.getBoundingClientRect().height || 50);
+      const rowTops = rows.map((r) => r.getBoundingClientRect().top);
+      let shiftOffset = 0;
+
+      row.classList.add("sc-row-dragging");
+      rows.forEach((r) => {
+        if (r !== row) r.style.transition = "transform 120ms ease";
+      });
+
+      const onMove = (ev) => {
+        const dy = ev.clientY - startY;
+        row.style.transform = `translateY(${dy}px)`;
+
+        const draggedCenter = rowTops[fromIdx] + heights[fromIdx] / 2 + dy;
+        let nextIdx = fromIdx;
+        if (dy > 0) {
+          for (let i = fromIdx + 1; i < rows.length; i++) {
+            const center = rowTops[i] + heights[i] / 2;
+            if (draggedCenter > center) nextIdx = i;
+          }
+        } else if (dy < 0) {
+          for (let i = fromIdx - 1; i >= 0; i--) {
+            const center = rowTops[i] + heights[i] / 2;
+            if (draggedCenter < center) nextIdx = i;
+          }
+        }
+        currentIdx = nextIdx;
+        shiftOffset = heights[fromIdx];
+
+        rows.forEach((r, idx) => {
+          if (r === row) return;
+          if (fromIdx < currentIdx && idx > fromIdx && idx <= currentIdx) {
+            r.style.transform = `translateY(${-shiftOffset}px)`;
+          } else if (fromIdx > currentIdx && idx >= currentIdx && idx < fromIdx) {
+            r.style.transform = `translateY(${shiftOffset}px)`;
+          } else {
+            r.style.transform = "";
+          }
+        });
+      };
+
+      const finish = () => {
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", finish);
+        handle.removeEventListener("pointercancel", finish);
+        row.classList.remove("sc-row-dragging");
+        rows.forEach((r) => {
+          r.style.transform = "";
+          r.style.transition = "";
+        });
+        if (currentIdx !== fromIdx) {
+          onReorder(fromIdx, currentIdx);
+        }
+      };
+
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", finish);
+      handle.addEventListener("pointercancel", finish);
+    });
+  });
+}
+
 export function renderScorecardScreen(state) {
   const sc = state.persisted.scorecardState || {
     players: [],
@@ -52,19 +137,28 @@ export function renderScorecardScreen(state) {
             ? "negative"
             : "";
 
+      const canReorder = evaluation.summaries.length > 1;
       return `
-        <tr>
+        <tr data-sc-row="${playerIdx}">
           <td class="sc-sticky-left">
-            <button
-              type="button"
-              class="sc-player-btn"
-              data-sc-edit-player="${escapeHtml(player.id)}"
-              aria-label="Edit player ${escapeHtml(player.name)}"
-            >
-              ${summary.isWinner || summary.isLeader ? `<span style="display:inline-flex; flex-shrink:0; color:${summary.isWinner ? "inherit" : "var(--secondary)"};">${svg.trophy.replace('width="26" height="26"', 'width="15" height="15"')}</span>` : ""}
-              <span class="sc-player-name">${escapeHtml(player.name)}</span>
-              <span style="display:inline-flex; flex-shrink:0; opacity:0.45; margin-left:auto;">${svg.edit.replace('width="18" height="18"', 'width="12" height="12"')}</span>
-            </button>
+            <div class="sc-player-cell-inner">
+              ${
+                canReorder
+                  ? `<button type="button" class="sc-drag-handle" data-sc-drag-handle="${playerIdx}" aria-label="Drag to reorder ${escapeHtml(player.name)}">${svg.dragHandle}</button>`
+                  : ""
+              }
+              <button
+                type="button"
+                class="sc-player-btn"
+                data-sc-edit-player="${escapeHtml(player.id)}"
+                aria-label="Edit player ${escapeHtml(player.name)}"
+                style="${canReorder ? "" : "padding-left:10px;"}"
+              >
+                ${summary.isWinner || summary.isLeader ? `<span style="display:inline-flex; flex-shrink:0; color:${summary.isWinner ? "inherit" : "var(--secondary)"};">${svg.trophy.replace('width="26" height="26"', 'width="15" height="15"')}</span>` : ""}
+                <span class="sc-player-name">${escapeHtml(player.name)}</span>
+                <span style="display:inline-flex; flex-shrink:0; opacity:0.45; margin-left:auto;">${svg.edit.replace('width="18" height="18"', 'width="12" height="12"')}</span>
+              </button>
+            </div>
           </td>
           ${cellsHtml}
           <td class="sc-sticky-right sc-total-cell ${totalCls}">${summary.total}</td>
@@ -217,14 +311,14 @@ export function renderScorecardScreen(state) {
                   <th class="sc-sticky-right">Total</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="sc-table-body">
                 ${rowsHtml}
               </tbody>
             </table>
           </div>
 
           <div class="muted-text" style="font-size:12px; padding:0 4px;">
-            Tap any round cell to enter positive or negative scores. Tap a player's name to rename or remove.
+            Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores.
           </div>
 
           <div class="row-gap">
@@ -403,17 +497,23 @@ function openResetScorecardModal(state, actions) {
           if (note) note.textContent = "";
           return;
         }
-        wrap.innerHTML = `<div class="flow-row">${draftPlayers
+        const canDrag = draftPlayers.length > 1;
+        wrap.innerHTML = `<div class="sc-reset-list">${draftPlayers
           .map(
             (p) => `
-          <span class="sc-reset-chip">
-            <span>${escapeHtml(p.name)}</span>
+          <div class="sc-reset-row" data-sc-reset-row="${escapeHtml(p.id)}">
+            ${
+              canDrag
+                ? `<button type="button" class="sc-drag-handle" data-sc-reset-drag="${escapeHtml(p.id)}" aria-label="Drag to reorder ${escapeHtml(p.name)}" style="color:inherit; opacity:0.7;">${svg.dragHandle}</button>`
+                : `<span style="width:10px;"></span>`
+            }
+            <span class="sc-reset-row-name">${escapeHtml(p.name)}</span>
             <button type="button" class="sc-reset-chip-remove" data-sc-reset-remove="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">${svg.close.replace('width="18" height="18"', 'width="14" height="14"')}</button>
-          </span>
+          </div>
         `
           )
           .join("")}</div>`;
-        if (note) note.textContent = "This list will also be saved as your last played group.";
+        if (note) note.textContent = "Drag to match circle order. This list is saved as your last played group.";
 
         wrap.querySelectorAll("[data-sc-reset-remove]").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -421,6 +521,17 @@ function openResetScorecardModal(state, actions) {
             draftPlayers = draftPlayers.filter((p) => p.id !== id);
             renderDraft();
           });
+        });
+
+        attachVerticalDragReorder({
+          root: wrap,
+          rowSelector: ".sc-reset-row",
+          handleSelector: "[data-sc-reset-drag]",
+          onReorder: (fromIdx, toIdx) => {
+            const [moved] = draftPlayers.splice(fromIdx, 1);
+            draftPlayers.splice(toIdx, 0, moved);
+            renderDraft();
+          }
         });
       };
 
@@ -561,5 +672,14 @@ export function bindScorecardEvents(container, state, actions) {
     btn.addEventListener("click", () => {
       openEditPlayerModal(state, actions, btn.getAttribute("data-sc-edit-player"));
     });
+  });
+
+  attachVerticalDragReorder({
+    root: container.querySelector("#sc-table-body"),
+    rowSelector: "tr[data-sc-row]",
+    handleSelector: "[data-sc-drag-handle]",
+    onReorder: (fromIdx, toIdx) => {
+      actions.scorecardReorderPlayers(fromIdx, toIdx);
+    }
   });
 }

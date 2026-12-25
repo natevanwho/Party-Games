@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -67,14 +69,25 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -111,6 +124,7 @@ fun ScorecardScreen(
     onLoadRecentCircle: (List<String>) -> Unit,
     onRenamePlayer: (String, String) -> Unit,
     onRemovePlayer: (String) -> Unit,
+    onMovePlayer: (Int, Int) -> Unit,
     onSetTargetScoreFromText: (String) -> Unit,
     onClearTargetScore: () -> Unit,
     onSetWinMode: (ScorecardWinMode) -> Unit,
@@ -562,6 +576,17 @@ fun ScorecardScreen(
                     }
                 } else {
                     item {
+                        val haptics = LocalHapticFeedback.current
+                        val density = LocalDensity.current
+                        val fallbackRowHeightPx = remember(density) { with(density) { 52.dp.toPx() } }
+                        var draggedPlayerId by remember { mutableStateOf<String?>(null) }
+                        var dragOffsetY by remember { mutableFloatStateOf(0f) }
+                        val rowHeights = remember { mutableStateMapOf<String, Int>() }
+                        val latestSummaries by rememberUpdatedState(evaluation.summaries)
+                        val latestOnMovePlayer by rememberUpdatedState(onMovePlayer)
+                        val canReorder = evaluation.summaries.size > 1
+                        val playerColWidth = if (canReorder) 142.dp else 118.dp
+
                         PastelCard(
                             containerColor = MaterialTheme.colorScheme.surface,
                             borderColor = MaterialTheme.colorScheme.outlineVariant,
@@ -579,7 +604,7 @@ fun ScorecardScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .width(114.dp)
+                                        .width(playerColWidth)
                                         .padding(horizontal = 12.dp, vertical = 12.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
@@ -633,52 +658,140 @@ fun ScorecardScreen(
                             // Player Rows
                             evaluation.summaries.forEachIndexed { playerIdx, summary ->
                                 val player = summary.player
+                                key(player.id) {
                                 val playerRounds = state.scores[player.id].orEmpty()
                                 val highlightRow = summary.isWinner || summary.isLeader
+                                val isDragging = draggedPlayerId == player.id
 
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .zIndex(if (isDragging) 2f else 0f)
+                                        .onGloballyPositioned { coords ->
+                                            rowHeights[player.id] = coords.size.height
+                                        }
+                                        .graphicsLayer {
+                                            if (isDragging) {
+                                                translationY = dragOffsetY
+                                                scaleX = 1.015f
+                                                scaleY = 1.015f
+                                                shadowElevation = 10f
+                                            }
+                                        }
                                         .background(
-                                            if (summary.isWinner) winnerBg.copy(alpha = 0.45f)
-                                            else MaterialTheme.colorScheme.surface
+                                            when {
+                                                isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                                summary.isWinner -> winnerBg.copy(alpha = 0.45f)
+                                                else -> MaterialTheme.colorScheme.surface
+                                            }
                                         ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // Sticky Player Name cell
+                                    // Sticky Player Name cell (drag handle + tappable name)
                                     Row(
                                         modifier = Modifier
-                                            .width(114.dp)
-                                            .heightIn(min = 52.dp)
-                                            .clickable { editingPlayer = player }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                                            .testTag("scorecard_player_cell_${playerIdx}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            .width(playerColWidth)
+                                            .heightIn(min = 52.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (highlightRow) {
+                                        if (canReorder) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .width(34.dp)
+                                                    .heightIn(min = 52.dp)
+                                                    .pointerInput(player.id) {
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = {
+                                                                draggedPlayerId = player.id
+                                                                dragOffsetY = 0f
+                                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            },
+                                                            onDragEnd = {
+                                                                draggedPlayerId = null
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                draggedPlayerId = null
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onVerticalDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                dragOffsetY += dragAmount
+                                                                val items = latestSummaries
+                                                                val currentIdx = items.indexOfFirst { it.player.id == player.id }
+                                                                if (currentIdx == -1) return@detectVerticalDragGestures
+                                                                val currentHeight = (rowHeights[player.id]?.toFloat() ?: fallbackRowHeightPx).coerceAtLeast(36f)
+                                                                if (dragOffsetY > currentHeight * 0.5f && currentIdx < items.lastIndex) {
+                                                                    val neighborId = items[currentIdx + 1].player.id
+                                                                    val neighborHeight = (rowHeights[neighborId]?.toFloat() ?: fallbackRowHeightPx).coerceAtLeast(36f)
+                                                                    latestOnMovePlayer(currentIdx, currentIdx + 1)
+                                                                    dragOffsetY -= neighborHeight
+                                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                } else if (dragOffsetY < -currentHeight * 0.5f && currentIdx > 0) {
+                                                                    val neighborId = items[currentIdx - 1].player.id
+                                                                    val neighborHeight = (rowHeights[neighborId]?.toFloat() ?: fallbackRowHeightPx).coerceAtLeast(36f)
+                                                                    latestOnMovePlayer(currentIdx, currentIdx - 1)
+                                                                    dragOffsetY += neighborHeight
+                                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                    .testTag("scorecard_drag_handle_${playerIdx}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DragIndicator,
+                                                    contentDescription = "Drag to reorder ${player.name}",
+                                                    tint = if (isDragging) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                                    },
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 52.dp)
+                                                .clickable { editingPlayer = player }
+                                                .padding(
+                                                    start = if (canReorder) 2.dp else 10.dp,
+                                                    end = 8.dp,
+                                                    top = 8.dp,
+                                                    bottom = 8.dp
+                                                )
+                                                .testTag("scorecard_player_cell_${playerIdx}"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (highlightRow) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.EmojiEvents,
+                                                    contentDescription = if (summary.isWinner) "Winner" else "Leader",
+                                                    tint = if (summary.isWinner) winnerFg else MaterialTheme.colorScheme.secondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = player.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
                                             Icon(
-                                                imageVector = Icons.Rounded.EmojiEvents,
-                                                contentDescription = if (summary.isWinner) "Winner" else "Leader",
-                                                tint = if (summary.isWinner) winnerFg else MaterialTheme.colorScheme.secondary,
-                                                modifier = Modifier.size(16.dp)
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "Edit or remove ${player.name}",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                modifier = Modifier.size(12.dp)
                                             )
                                         }
-                                        Text(
-                                            text = player.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Edit or remove ${player.name}",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                            modifier = Modifier.size(13.dp)
-                                        )
                                     }
 
                                     // Horizontally scrollable round cells
@@ -769,6 +882,7 @@ fun ScorecardScreen(
                                 if (playerIdx < evaluation.summaries.lastIndex) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
+                                }
                             }
                         }
                     }
@@ -776,7 +890,7 @@ fun ScorecardScreen(
                     // Tip + Round Controls
                     item {
                         Text(
-                            text = "Tap any round cell to enter positive or negative scores. Tap a player's name to rename or remove.",
+                            text = "Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp)
@@ -1030,26 +1144,112 @@ private fun ResetScorecardDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        draftPlayers.forEach { player ->
+                    val haptics = LocalHapticFeedback.current
+                    val density = LocalDensity.current
+                    val fallbackHeightPx = remember(density) { with(density) { 48.dp.toPx() } }
+                    var draggedId by remember { mutableStateOf<String?>(null) }
+                    var dragOffset by remember { mutableFloatStateOf(0f) }
+                    val itemHeights = remember { mutableStateMapOf<String, Int>() }
+                    val latestDraft by rememberUpdatedState(draftPlayers)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        draftPlayers.forEachIndexed { idx, player ->
+                            key(player.id) {
+                            val isDragging = draggedId == player.id
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.heightIn(min = 40.dp)
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isDragging) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .zIndex(if (isDragging) 2f else 0f)
+                                    .onGloballyPositioned { itemHeights[player.id] = it.size.height }
+                                    .graphicsLayer {
+                                        if (isDragging) {
+                                            translationY = dragOffset
+                                            scaleX = 1.02f
+                                            scaleY = 1.02f
+                                            shadowElevation = 8f
+                                        }
+                                    }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(start = 12.dp, end = 2.dp)
+                                    modifier = Modifier.padding(start = 2.dp, end = 2.dp)
                                 ) {
+                                    if (draftPlayers.size > 1) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .width(40.dp)
+                                                .heightIn(min = 48.dp)
+                                                .pointerInput(player.id) {
+                                                    detectVerticalDragGestures(
+                                                        onDragStart = {
+                                                            draggedId = player.id
+                                                            dragOffset = 0f
+                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        },
+                                                        onDragEnd = {
+                                                            draggedId = null
+                                                            dragOffset = 0f
+                                                        },
+                                                        onDragCancel = {
+                                                            draggedId = null
+                                                            dragOffset = 0f
+                                                        },
+                                                        onVerticalDrag = { change, dragAmount ->
+                                                            change.consume()
+                                                            dragOffset += dragAmount
+                                                            val list = latestDraft
+                                                            val cur = list.indexOfFirst { it.id == player.id }
+                                                            if (cur == -1) return@detectVerticalDragGestures
+                                                            val h = (itemHeights[player.id]?.toFloat() ?: fallbackHeightPx).coerceAtLeast(36f)
+                                                            if (dragOffset > h * 0.5f && cur < list.lastIndex) {
+                                                                val nId = list[cur + 1].id
+                                                                val nH = (itemHeights[nId]?.toFloat() ?: fallbackHeightPx).coerceAtLeast(36f)
+                                                                val m = list.toMutableList()
+                                                                val moved = m.removeAt(cur)
+                                                                m.add(cur + 1, moved)
+                                                                draftPlayers = m
+                                                                dragOffset -= nH
+                                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            } else if (dragOffset < -h * 0.5f && cur > 0) {
+                                                                val nId = list[cur - 1].id
+                                                                val nH = (itemHeights[nId]?.toFloat() ?: fallbackHeightPx).coerceAtLeast(36f)
+                                                                val m = list.toMutableList()
+                                                                val moved = m.removeAt(cur)
+                                                                m.add(cur - 1, moved)
+                                                                draftPlayers = m
+                                                                dragOffset += nH
+                                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                                .testTag("scorecard_reset_drag_${idx}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DragIndicator,
+                                                contentDescription = "Drag to reorder ${player.name}",
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                    }
                                     Text(
                                         text = player.name,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
                                         onClick = {
@@ -1068,11 +1268,12 @@ private fun ResetScorecardDialog(
                                     }
                                 }
                             }
+                            }
                         }
                     }
 
                     Text(
-                        text = "This list will also be saved as your last played group.",
+                        text = "Drag to match circle order. This list is saved as your last played group.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

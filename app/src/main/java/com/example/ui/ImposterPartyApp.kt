@@ -1109,6 +1109,7 @@ fun ImposterPartyApp(
                     onLoadRecentCircle = scorecardViewModel::loadRecentCircle,
                     onRenamePlayer = scorecardViewModel::renamePlayer,
                     onRemovePlayer = scorecardViewModel::removePlayer,
+                    onMovePlayer = scorecardViewModel::movePlayer,
                     onSetTargetScoreFromText = scorecardViewModel::setTargetScoreFromText,
                     onClearTargetScore = scorecardViewModel::clearTargetScore,
                     onSetWinMode = scorecardViewModel::setWinMode,

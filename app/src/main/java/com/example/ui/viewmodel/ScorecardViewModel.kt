@@ -99,6 +99,26 @@ class ScorecardViewModel(
         }
     }
 
+    fun movePlayer(fromIndex: Int, toIndex: Int) {
+        var updatedPlayers: List<ScorecardPlayer> = emptyList()
+        updateAndPersist { current ->
+            if (fromIndex == toIndex ||
+                fromIndex !in current.players.indices ||
+                toIndex !in current.players.indices
+            ) {
+                return@updateAndPersist current
+            }
+            val mutable = current.players.toMutableList()
+            val moved = mutable.removeAt(fromIndex)
+            mutable.add(toIndex, moved)
+            updatedPlayers = mutable
+            current.copy(players = mutable)
+        }
+        if (updatedPlayers.isNotEmpty()) {
+            saveAsLastPlayedGroup(updatedPlayers)
+        }
+    }
+
     fun setTargetScoreFromText(raw: String) {
         val parsed = if (raw.isBlank()) null else parseSignedScoreInput(raw)
         if (raw.isNotBlank() && parsed == null) return
