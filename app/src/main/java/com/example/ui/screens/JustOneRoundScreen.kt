@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -102,6 +103,8 @@ fun JustOnePlayScreen(
     activeState: JustOneActiveState,
     onSelectCardSlot: (Int) -> Unit,
     onOpenWriterClueEntry: (Int) -> Unit,
+    onSkipWriter: (Int) -> Unit,
+    onSkipGuesser: () -> Unit,
     onProceedToReview: () -> Unit,
     onToggleClueCanceled: (String) -> Unit,
     onConfirmCluesForGuesser: () -> Unit,
@@ -172,11 +175,14 @@ fun JustOnePlayScreen(
                         JustOnePhase.PICK_NUMBER -> PickNumberContent(
                             activeState = activeState,
                             onSelectCardSlot = onSelectCardSlot,
+                            onSkipGuesser = onSkipGuesser,
                             modifier = Modifier.weight(1f)
                         )
                         JustOnePhase.WRITE_CLUES -> WriteCluesContent(
                             activeState = activeState,
                             onOpenWriterClueEntry = onOpenWriterClueEntry,
+                            onSkipWriter = onSkipWriter,
+                            onSkipGuesser = onSkipGuesser,
                             onProceedToReview = onProceedToReview,
                             modifier = Modifier.weight(1f)
                         )
@@ -261,6 +267,7 @@ fun JustOneTopHud(
 private fun PickNumberContent(
     activeState: JustOneActiveState,
     onSelectCardSlot: (Int) -> Unit,
+    onSkipGuesser: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -299,6 +306,20 @@ private fun PickNumberContent(
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center
                     )
+                    TextButton(
+                        onClick = onSkipGuesser,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("just_one_skip_guesser_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Guesser (This Round)")
+                    }
                 }
             }
         }
@@ -355,6 +376,8 @@ private fun PickNumberContent(
 private fun WriteCluesContent(
     activeState: JustOneActiveState,
     onOpenWriterClueEntry: (Int) -> Unit,
+    onSkipWriter: (Int) -> Unit,
+    onSkipGuesser: () -> Unit,
     onProceedToReview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -411,6 +434,20 @@ private fun WriteCluesContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                             )
+                            TextButton(
+                                onClick = onSkipGuesser,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("just_one_skip_guesser_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Skip Guesser (This Round)")
+                            }
                         }
                     }
                     Text(
@@ -429,17 +466,17 @@ private fun WriteCluesContent(
             items(activeState.writerStatuses, key = { it.seatIndex }) { writer ->
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = if (writer.cluesSubmitted) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                    } else {
-                        MaterialTheme.colorScheme.surface
+                    color = when {
+                        writer.skipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        writer.cluesSubmitted -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                        else -> MaterialTheme.colorScheme.surface
                     },
                     border = BorderStroke(
-                        width = if (writer.cluesSubmitted) 1.5.dp else 1.dp,
-                        color = if (writer.cluesSubmitted) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
+                        width = if (writer.cluesSubmitted && !writer.skipped) 1.5.dp else 1.dp,
+                        color = when {
+                            writer.skipped -> MaterialTheme.colorScheme.outlineVariant
+                            writer.cluesSubmitted -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.outlineVariant
                         }
                     ),
                     modifier = Modifier
@@ -451,54 +488,79 @@ private fun WriteCluesContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircleOrderBadge(
                             number = writer.seatIndex + 1,
-                            containerColor = if (writer.cluesSubmitted) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
+                            containerColor = when {
+                                writer.skipped -> MaterialTheme.colorScheme.surfaceVariant
+                                writer.cluesSubmitted -> MaterialTheme.colorScheme.secondary
+                                else -> MaterialTheme.colorScheme.primaryContainer
                             },
-                            contentColor = if (writer.cluesSubmitted) {
-                                MaterialTheme.colorScheme.onSecondary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                            contentColor = when {
+                                writer.skipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                                writer.cluesSubmitted -> MaterialTheme.colorScheme.onSecondary
+                                else -> MaterialTheme.colorScheme.onPrimaryContainer
                             }
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = writer.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (writer.skipped) {
+                                    PastelPill(
+                                        text = "Skipped",
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                            }
                             Text(
-                                text = writer.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (writer.cluesSubmitted) {
-                                    "Submitted (tap to edit)"
-                                } else if (activeState.cluesPerWriter >= 2) {
-                                    "Tap to enter 2 one-word clues"
-                                } else {
-                                    "Tap to enter 1 one-word clue"
+                                text = when {
+                                    writer.skipped -> "Skipped this card (tap to submit instead)"
+                                    writer.cluesSubmitted -> "Submitted (tap to edit)"
+                                    activeState.cluesPerWriter >= 2 -> "Tap to enter 2 one-word clues"
+                                    else -> "Tap to enter 1 one-word clue"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Icon(
-                            imageVector = if (writer.cluesSubmitted) {
-                                Icons.Rounded.CheckCircle
-                            } else {
-                                Icons.Rounded.ChevronRight
-                            },
-                            contentDescription = null,
-                            tint = if (writer.cluesSubmitted) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                        if (!writer.cluesSubmitted && !writer.skipped) {
+                            TextButton(
+                                onClick = { onSkipWriter(writer.seatIndex) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("just_one_skip_writer_${writer.seatIndex}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = "Skip ${writer.name} this round",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("Skip")
                             }
-                        )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = if (writer.skipped) "Skipped" else "Submitted",
+                                tint = if (writer.skipped) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.secondary
+                                },
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -800,30 +862,37 @@ private fun ReviewCluesContent(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VisibilityOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Column {
-                            Text(
-                                text = "${activeState.activeGuesserName} Look Away!",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            PastelPill(
+                                text = "HOST ACTION REQUIRED",
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                             Text(
-                                text = "Mystery word: \"$mysteryWord\" — matching, invalid, and hyphenated clues auto-cancel. Tap any clue to cancel or restore it.",
+                                text = "${activeState.activeGuesserName} Look Away! (Word: \"$mysteryWord\")",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "1. Tap any matching or invalid clue below to cancel or restore it\n2. Double-check auto-canceled duplicates & spelling\n3. Tap \"Confirm & Submit Clues to ${activeState.activeGuesserName}\" below",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
                     }
@@ -894,7 +963,7 @@ private fun ReviewCluesContent(
                     )
                 ) {
                     Text(
-                        text = "Hide & Hand to ${activeState.activeGuesserName}",
+                        text = "Confirm & Submit Clues to ${activeState.activeGuesserName}",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

@@ -42,7 +42,8 @@ class ExampleRobolectricTest {
         "c" to mapOf(0 to 15, 1 to -25)
       ),
       targetScore = 50,
-      winMode = ScorecardWinMode.LOWEST_WINS
+      winMode = ScorecardWinMode.LOWEST_WINS,
+      fillZerosOnNextRound = true
     )
 
     val serialized = UtilityToolsPreferences.serializeScorecard(state)

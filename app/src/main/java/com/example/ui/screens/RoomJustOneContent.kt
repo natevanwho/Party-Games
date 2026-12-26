@@ -77,11 +77,13 @@ fun RoomJustOneContent(
     onPickSlot: (Int) -> Unit,
     onSubmitClues: (List<String>) -> Unit,
     onSkipWriter: (String) -> Unit,
+    onSkipGuesser: () -> Unit = {},
     onForceReview: () -> Unit,
     onToggleClue: (String) -> Unit,
     onConfirmClues: () -> Unit,
     onRecordOutcome: (String) -> Unit,
     onNextCard: () -> Unit,
+    onSkipCard: () -> Unit = {},
     onPlayAgain: () -> Unit,
     onSwitchGame: () -> Unit = {},
     onEndRoom: () -> Unit,
@@ -89,44 +91,106 @@ fun RoomJustOneContent(
 ) {
     val cardSecretKey = "jo_card_${jo.cardNumberInGame}"
     val isSecretUnlocked = unlockedSecretKey == cardSecretKey
+    val correctCount = remember(jo.history) { jo.history.count { it.outcome == "CORRECT" } }
+    val wrongCount = remember(jo.history) { jo.history.count { it.outcome == "WRONG" } }
+    val skippedCount = remember(jo.history) { jo.history.count { it.outcome == "SKIPPED" } }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Score & Guesser Status Header
+        // Score & Guesser Status Header (Correct / Wrong / Left visible to Host and Guests)
         PastelCard(
             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
             borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Card ${jo.cardNumberInGame} of ${jo.deckTotalCards}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (jo.isGuesser) "Guesser: ${jo.guesserName} (You)" else "Guesser: ${jo.guesserName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Card ${jo.cardNumberInGame} of ${jo.deckTotalCards}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (jo.isGuesser) "Guesser: ${jo.guesserName} (You)" else "Guesser: ${jo.guesserName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PastelPill(
+                        text = "Left ${jo.deckRemaining}",
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     PastelPill(
-                        text = "Won ${jo.wonCount}",
+                        text = "Correct: $correctCount",
                         containerColor = MaterialTheme.colorScheme.secondary,
                         contentColor = MaterialTheme.colorScheme.onSecondary
                     )
                     PastelPill(
-                        text = "${jo.deckRemaining} left",
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                        text = "Wrong: $wrongCount",
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
                     )
+                    if (skippedCount > 0) {
+                        PastelPill(
+                            text = "Skipped: $skippedCount",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PastelPill(
+                        text = "Left: ${jo.deckRemaining}",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+
+        if (room.isHost && jo.phase in listOf("PICK_NUMBER", "WRITE_CLUES", "REVIEW_CLUES", "GUESS_WORD")) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onSkipCard,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("room_jo_skip_card_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Skip Word")
+                }
+                if (jo.phase in listOf("PICK_NUMBER", "WRITE_CLUES")) {
+                    OutlinedButton(
+                        onClick = onSkipGuesser,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("room_jo_skip_guesser_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Skip Guesser")
+                    }
                 }
             }
         }
@@ -469,7 +533,9 @@ fun RoomJustOneContent(
                                     if (room.isHost && !w.cluesSubmitted) {
                                         TextButton(
                                             onClick = { onSkipWriter(w.playerId) },
-                                            modifier = Modifier.testTag("room_jo_skip_${w.playerId}")
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("room_jo_skip_${w.playerId}")
                                         ) {
                                             Text("Skip")
                                         }
@@ -506,25 +572,54 @@ fun RoomJustOneContent(
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            if (room.isHost) {
+                                PastelPill(
+                                    text = "HOST ACTION REQUIRED",
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                             Text(
-                                text = "Writers Are Reviewing Clues",
+                                text = if (room.isHost) "Host Action: Send Auto-Checked Clues" else "Host Is Reviewing Clues",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Writers are reviewing duplicate clues on their phones and can tap Reveal Clues when ready. Your screen will update automatically!",
+                                text = if (room.isHost) {
+                                    "You're guessing this round! Duplicates and invalid clues are already checked in secret.\n1. Ask the room if everyone is done.\n2. Tap below to submit the valid clues to your screen without peeking."
+                                } else {
+                                    "Waiting for the Host to check matches and submit the valid clues to your screen. It will update automatically!"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (room.isHost) {
+                                Button(
+                                    onClick = onConfirmClues,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .testTag("room_jo_confirm_clues_blind_button"),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Icon(imageVector = Icons.Rounded.DoneAll, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Confirm & Submit Clues (Don't Peek)")
+                                }
+                            }
                         }
                     }
                 } else if (!isSecretUnlocked) {
                     HoldToUnlockCard(
                         resetKey = "${cardSecretKey}_review",
-                        title = "Hold to Review All Clues",
-                        subtitle = "Double-check duplicates without letting ${jo.guesserName} peek",
+                        title = if (room.isHost) "Host Action: Hold to Check Clues" else "Hold to Review All Clues",
+                        subtitle = if (room.isHost) {
+                            "Check matches & cancel duplicates, then submit to ${jo.guesserName}"
+                        } else {
+                            "Double-check duplicates without letting ${jo.guesserName} peek"
+                        },
                         onUnlocked = { onUnlockSecret(cardSecretKey) },
                         testTag = "room_jo_hold_review"
                     )
@@ -539,20 +634,47 @@ fun RoomJustOneContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Review Clues (${jo.mysteryWord.orEmpty()})",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    Text(
-                                        text = "Matching, invalid, and hyphenated clues auto-cancel. Tap any clue to cancel or restore it.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    if (!room.isHost) {
+                                        Text(
+                                            text = "Only the Host can cancel, restore, or submit clues to ${jo.guesserName}.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 TextButton(onClick = onLockSecret) {
                                     Text("Hide")
+                                }
+                            }
+                            if (room.isHost) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        PastelPill(
+                                            text = "HOST ACTION REQUIRED",
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Text(
+                                            text = "1. Tap any matching or invalid clue to cancel or restore it\n2. Double-check duplicates, plurals & spelling\n3. Tap \"Confirm & Submit Clues to ${jo.guesserName}\" below",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
                             }
                             if (jo.reviewClues.isEmpty()) {
@@ -572,11 +694,17 @@ fun RoomJustOneContent(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                if (!clue.isCanceled) {
-                                                    onPlaySting(GameStingKind.JUST_ONE_CANCEL)
+                                            .let { base ->
+                                                if (room.isHost) {
+                                                    base.clickable {
+                                                        if (!clue.isCanceled) {
+                                                            onPlaySting(GameStingKind.JUST_ONE_CANCEL)
+                                                        }
+                                                        onToggleClue(clue.id)
+                                                    }
+                                                } else {
+                                                    base
                                                 }
-                                                onToggleClue(clue.id)
                                             }
                                             .testTag("room_jo_clue_row_${clue.id}"),
                                         shape = RoundedCornerShape(14.dp),
@@ -623,7 +751,7 @@ fun RoomJustOneContent(
                                     }
                                 }
                             }
-                            if (!jo.isGuesser) {
+                            if (room.isHost) {
                                 Button(
                                     onClick = onConfirmClues,
                                     modifier = Modifier
@@ -634,8 +762,14 @@ fun RoomJustOneContent(
                                 ) {
                                     Icon(imageVector = Icons.Rounded.DoneAll, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Reveal Clues to ${jo.guesserName}")
+                                    Text("Confirm & Submit Clues to ${jo.guesserName}")
                                 }
+                            } else {
+                                Text(
+                                    text = "Waiting for the Host to check matches and submit clues to ${jo.guesserName}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -723,7 +857,7 @@ fun RoomJustOneContent(
                             }
                         }
 
-                        if (room.isHost || jo.isGuesser) {
+                        if (room.isHost) {
                             Text(
                                 text = "Record ${jo.guesserName}'s guess aloud:",
                                 style = MaterialTheme.typography.bodySmall,
@@ -795,6 +929,12 @@ fun RoomJustOneContent(
                                     }
                                 }
                             }
+                        } else {
+                            Text(
+                                text = "Waiting for the Host to record ${jo.guesserName}'s guess.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -802,9 +942,12 @@ fun RoomJustOneContent(
 
             "ROUND_OUTCOME" -> {
                 LaunchedEffect(jo.cardNumberInGame, jo.phase, jo.lastOutcome) {
-                    if (jo.lastOutcome == "CORRECT") {
-                        onPlaySting(GameStingKind.JUST_ONE_SPARKLE)
+                    val sting = when (jo.lastOutcome) {
+                        "CORRECT" -> GameStingKind.JUST_ONE_SPARKLE
+                        "SKIPPED" -> GameStingKind.JUST_ONE_SKIP
+                        else -> GameStingKind.JUST_ONE_WRONG
                     }
+                    onPlaySting(sting)
                 }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -838,7 +981,7 @@ fun RoomJustOneContent(
                             )
                             RoomClueBreakdownList(clues = jo.reviewClues)
                         }
-                        if (room.isHost || jo.isGuesser) {
+                        if (room.isHost) {
                             Button(
                                 onClick = onNextCard,
                                 modifier = Modifier
@@ -851,12 +994,21 @@ fun RoomJustOneContent(
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (jo.deckRemaining <= 0) "View Final Team Score" else "Next Card")
                             }
+                        } else {
+                            Text(
+                                text = "Waiting for the Host to advance to the next card.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
 
             "GAME_OVER" -> {
+                LaunchedEffect(jo.phase, jo.cardNumberInGame) {
+                    onPlaySting(GameStingKind.GAME_OVER_FANFARE)
+                }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -869,6 +1021,31 @@ fun RoomJustOneContent(
                         )
                         jo.tierTitle?.let { tier ->
                             PastelPill(text = tier)
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PastelPill(
+                                text = "Correct: $correctCount",
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            )
+                            PastelPill(
+                                text = "Skipped: $skippedCount",
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            PastelPill(
+                                text = "Wrong: $wrongCount",
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            PastelPill(
+                                text = "Left: ${jo.deckRemaining}",
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                         jo.history.forEach { h ->
                             Row(

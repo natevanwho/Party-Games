@@ -433,12 +433,48 @@ class JustOneViewModel(
             }
 
             val updatedStatuses = current.writerStatuses.map { status ->
-                if (status.seatIndex == seatIndex) status.copy(cluesSubmitted = true) else status
+                if (status.seatIndex == seatIndex) {
+                    status.copy(cluesSubmitted = true, skipped = false)
+                } else {
+                    status
+                }
             }
 
             current.copy(
                 writerStatuses = updatedStatuses,
                 submittedClues = remaining + newEntries
+            )
+        }
+    }
+
+    fun skipWriter(seatIndex: Int) {
+        _activeState.update { current ->
+            val exists = current.writerStatuses.any { it.seatIndex == seatIndex }
+            if (!exists) return@update current
+            val remaining = current.submittedClues.filterNot { it.writerSeatIndex == seatIndex }
+            val updatedStatuses = current.writerStatuses.map { status ->
+                if (status.seatIndex == seatIndex) {
+                    status.copy(cluesSubmitted = true, skipped = true)
+                } else {
+                    status
+                }
+            }
+            current.copy(
+                writerStatuses = updatedStatuses,
+                submittedClues = remaining
+            )
+        }
+    }
+
+    fun skipGuesser() {
+        _activeState.update { current ->
+            if (current.players.size <= 1) return@update current
+            val nextGuesser = (current.guesserIndex + 1) % current.players.size
+            val nextWriters = buildWritersForGuesser(current.players, nextGuesser)
+            current.copy(
+                guesserIndex = nextGuesser,
+                writerStatuses = nextWriters,
+                submittedClues = emptyList()
             )
         }
     }

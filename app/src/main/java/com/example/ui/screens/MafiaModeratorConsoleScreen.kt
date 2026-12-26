@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WbSunny
@@ -79,7 +80,9 @@ fun MafiaModeratorConsoleScreen(
     onToggleRoster: () -> Unit,
     onConfirmMafiaTarget: (String) -> Unit,
     onConfirmDoctorSave: (String) -> Unit,
+    onSkipDoctorSave: () -> Unit,
     onSelectDetectiveTarget: (String) -> Unit,
+    onSkipDetectiveCheck: () -> Unit,
     onFinishDetectiveNight: () -> Unit,
     onProceedFromMorning: () -> Unit,
     onToggleTimer: () -> Unit,
@@ -485,6 +488,18 @@ fun MafiaModeratorConsoleScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Confirm Doctor Save", style = MaterialTheme.typography.titleMedium)
                             }
+                            OutlinedButton(
+                                onClick = onSkipDoctorSave,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("mafia_skip_doctor_save"),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Skip Doctor Tonight")
+                            }
                         }
                         MafiaPhase.NIGHT_DETECTIVE -> {
                             Button(
@@ -497,6 +512,20 @@ fun MafiaModeratorConsoleScreen(
                                 shape = RoundedCornerShape(18.dp)
                             ) {
                                 Text("Continue to Morning News", style = MaterialTheme.typography.titleMedium)
+                            }
+                            if (roundState.nightDetectiveTargetId == null) {
+                                OutlinedButton(
+                                    onClick = onSkipDetectiveCheck,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("mafia_skip_detective_button"),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Skip Detective Tonight")
+                                }
                             }
                         }
                         MafiaPhase.MORNING_NEWS -> {

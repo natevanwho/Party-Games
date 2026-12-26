@@ -28,7 +28,8 @@ data class ScorecardState(
     val roundCount: Int = 1,
     val scores: Map<String, Map<Int, Int?>> = emptyMap(),
     val targetScore: Int? = null,
-    val winMode: ScorecardWinMode = ScorecardWinMode.HIGHEST_WINS
+    val winMode: ScorecardWinMode = ScorecardWinMode.HIGHEST_WINS,
+    val fillZerosOnNextRound: Boolean = false
 ) {
     val hasAnyScore: Boolean
         get() = scores.values.any { roundMap -> roundMap.values.any { it != null } }
@@ -141,6 +142,36 @@ fun evaluateScorecard(state: ScorecardState): ScorecardEvaluation {
 }
 
 fun formatSignedScore(score: Int): String = if (score > 0) "$score" else "$score"
+
+/**
+ * Advances the scorecard to the next round.
+ * When [fillBlanksWithZero] is true, any blank cell in the current (last) round
+ * is filled with 0 before adding the next round column.
+ * Returns the updated state paired with the count of blank cells filled with 0.
+ */
+fun advanceScorecardToNextRound(
+    state: ScorecardState,
+    fillBlanksWithZero: Boolean = state.fillZerosOnNextRound
+): Pair<ScorecardState, Int> {
+    val currentRoundIdx = (state.roundCount - 1).coerceAtLeast(0)
+    var filledCount = 0
+    val nextScores = state.scores.toMutableMap()
+    if (fillBlanksWithZero && state.players.isNotEmpty()) {
+        for (player in state.players) {
+            val playerRounds = nextScores[player.id].orEmpty().toMutableMap()
+            if (playerRounds[currentRoundIdx] == null) {
+                playerRounds[currentRoundIdx] = 0
+                nextScores[player.id] = playerRounds
+                filledCount += 1
+            }
+        }
+    }
+    val nextState = state.copy(
+        roundCount = state.roundCount.coerceAtLeast(1) + 1,
+        scores = nextScores
+    )
+    return nextState to filledCount
+}
 
 // ==================== GROUPING TOOL MODELS & LOGIC ====================
 

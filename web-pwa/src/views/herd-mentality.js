@@ -546,6 +546,9 @@ export function renderHerdMentalityScreen(state) {
           <button type="button" class="btn btn-pink-cow full" id="hm-pass-ready">
             ${svg.lock} <span>I'm ${escapeHtml(activePlayer?.name ?? "")} — Enter My Answer</span>
           </button>
+          <button type="button" class="btn btn-outline full" id="hm-skip-pass-player">
+            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
+          </button>
         </div>
       </div>
     `;
@@ -588,6 +591,9 @@ export function renderHerdMentalityScreen(state) {
           <button type="button" class="btn btn-pink-cow full" id="hm-submit-pass-answer" ${cleanLen > 0 ? "" : "disabled"}>
             ${svg.check} <span>Lock In Answer</span>
           </button>
+          <button type="button" class="btn btn-outline full" id="hm-skip-pass-player">
+            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
+          </button>
         </div>
       </div>
     `;
@@ -620,9 +626,16 @@ export function renderHerdMentalityScreen(state) {
             mooEnabled,
             isPassAndPlay: true
           })}
-          <div class="card low" style="padding:12px 14px;">
+          <div class="card primary-tint" style="padding:12px 14px; border:1.5px solid var(--primary); gap:6px;">
             <div style="font-weight:750; font-size:15px;">"${escapeHtml(hm.currentCard?.question ?? "")}"</div>
-            <div class="muted-text">Close answers auto-matched. Tap <strong>Merge</strong> on two cards to combine them, or tap any name chip to split it out.</div>
+            <span class="pill primary-solid" style="align-self:flex-start;">${hm.selectedMergeGroupId ? "TAP 2ND CARD TO MERGE" : "HOST ACTION REQUIRED"}</span>
+            <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
+              ${
+                hm.selectedMergeGroupId
+                  ? "Now tap a second group card to merge matching answers together."
+                  : `1. Tap <strong>Merge</strong> on 2 cards to combine matching answers<br>2. Tap a name chip to split it out<br>3. Tap <strong>&ldquo;Confirm &amp; Award Cows&rdquo;</strong> below to submit results`
+              }
+            </div>
           </div>
           ${renderHerdEvaluationBannerHtml(liveEval, hm.players)}
           <div style="display:flex; flex-direction:column; gap:10px;">
@@ -638,7 +651,7 @@ export function renderHerdMentalityScreen(state) {
         </div>
         <div class="sticky-footer">
           <button type="button" class="btn btn-pink-cow full" id="hm-confirm-round">
-            ${svg.check} <span>Confirm Round &amp; Award Cows</span>
+            ${svg.check} <span>Confirm &amp; Award Cows</span>
           </button>
         </div>
       </div>
@@ -822,6 +835,7 @@ export function bindHerdMentalityEvents(container, state, actions) {
 
   if (hm.phase === "PASS_HANDOFF") {
     document.getElementById("hm-pass-ready")?.addEventListener("click", () => actions.hmOpenPassInput());
+    document.getElementById("hm-skip-pass-player")?.addEventListener("click", () => actions.hmSkipPassPlayer());
   }
 
   if (hm.phase === "PASS_INPUT") {
@@ -838,6 +852,7 @@ export function bindHerdMentalityEvents(container, state, actions) {
       }
     });
     document.getElementById("hm-submit-pass-answer")?.addEventListener("click", () => actions.hmSubmitPassAnswer());
+    document.getElementById("hm-skip-pass-player")?.addEventListener("click", () => actions.hmSkipPassPlayer());
   }
 
   if (hm.phase === "REVIEW_ANSWERS") {

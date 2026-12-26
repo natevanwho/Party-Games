@@ -62,6 +62,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -84,18 +85,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.minimumInteractiveComponentSize
+import kotlinx.coroutines.delay
 import com.example.data.model.ScorecardPlayer
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
@@ -128,7 +135,8 @@ fun ScorecardScreen(
     onSetTargetScoreFromText: (String) -> Unit,
     onClearTargetScore: () -> Unit,
     onSetWinMode: (ScorecardWinMode) -> Unit,
-    onAddRound: () -> Int,
+    onSetFillZerosOnNextRound: (Boolean) -> Unit,
+    onNextRound: () -> Pair<Int, Int>,
     onRemoveLastRound: () -> Unit,
     onSetScore: (String, Int, Int?) -> Unit,
     onResetScoresWithPlayers: (List<ScorecardPlayer>) -> Unit,
@@ -898,6 +906,50 @@ fun ScorecardScreen(
                     }
 
                     item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSetFillZerosOnNextRound(!state.fillZerosOnNextRound) }
+                                .testTag("scorecard_fill_zeros_row")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Fill blanks with 0 on Next Round",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Blank cells in R${state.roundCount} become 0 when advancing",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = state.fillZerosOnNextRound,
+                                    onCheckedChange = onSetFillZerosOnNextRound,
+                                    modifier = Modifier.testTag("scorecard_fill_zeros_switch")
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        val currentRoundIdx = (state.roundCount - 1).coerceAtLeast(0)
+                        val blanksInCurrentRound = state.players.count { p ->
+                            state.scores[p.id]?.get(currentRoundIdx) == null
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -905,9 +957,15 @@ fun ScorecardScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    val count = onAddRound()
+                                    val (roundNum, filled) = onNextRound()
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Added Round $count")
+                                        val msg = if (filled > 0) {
+                                            val noun = if (filled == 1) "blank" else "blanks"
+                                            "Filled $filled $noun with 0 · Round $roundNum"
+                                        } else {
+                                            "Added Round $roundNum"
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
                                     }
                                 },
                                 shape = RoundedCornerShape(16.dp),
@@ -926,7 +984,17 @@ fun ScorecardScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Round ${state.roundCount + 1}")
+                                Text(
+                                    text = if (state.fillZerosOnNextRound && blanksInCurrentRound > 0) {
+                                        "Next Round (Fill $blanksInCurrentRound with 0)"
+                                    } else if (state.fillZerosOnNextRound) {
+                                        "Next Round (R${state.roundCount + 1})"
+                                    } else {
+                                        "Add Round ${state.roundCount + 1}"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
                             if (state.roundCount > 1) {
@@ -1317,10 +1385,24 @@ private fun ScoreEntryDialog(
     onClear: () -> Unit,
     onSave: (Int?, Boolean) -> Unit
 ) {
+    val initialText = initialScore?.toString() ?: ""
     var draft by remember(playerName, roundNumber, initialScore) {
-        mutableStateOf(initialScore?.toString() ?: "")
+        mutableStateOf(
+            TextFieldValue(
+                text = initialText,
+                selection = TextRange(0, initialText.length)
+            )
+        )
     }
-    val parsedPreview = parseSignedScoreInput(draft)
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val parsedPreview = parseSignedScoreInput(draft.text)
+
+    LaunchedEffect(playerName, roundNumber) {
+        delay(60)
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1348,35 +1430,50 @@ private fun ScoreEntryDialog(
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { raw ->
-                            val sanitized = raw.replace("−", "-").filter {
+                            val sanitized = raw.text.replace("−", "-").filter {
                                 it.isDigit() || it == '-' || it == '+'
                             }
-                            draft = sanitized
+                            draft = if (sanitized == raw.text) {
+                                raw
+                            } else {
+                                TextFieldValue(
+                                    text = sanitized,
+                                    selection = TextRange(sanitized.length)
+                                )
+                            }
                         },
                         label = { Text("Score") },
                         placeholder = { Text("0 (or -5)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
+                            imeAction = if (hasNextPlayer) ImeAction.Next else ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(
-                            onDone = { onSave(parseSignedScoreInput(draft), false) }
+                            onNext = { onSave(parseSignedScoreInput(draft.text), true) },
+                            onDone = { onSave(parseSignedScoreInput(draft.text), false) }
                         ),
                         modifier = Modifier
                             .weight(1f)
+                            .focusRequester(focusRequester)
                             .testTag("scorecard_entry_input")
                     )
 
                     OutlinedButton(
                         onClick = {
-                            val trimmed = draft.trim()
-                            draft = when {
+                            val trimmed = draft.text.trim()
+                            val nextText = when {
                                 trimmed.startsWith("-") -> trimmed.removePrefix("-")
                                 trimmed.startsWith("+") -> "-${trimmed.removePrefix("+")}"
                                 trimmed.isEmpty() -> "-"
                                 else -> "-$trimmed"
                             }
+                            draft = TextFieldValue(
+                                text = nextText,
+                                selection = TextRange(nextText.length)
+                            )
+                            focusRequester.requestFocus()
+                            keyboardController?.show()
                         },
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),

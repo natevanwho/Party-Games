@@ -54,6 +54,8 @@ data class ActYourAgeRoundState(
     val playerHands: Map<String, List<ActYourAgeQuestionCard>> = emptyMap(),
     val lastDrawnCardIdByPlayer: Map<String, String> = emptyMap(),
     val currentTurnIndex: Int = 0,
+    val actorOffset: Int = 0,
+    val skippedPlayerIds: Set<String> = emptySet(),
     val currentSecretAge: Int = 25,
     val questionQueueIds: List<String> = emptyList(),
     val questionQueueIndex: Int = 0,
@@ -77,7 +79,7 @@ data class ActYourAgeRoundState(
         get() = if (players.isEmpty()) 1 else (currentTurnIndex % players.size) + 1
 
     val actorIndex: Int
-        get() = if (players.isEmpty()) 0 else currentTurnIndex % players.size
+        get() = if (players.isEmpty()) 0 else (currentTurnIndex + actorOffset) % players.size
 
     val actorPlayer: ActYourAgePlayer?
         get() = players.getOrNull(actorIndex)
@@ -347,6 +349,96 @@ class ActYourAgeViewModel(
         }
     }
 
+    fun skipActor() {
+        _roundState.update { state ->
+            if (state.players.size <= 1) return@update state
+            val nextOffset = (state.actorOffset + 1) % state.players.size
+            val nextActorIdx = (state.currentTurnIndex + nextOffset) % state.players.size
+            val rotatedGuessers = (1 until state.players.size).map { offset ->
+                state.players[(nextActorIdx + offset) % state.players.size].id
+            }
+            state.copy(
+                phase = ActYourAgePhase.ACTOR_REVEAL,
+                actorOffset = nextOffset,
+                skippedPlayerIds = emptySet(),
+                questionQueueIds = rotatedGuessers,
+                questionQueueIndex = 0,
+                selectedQuestionCardId = null,
+                askedQuestionsThisTurn = emptyList(),
+                readoutCheckedPlayerIds = emptySet(),
+                guessQueueIds = rotatedGuessers,
+                guessQueueIndex = 0,
+                currentGuessInput = "",
+                submittedGuesses = emptyMap(),
+                lastTurnResult = null
+            )
+        }
+    }
+
+    fun skipActiveGuesser() {
+        _roundState.update { state ->
+            when (state.phase) {
+                ActYourAgePhase.QUESTION_HANDOFF,
+                ActYourAgePhase.QUESTION_PICK -> {
+                    val guesser = state.activeQuestionPlayer ?: return@update state
+                    val nextSkipped = state.skippedPlayerIds + guesser.id
+                    val nextIdx = state.questionQueueIndex + 1
+                    val finishedAll = nextIdx >= state.questionQueueIds.size
+                    if (finishedAll) {
+                        val remainingGuessers = state.guessQueueIds.filterNot { it in nextSkipped }
+                        if (remainingGuessers.isEmpty()) {
+                            finalizeTurnResults(state.copy(skippedPlayerIds = nextSkipped))
+                        } else {
+                            state.copy(
+                                phase = ActYourAgePhase.QUESTION_READOUT,
+                                skippedPlayerIds = nextSkipped,
+                                questionQueueIndex = nextIdx,
+                                selectedQuestionCardId = null,
+                                guessQueueIndex = 0,
+                                currentGuessInput = ""
+                            )
+                        }
+                    } else {
+                        state.copy(
+                            phase = ActYourAgePhase.QUESTION_HANDOFF,
+                            skippedPlayerIds = nextSkipped,
+                            questionQueueIndex = nextIdx,
+                            selectedQuestionCardId = null
+                        )
+                    }
+                }
+                ActYourAgePhase.GUESS_HANDOFF,
+                ActYourAgePhase.GUESS_INPUT -> {
+                    val guesser = state.activeGuessPlayer ?: return@update state
+                    val nextSkipped = state.skippedPlayerIds + guesser.id
+                    val updatedGuesses = state.submittedGuesses - guesser.id
+                    var nextIdx = state.guessQueueIndex + 1
+                    while (nextIdx < state.guessQueueIds.size && state.guessQueueIds[nextIdx] in nextSkipped) {
+                        nextIdx++
+                    }
+                    if (nextIdx < state.guessQueueIds.size) {
+                        state.copy(
+                            phase = ActYourAgePhase.GUESS_HANDOFF,
+                            skippedPlayerIds = nextSkipped,
+                            guessQueueIndex = nextIdx,
+                            currentGuessInput = "",
+                            submittedGuesses = updatedGuesses
+                        )
+                    } else {
+                        finalizeTurnResults(
+                            state.copy(
+                                skippedPlayerIds = nextSkipped,
+                                submittedGuesses = updatedGuesses,
+                                currentGuessInput = ""
+                            )
+                        )
+                    }
+                }
+                else -> state
+            }
+        }
+    }
+
     fun openActiveGuesserHand() {
         _roundState.update { state ->
             if (state.phase != ActYourAgePhase.QUESTION_HANDOFF) return@update state
@@ -433,11 +525,19 @@ class ActYourAgeViewModel(
     fun proceedFromReadoutToGuessing() {
         _roundState.update { state ->
             if (state.phase != ActYourAgePhase.QUESTION_READOUT) return@update state
-            state.copy(
-                phase = ActYourAgePhase.GUESS_HANDOFF,
-                guessQueueIndex = 0,
-                currentGuessInput = ""
-            )
+            var startIdx = 0
+            while (startIdx < state.guessQueueIds.size && state.guessQueueIds[startIdx] in state.skippedPlayerIds) {
+                startIdx++
+            }
+            if (startIdx >= state.guessQueueIds.size) {
+                finalizeTurnResults(state)
+            } else {
+                state.copy(
+                    phase = ActYourAgePhase.GUESS_HANDOFF,
+                    guessQueueIndex = startIdx,
+                    currentGuessInput = ""
+                )
+            }
         }
     }
 
@@ -497,7 +597,10 @@ class ActYourAgeViewModel(
             val updatedGuesses = state.submittedGuesses.toMutableMap().apply {
                 put(guesser.id, guessedAge)
             }
-            val nextIdx = state.guessQueueIndex + 1
+            var nextIdx = state.guessQueueIndex + 1
+            while (nextIdx < state.guessQueueIds.size && state.guessQueueIds[nextIdx] in state.skippedPlayerIds) {
+                nextIdx++
+            }
 
             if (nextIdx < state.guessQueueIds.size) {
                 state.copy(
@@ -507,44 +610,52 @@ class ActYourAgeViewModel(
                     submittedGuesses = updatedGuesses
                 )
             } else {
-                val actor = state.actorPlayer ?: return@update state
-                val guessers = state.guessQueueIds.mapNotNull { id ->
-                    state.players.firstOrNull { it.id == id }
-                }
-                val result = scoreActYourAgeTurn(
-                    turnNumber = state.currentTurnIndex + 1,
-                    rotationNumber = state.currentRotation,
-                    actor = actor,
-                    secretAge = state.currentSecretAge,
-                    guessers = guessers,
-                    guesses = updatedGuesses,
-                    askedQuestions = state.askedQuestionsThisTurn
-                )
-                val updatedPlayers = state.players.map { player ->
-                    val outcome = result.guessOutcomes.firstOrNull { it.playerId == player.id }
-                    when {
-                        player.id == actor.id && result.exactMatchAwardedToActor -> player.copy(
-                            score = player.score + 1,
-                            exactBonusesAsActor = player.exactBonusesAsActor + 1
-                        )
-                        outcome != null -> player.copy(
-                            score = player.score + outcome.pointsAwarded,
-                            closestWins = player.closestWins + if (outcome.isClosestWinner) 1 else 0,
-                            exactHitsAsGuesser = player.exactHitsAsGuesser + if (outcome.isExactHit) 1 else 0
-                        )
-                        else -> player
-                    }
-                }
-                state.copy(
-                    phase = ActYourAgePhase.TURN_RESULTS,
-                    players = updatedPlayers,
-                    submittedGuesses = updatedGuesses,
-                    currentGuessInput = "",
-                    lastTurnResult = result,
-                    turnHistory = state.turnHistory + result
+                finalizeTurnResults(
+                    state.copy(
+                        submittedGuesses = updatedGuesses,
+                        currentGuessInput = ""
+                    )
                 )
             }
         }
+    }
+
+    private fun finalizeTurnResults(state: ActYourAgeRoundState): ActYourAgeRoundState {
+        val actor = state.actorPlayer ?: return state
+        val guessers = state.guessQueueIds
+            .filterNot { it in state.skippedPlayerIds }
+            .mapNotNull { id -> state.players.firstOrNull { it.id == id } }
+        val result = scoreActYourAgeTurn(
+            turnNumber = state.currentTurnIndex + 1,
+            rotationNumber = state.currentRotation,
+            actor = actor,
+            secretAge = state.currentSecretAge,
+            guessers = guessers,
+            guesses = state.submittedGuesses,
+            askedQuestions = state.askedQuestionsThisTurn
+        )
+        val updatedPlayers = state.players.map { player ->
+            val outcome = result.guessOutcomes.firstOrNull { it.playerId == player.id }
+            when {
+                player.id == actor.id && result.exactMatchAwardedToActor -> player.copy(
+                    score = player.score + 1,
+                    exactBonusesAsActor = player.exactBonusesAsActor + 1
+                )
+                outcome != null -> player.copy(
+                    score = player.score + outcome.pointsAwarded,
+                    closestWins = player.closestWins + if (outcome.isClosestWinner) 1 else 0,
+                    exactHitsAsGuesser = player.exactHitsAsGuesser + if (outcome.isExactHit) 1 else 0
+                )
+                else -> player
+            }
+        }
+        return state.copy(
+            phase = ActYourAgePhase.TURN_RESULTS,
+            players = updatedPlayers,
+            currentGuessInput = "",
+            lastTurnResult = result,
+            turnHistory = state.turnHistory + result
+        )
     }
 
     fun advanceAfterTurnResults() {
@@ -580,7 +691,7 @@ class ActYourAgeViewModel(
         turnIndex: Int
     ): ActYourAgeRoundState {
         val players = baseState.players
-        val actorIdx = turnIndex % players.size
+        val actorIdx = (turnIndex + baseState.actorOffset) % players.size
         val rotatedGuessers = (1 until players.size).map { offset ->
             players[(actorIdx + offset) % players.size].id
         }
@@ -588,6 +699,7 @@ class ActYourAgeViewModel(
         return baseState.copy(
             phase = ActYourAgePhase.ACTOR_REVEAL,
             currentTurnIndex = turnIndex,
+            skippedPlayerIds = emptySet(),
             currentSecretAge = secretAge,
             questionQueueIds = rotatedGuessers,
             questionQueueIndex = 0,

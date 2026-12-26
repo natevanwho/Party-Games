@@ -67,6 +67,7 @@ import {
   normalizeGroupingRemainderMode,
   normalizeScorecardWinMode,
   parsePlayerNamesList,
+  advanceScorecardToNextRound,
   parseSignedScoreInput
 } from "./logic.js";
 import {
@@ -241,7 +242,7 @@ const state = {
     selectedMode: GameMode.WORDS,
     selectedWordPackIds: new Set(),
     selectedQuestionPackIds: new Set(),
-    discussionSecondsOption: 90,
+    discussionSecondsOption: 0,
     inputError: null,
     mode: GameMode.WORDS,
     players: [],
@@ -250,8 +251,8 @@ const state = {
     activeRevealPlayerId: null,
     revealUnlocked: false,
     revealAnswerDraft: "",
-    timerTotalSeconds: 90,
-    timerRemainingSeconds: 90,
+    timerTotalSeconds: 0,
+    timerRemainingSeconds: 0,
     isTimerRunning: false,
     isMainQuestionRevealedInDiscussion: false,
     selectedSuspectIds: new Set(),
@@ -990,13 +991,23 @@ const actions = {
     persist();
     if (shouldRender) render();
   },
-  scorecardAddRound() {
-    const sc = state.persisted.scorecardState;
-    const nextCount = Math.max(1, sc.roundCount || 1) + 1;
-    state.persisted.scorecardState = { ...sc, roundCount: nextCount };
+  scorecardSetFillZerosOnNextRound(enabled) {
+    state.persisted.scorecardState = {
+      ...state.persisted.scorecardState,
+      fillZerosOnNextRound: Boolean(enabled)
+    };
     persist();
     render();
-    return nextCount;
+  },
+  scorecardAddRound() {
+    const sc = state.persisted.scorecardState;
+    const { state: next, filledCount } = advanceScorecardToNextRound(sc, Boolean(sc.fillZerosOnNextRound));
+    state.persisted.scorecardState = next;
+    const allNames = (next.players || []).map((p) => p.name.trim()).filter(Boolean);
+    if (filledCount > 0 && allNames.length > 0) recordRecentPlayers(allNames);
+    else persist();
+    render();
+    return { roundCount: next.roundCount, filledCount };
   },
   scorecardRemoveLastRound() {
     const sc = state.persisted.scorecardState;
@@ -1056,7 +1067,8 @@ const actions = {
       roundCount: 1,
       scores: {},
       targetScore: null,
-      winMode: SCORECARD_WIN_MODES.HIGHEST
+      winMode: SCORECARD_WIN_MODES.HIGHEST,
+      fillZerosOnNextRound: false
     };
     state.scorecardUi = { playerInput: "", rulesExpanded: true };
     persist();
@@ -1329,6 +1341,7 @@ const actions = {
       circleIndex: idx,
       isImposter: impIndices.has(idx),
       hasViewedRole: false,
+      skippedThisRound: false,
       submittedAnswer: ""
     }));
     imp.starterIndex = Math.floor(Math.random() * imp.players.length);
@@ -1337,6 +1350,31 @@ const actions = {
     imp.isMainQuestionRevealedInDiscussion = false;
     imp.selectedSuspectIds = new Set();
     imp.votedNoImposters = false;
+    render();
+  },
+  imposterSkipPlayer(playerId) {
+    const imp = state.imposter;
+    const target = imp.players.find((p) => p.id === playerId);
+    if (!target) return;
+    const wasSkipped = Boolean(target.skippedThisRound);
+    imp.players = imp.players.map((p) => {
+      if (p.id !== playerId) return p;
+      return {
+        ...p,
+        hasViewedRole: imp.phase === "PASS_AND_REVEAL" || imp.phase === "HOLD_REVEAL" ? true : p.hasViewedRole,
+        skippedThisRound: imp.phase === "DISCUSSION_ORDER" ? !wasSkipped : true
+      };
+    });
+    if (imp.phase === "HOLD_REVEAL" && imp.activeRevealPlayerId === playerId) {
+      imp.phase = "PASS_AND_REVEAL";
+      imp.activeRevealPlayerId = null;
+      imp.revealUnlocked = false;
+    }
+    if (imp.phase === "DISCUSSION_ORDER" && wasSkipped) {
+      showToast(`${target.name} is back in this round's discussion.`);
+    } else {
+      showToast(`Skipped ${target.name} for this round (back next round).`);
+    }
     render();
   },
   imposterOpenReveal(playerId) {
@@ -1365,7 +1403,7 @@ const actions = {
     const id = state.imposter.activeRevealPlayerId;
     const ans = state.imposter.revealAnswerDraft.trim();
     state.imposter.players = state.imposter.players.map((p) =>
-      p.id === id ? { ...p, hasViewedRole: true, submittedAnswer: ans || p.submittedAnswer } : p
+      p.id === id ? { ...p, hasViewedRole: true, skippedThisRound: false, submittedAnswer: ans || p.submittedAnswer } : p
     );
     state.imposter.phase = "PASS_AND_REVEAL";
     state.imposter.activeRevealPlayerId = null;
@@ -1707,10 +1745,37 @@ const actions = {
     }));
     jo.submittedClues = [...others, ...added];
     jo.writerStatuses = jo.writerStatuses.map((w) =>
-      w.seatIndex === seat ? { ...w, cluesSubmitted: true } : w
+      w.seatIndex === seat ? { ...w, cluesSubmitted: true, skipped: false } : w
     );
     jo.phase = "WRITE_CLUES";
     jo.activeWriterSeat = null;
+    render();
+  },
+  joSkipGuesser() {
+    const jo = state.justOne;
+    if (jo.players.length < 2) return;
+    const prevName = jo.players[jo.guesserIndex] ?? "Player";
+    const nextGuesser = (jo.guesserIndex + 1) % jo.players.length;
+    const nextName = jo.players[nextGuesser] ?? "Next player";
+    jo.guesserIndex = nextGuesser;
+    jo.writerStatuses = jo.players
+      .map((name, idx) => ({ seatIndex: idx, name, cluesSubmitted: false, skipped: false }))
+      .filter((w) => w.seatIndex !== nextGuesser);
+    jo.submittedClues = [];
+    jo.activeWriterSeat = null;
+    jo.clueUnlocked = false;
+    showToast(`Skipped ${prevName} → ${nextName} guesses (${prevName} stays in circle).`);
+    render();
+  },
+  joSkipWriter(seatIndex) {
+    const jo = state.justOne;
+    const writer = jo.writerStatuses.find((w) => w.seatIndex === seatIndex);
+    if (!writer) return;
+    jo.submittedClues = jo.submittedClues.filter((c) => c.writerSeatIndex !== seatIndex);
+    jo.writerStatuses = jo.writerStatuses.map((w) =>
+      w.seatIndex === seatIndex ? { ...w, cluesSubmitted: true, skipped: true } : w
+    );
+    showToast(`Skipped ${writer.name} for this card (back next card).`);
     render();
   },
   joProceedToReview() {
@@ -1764,8 +1829,10 @@ const actions = {
       }
     ];
     jo.phase = "ROUND_OUTCOME";
-    if (outcome === "CORRECT" && state.persisted.roomConfig?.soundEnabled !== false) {
-      playGameSting("just_one_sparkle");
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      if (outcome === "CORRECT") playGameSting("just_one_sparkle");
+      else if (outcome === "SKIPPED") playGameSting("just_one_skip");
+      else playGameSting("just_one_wrong");
     }
     render();
   },
@@ -1773,6 +1840,9 @@ const actions = {
     const jo = state.justOne;
     if (jo.deckRemaining <= 0) {
       jo.phase = "GAME_OVER";
+      if (state.persisted.roomConfig?.soundEnabled !== false) {
+        playGameSting("game_over_fanfare");
+      }
       render();
       return;
     }
@@ -1900,6 +1970,25 @@ const actions = {
     state.empire.shuffledEntries = state.empire.shuffledEntries.map((entry) =>
       entry.id === id ? { ...entry, isMarkedOff: !entry.isMarkedOff } : entry
     );
+    if (state.empire.skippedIds?.has?.(id)) {
+      state.empire.skippedIds.delete(id);
+    }
+    render();
+  },
+  empireSkipNextEntry() {
+    const emp = state.empire;
+    const remaining = emp.shuffledEntries.filter((e) => !e.isMarkedOff);
+    if (remaining.length < 2) return;
+    if (!emp.skippedIds) emp.skippedIds = new Set();
+    const current = remaining.find((e) => !emp.skippedIds.has(e.id)) ?? remaining[0];
+    if (current) {
+      if (emp.skippedIds.size >= remaining.length - 1) {
+        emp.skippedIds.clear();
+      } else {
+        emp.skippedIds.add(current.id);
+      }
+      showToast(`Skipped "${current.name}" for now (still active).`);
+    }
     render();
   },
   empireResetNewGame() {
@@ -1914,7 +2003,8 @@ const actions = {
       inputError: null,
       shuffledEntries: [],
       boardFilter: "ALL",
-      showFakeHighlight: true
+      showFakeHighlight: true,
+      skippedIds: new Set()
     };
     render();
   },
@@ -2060,11 +2150,26 @@ const actions = {
   mafiaConfirmReveal() {
     const id = state.mafia.activeRevealPlayerId;
     state.mafia.players = state.mafia.players.map((p) =>
-      p.id === id ? { ...p, hasViewedRole: true } : p
+      p.id === id ? { ...p, hasViewedRole: true, skippedThisRound: false } : p
     );
     state.mafia.activeRevealPlayerId = null;
     state.mafia.revealUnlocked = false;
     state.mafia.phase = "PASS_AND_REVEAL";
+    render();
+  },
+  mafiaSkipRevealPlayer(playerId) {
+    const maf = state.mafia;
+    const target = maf.players.find((p) => p.id === playerId);
+    if (!target) return;
+    maf.players = maf.players.map((p) =>
+      p.id === playerId ? { ...p, hasViewedRole: true, skippedThisRound: true } : p
+    );
+    if (maf.activeRevealPlayerId === playerId) {
+      maf.activeRevealPlayerId = null;
+      maf.revealUnlocked = false;
+      maf.phase = "PASS_AND_REVEAL";
+    }
+    showToast(`Skipped ${target.name} (still alive & in game).`);
     render();
   },
   mafiaToModeratorHandoff() {
@@ -2097,7 +2202,12 @@ const actions = {
     state.mafia.nightDoctorSaveId = playerId;
     render();
   },
-  mafiaConfirmNightDoctor() {
+  mafiaConfirmNightDoctor(skip = false) {
+    if (skip) {
+      state.mafia.nightDoctorSaveId = null;
+      proceedAfterMafiaDoctor();
+      return;
+    }
     if (!state.mafia.nightDoctorSaveId) return;
     proceedAfterMafiaDoctor();
   },
@@ -2108,7 +2218,13 @@ const actions = {
     state.mafia.nightDetectiveResultIsMafia = Boolean(target.role.detectiveResultIsMafia);
     render();
   },
-  mafiaConfirmNightDetective() {
+  mafiaConfirmNightDetective(skip = false) {
+    if (skip) {
+      state.mafia.nightDetectiveTargetId = null;
+      state.mafia.nightDetectiveResultIsMafia = null;
+      resolveMafiaNightAndShowMorning();
+      return;
+    }
     if (!state.mafia.nightDetectiveTargetId) return;
     resolveMafiaNightAndShowMorning();
   },
@@ -2365,8 +2481,100 @@ const actions = {
     aya.guessDraft = "";
     aya.recapExpanded = false;
     aya.lastTurnResult = null;
+    aya.skippedPlayerIds = new Set();
     aya.phase = "ACTOR_REVEAL";
     render();
+  },
+  ayaSkipActor() {
+    const aya = state.actYourAge;
+    if (aya.players.length < 2) return;
+    const prevName = aya.players[aya.actorIndex]?.name ?? "Actor";
+    aya.actorIndex = (aya.actorIndex + 1) % aya.players.length;
+    const nextName = aya.players[aya.actorIndex]?.name ?? "Next player";
+    dealNextActYourAgeSecretAge();
+    aya.actorAgeUnlocked = false;
+    aya.guesserProgressIndex = 0;
+    aya.selectedCardIdForTurn = null;
+    aya.askedQuestionsThisTurn = [];
+    aya.readCheckedIndices = new Set();
+    aya.guessesThisTurn = {};
+    aya.guessDraft = "";
+    aya.recapExpanded = false;
+    aya.skippedPlayerIds = new Set();
+    aya.phase = "ACTOR_REVEAL";
+    showToast(`Skipped ${prevName} → ${nextName} acts (${prevName} stays in circle).`);
+    render();
+  },
+  ayaSkipActiveGuesser() {
+    const aya = state.actYourAge;
+    const actor = aya.players[aya.actorIndex];
+    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const guesser = guessers[aya.guesserProgressIndex];
+    if (!actor || !guesser) return;
+    if (!aya.skippedPlayerIds) aya.skippedPlayerIds = new Set();
+    aya.skippedPlayerIds.add(guesser.id);
+    const nextGuesses = { ...aya.guessesThisTurn };
+    delete nextGuesses[guesser.id];
+    aya.guessesThisTurn = nextGuesses;
+    aya.selectedCardIdForTurn = null;
+    aya.guessDraft = "";
+    aya.recapExpanded = false;
+    showToast(`Skipped ${guesser.name} for this turn (back next turn).`);
+
+    if (aya.phase === "QUESTION_HANDOFF" || aya.phase === "QUESTION_PICK") {
+      if (aya.guesserProgressIndex + 1 < guessers.length) {
+        aya.guesserProgressIndex += 1;
+        aya.phase = "QUESTION_HANDOFF";
+      } else {
+        aya.guesserProgressIndex = 0;
+        aya.readCheckedIndices = new Set();
+        aya.phase = "QUESTION_READOUT";
+      }
+      render();
+      return;
+    }
+
+    if (aya.phase === "GUESS_HANDOFF" || aya.phase === "GUESS_INPUT") {
+      if (aya.guesserProgressIndex + 1 < guessers.length) {
+        aya.guesserProgressIndex += 1;
+        aya.phase = "GUESS_HANDOFF";
+        render();
+        return;
+      }
+      const activeGuessers = guessers.filter((p) => !aya.skippedPlayerIds.has(p.id));
+      const result = scoreActYourAgeTurn({
+        turnNumber: aya.turnIndexInGame + 1,
+        rotationNumber: aya.currentRotation,
+        actor,
+        secretAge: aya.currentSecretAge,
+        guessers: activeGuessers,
+        guesses: aya.guessesThisTurn,
+        askedQuestions: aya.askedQuestionsThisTurn
+      });
+      aya.players = aya.players.map((p) => {
+        if (p.id === actor.id) {
+          return result.exactMatchAwardedToActor
+            ? { ...p, score: p.score + 1, exactBonusesAsActor: p.exactBonusesAsActor + 1 }
+            : p;
+        }
+        if (result.closestPlayerIds.has(p.id)) {
+          const isExact = aya.guessesThisTurn[p.id] === result.secretAge;
+          return {
+            ...p,
+            score: p.score + 1,
+            closestWins: p.closestWins + 1,
+            exactHitsAsGuesser: isExact ? p.exactHitsAsGuesser + 1 : p.exactHitsAsGuesser
+          };
+        }
+        return p;
+      });
+      aya.lastTurnResult = result;
+      aya.phase = "TURN_RESULTS";
+      if (state.persisted.roomConfig?.soundEnabled !== false) {
+        playGameSting(ageBracketStingKey(result.secretAge));
+      }
+      render();
+    }
   },
   ayaUnlockActorAge() {
     state.actYourAge.actorAgeUnlocked = true;
@@ -2451,7 +2659,10 @@ const actions = {
   },
   ayaProceedToGuesses() {
     const aya = state.actYourAge;
-    aya.guesserProgressIndex = 0;
+    const actor = aya.players[aya.actorIndex];
+    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const firstActive = guessers.findIndex((p) => !aya.skippedPlayerIds?.has?.(p.id));
+    aya.guesserProgressIndex = firstActive >= 0 ? firstActive : 0;
     aya.guessesThisTurn = {};
     aya.guessDraft = "";
     aya.recapExpanded = false;
@@ -2499,6 +2710,9 @@ const actions = {
     const guesser = guessers[aya.guesserProgressIndex];
     if (!actor || !guesser) return;
 
+    if (aya.skippedPlayerIds?.has?.(guesser.id)) {
+      aya.skippedPlayerIds.delete(guesser.id);
+    }
     aya.guessesThisTurn = { ...aya.guessesThisTurn, [guesser.id]: parsed };
     if (aya.guesserProgressIndex + 1 < guessers.length) {
       aya.guesserProgressIndex += 1;
@@ -2509,12 +2723,13 @@ const actions = {
       return;
     }
 
+    const activeGuessers = guessers.filter((p) => !aya.skippedPlayerIds?.has?.(p.id));
     const result = scoreActYourAgeTurn({
       turnNumber: aya.turnIndexInGame + 1,
       rotationNumber: aya.currentRotation,
       actor,
       secretAge: aya.currentSecretAge,
-      guessers,
+      guessers: activeGuessers,
       guesses: aya.guessesThisTurn,
       askedQuestions: aya.askedQuestionsThisTurn
     });
@@ -2552,6 +2767,9 @@ const actions = {
     const aya = state.actYourAge;
     if (aya.turnIndexInGame + 1 >= aya.totalTurnsInGame) {
       aya.phase = "GAME_OVER";
+      if (state.persisted.roomConfig?.soundEnabled !== false) {
+        playGameSting("game_over_fanfare");
+      }
       render();
       return;
     }
@@ -2568,6 +2786,7 @@ const actions = {
     aya.guessDraft = "";
     aya.recapExpanded = false;
     aya.lastTurnResult = null;
+    aya.skippedPlayerIds = new Set();
     aya.phase = "ACTOR_REVEAL";
     render();
   },
@@ -2694,6 +2913,7 @@ const actions = {
     hm.currentCard = firstCard;
     hm.handoffIndex = 0;
     hm.submittedAnswersByPlayerId = {};
+    hm.skippedPlayerIds = new Set();
     hm.answerDraft = "";
     hm.answerGroups = [];
     hm.selectedMergeGroupId = null;
@@ -2717,6 +2937,7 @@ const actions = {
     const active = hm.players[hm.handoffIndex];
     const clean = (hm.answerDraft || "").trim();
     if (!active || !clean) return;
+    if (hm.skippedPlayerIds?.has?.(active.id)) hm.skippedPlayerIds.delete(active.id);
     hm.submittedAnswersByPlayerId = {
       ...hm.submittedAnswersByPlayerId,
       [active.id]: clean
@@ -2726,11 +2947,41 @@ const actions = {
       hm.handoffIndex += 1;
       hm.phase = "PASS_HANDOFF";
     } else {
-      const submissions = hm.players.map((p) => ({
-        playerId: p.id,
-        playerName: p.name,
-        rawAnswer: hm.submittedAnswersByPlayerId[p.id] ?? ""
-      }));
+      const submissions = hm.players
+        .filter((p) => !hm.skippedPlayerIds?.has?.(p.id) && (hm.submittedAnswersByPlayerId[p.id] ?? "").trim())
+        .map((p) => ({
+          playerId: p.id,
+          playerName: p.name,
+          rawAnswer: hm.submittedAnswersByPlayerId[p.id] ?? ""
+        }));
+      hm.answerGroups = buildInitialHerdAnswerGroups(submissions);
+      hm.selectedMergeGroupId = null;
+      hm.phase = "REVIEW_ANSWERS";
+    }
+    render();
+  },
+  hmSkipPassPlayer() {
+    const hm = state.herdMentality;
+    const active = hm.players[hm.handoffIndex];
+    if (!active) return;
+    if (!hm.skippedPlayerIds) hm.skippedPlayerIds = new Set();
+    hm.skippedPlayerIds.add(active.id);
+    const nextMap = { ...hm.submittedAnswersByPlayerId };
+    delete nextMap[active.id];
+    hm.submittedAnswersByPlayerId = nextMap;
+    hm.answerDraft = "";
+    showToast(`Skipped ${active.name} for this round (immune to Pink Cow, back next round).`);
+    if (hm.handoffIndex + 1 < hm.players.length) {
+      hm.handoffIndex += 1;
+      hm.phase = "PASS_HANDOFF";
+    } else {
+      const submissions = hm.players
+        .filter((p) => !hm.skippedPlayerIds.has(p.id) && (hm.submittedAnswersByPlayerId[p.id] ?? "").trim())
+        .map((p) => ({
+          playerId: p.id,
+          playerName: p.name,
+          rawAnswer: hm.submittedAnswersByPlayerId[p.id] ?? ""
+        }));
       hm.answerGroups = buildInitialHerdAnswerGroups(submissions);
       hm.selectedMergeGroupId = null;
       hm.phase = "REVIEW_ANSWERS";
@@ -2788,6 +3039,13 @@ const actions = {
     if (res.pinkCowChanged) {
       triggerPinkCowMooUi("pass");
     } else {
+      if (state.persisted.roomConfig?.soundEnabled !== false) {
+        if (res.winnerPlayerId) {
+          playGameSting("game_over_fanfare");
+        } else if (res.cowWinnerIds?.length > 0) {
+          playGameSting("herd_win_round");
+        }
+      }
       render();
     }
   },
@@ -2803,6 +3061,7 @@ const actions = {
     hm.currentCard = nextCard;
     hm.handoffIndex = 0;
     hm.submittedAnswersByPlayerId = {};
+    hm.skippedPlayerIds = new Set();
     hm.answerDraft = "";
     hm.answerGroups = [];
     hm.selectedMergeGroupId = null;
@@ -2941,6 +3200,7 @@ const actions = {
     bs.currentCard = firstCard;
     bs.handoffIndex = 0;
     bs.submittedAnswersByPlayerId = {};
+    bs.skippedPlayerIds = new Set();
     bs.answerDraft = "";
     bs.answerGroups = [];
     bs.selectedMergeGroupId = null;
@@ -2965,6 +3225,7 @@ const actions = {
     const cuePrompt = bs.currentCard?.cue ?? "";
     const err = getBlankSlateAnswerValidationError(bs.answerDraft, cuePrompt);
     if (!active || err) return;
+    if (bs.skippedPlayerIds?.has?.(active.id)) bs.skippedPlayerIds.delete(active.id);
     const clean = (bs.answerDraft || "").trim();
     bs.submittedAnswersByPlayerId = {
       ...bs.submittedAnswersByPlayerId,
@@ -2975,11 +3236,41 @@ const actions = {
       bs.handoffIndex += 1;
       bs.phase = "PASS_HANDOFF";
     } else {
-      const submissions = bs.players.map((p) => ({
-        playerId: p.id,
-        playerName: p.name,
-        rawAnswer: bs.submittedAnswersByPlayerId[p.id] ?? ""
-      }));
+      const submissions = bs.players
+        .filter((p) => !bs.skippedPlayerIds?.has?.(p.id) && (bs.submittedAnswersByPlayerId[p.id] ?? "").trim())
+        .map((p) => ({
+          playerId: p.id,
+          playerName: p.name,
+          rawAnswer: bs.submittedAnswersByPlayerId[p.id] ?? ""
+        }));
+      bs.answerGroups = buildInitialBlankSlateGroups(submissions);
+      bs.selectedMergeGroupId = null;
+      bs.phase = "REVIEW_ANSWERS";
+    }
+    render();
+  },
+  bsSkipPassPlayer() {
+    const bs = state.blankSlate;
+    const active = bs.players[bs.handoffIndex];
+    if (!active) return;
+    if (!bs.skippedPlayerIds) bs.skippedPlayerIds = new Set();
+    bs.skippedPlayerIds.add(active.id);
+    const nextMap = { ...bs.submittedAnswersByPlayerId };
+    delete nextMap[active.id];
+    bs.submittedAnswersByPlayerId = nextMap;
+    bs.answerDraft = "";
+    showToast(`Skipped ${active.name} for this round (back next round).`);
+    if (bs.handoffIndex + 1 < bs.players.length) {
+      bs.handoffIndex += 1;
+      bs.phase = "PASS_HANDOFF";
+    } else {
+      const submissions = bs.players
+        .filter((p) => !bs.skippedPlayerIds.has(p.id) && (bs.submittedAnswersByPlayerId[p.id] ?? "").trim())
+        .map((p) => ({
+          playerId: p.id,
+          playerName: p.name,
+          rawAnswer: bs.submittedAnswersByPlayerId[p.id] ?? ""
+        }));
       bs.answerGroups = buildInitialBlankSlateGroups(submissions);
       bs.selectedMergeGroupId = null;
       bs.phase = "REVIEW_ANSWERS";
@@ -3034,11 +3325,16 @@ const actions = {
     };
     bs.history = [...bs.history, bs.lastRoundResult];
     bs.phase = res.winnerPlayerId ? "GAME_OVER" : "ROUND_RESULTS";
-    if (
-      state.persisted.roomConfig?.soundEnabled !== false &&
-      bs.answerGroups.some((g) => (g.members?.length ?? 0) === 2)
-    ) {
-      playGameSting("blank_slate_pair");
+    if (state.persisted.roomConfig?.soundEnabled !== false) {
+      if (res.winnerPlayerId) {
+        playGameSting("game_over_fanfare");
+      } else if (bs.answerGroups.some((g) => (g.members?.length ?? 0) === 2)) {
+        playGameSting("blank_slate_pair");
+      } else if (bs.answerGroups.some((g) => (g.members?.length ?? 0) >= 3)) {
+        playGameSting("blank_slate_match");
+      } else {
+        playGameSting("blank_slate_miss");
+      }
     }
     render();
   },
@@ -3054,6 +3350,7 @@ const actions = {
     bs.currentCard = nextCard;
     bs.handoffIndex = 0;
     bs.submittedAnswersByPlayerId = {};
+    bs.skippedPlayerIds = new Set();
     bs.answerDraft = "";
     bs.answerGroups = [];
     bs.selectedMergeGroupId = null;
@@ -3339,6 +3636,19 @@ const actions = {
     }
     render();
   },
+  onuwSkipRevealPlayer() {
+    const onuw = state.werewolf;
+    const player = onuw.players[onuw.revealPlayerIndex];
+    if (!player) return;
+    showToast(`Skipped ${player.name}'s peek (still in game).`);
+    if (onuw.revealPlayerIndex + 1 < onuw.players.length) {
+      onuw.revealPlayerIndex += 1;
+      onuw.phase = "ROLE_REVEAL_HANDOFF";
+    } else {
+      onuw.phase = "NIGHT_READY";
+    }
+    render();
+  },
   onuwBeginNight() {
     const onuw = state.werewolf;
     unlockWerewolfAudio();
@@ -3417,6 +3727,14 @@ const actions = {
       () => enterWerewolfDayFromNight(),
       "dawn"
     );
+  },
+  onuwSkipNightTurnPlayer() {
+    const onuw = state.werewolf;
+    if (onuw.phase !== "NIGHT_PASS_HANDOFF" && onuw.phase !== "NIGHT_PASS_TURN") return;
+    const player = onuw.players[onuw.nightPassPlayerIndex];
+    if (player) showToast(`Skipped ${player.name}'s night turn (still in game).`);
+    onuw.phase = "NIGHT_PASS_TURN";
+    actions.onuwConfirmNightTurnAndPass();
   },
   onuwToggleDecoySeal(sealIndex) {
     const onuw = state.werewolf;
@@ -3620,6 +3938,24 @@ const actions = {
     if (!voter || !targetId || targetId === voter.id) return;
     onuw.votesByVoterId = { ...onuw.votesByVoterId, [voter.id]: targetId };
     onuw.selectedVoteTargetId = null;
+    if (onuw.voterIndex + 1 < onuw.players.length) {
+      onuw.voterIndex += 1;
+      onuw.phase = "VOTE_HANDOFF";
+    } else {
+      onuw.resultSummary = evaluateWerewolfGameResult(onuw.players, onuw.votesByVoterId);
+      onuw.phase = "RESULTS";
+    }
+    render();
+  },
+  onuwSkipVoter() {
+    const onuw = state.werewolf;
+    const voter = onuw.players[onuw.voterIndex];
+    if (!voter) return;
+    const nextVotes = { ...onuw.votesByVoterId };
+    delete nextVotes[voter.id];
+    onuw.votesByVoterId = nextVotes;
+    onuw.selectedVoteTargetId = null;
+    showToast(`Skipped ${voter.name}'s vote (still in game).`);
     if (onuw.voterIndex + 1 < onuw.players.length) {
       onuw.voterIndex += 1;
       onuw.phase = "VOTE_HANDOFF";
@@ -3979,9 +4315,99 @@ const actions = {
         mode: state.imposter.selectedMode,
         imposterCountOption: state.imposter.imposterCount,
         isRandomImposterCount: Boolean(state.imposter.isRandomImposterCount),
-        discussionSeconds: state.imposter.discussionSecondsOption,
+        discussionSeconds: 0,
         prompts
       });
+    }
+  },
+  roomRecordSkippedPrompt(rs, guesserId = null) {
+    if (!rs) return;
+    if (rs.gameType === "just_one" && rs.justOne) {
+      const jo = rs.justOne;
+      if (jo.mysteryWordId) {
+        recordPlayedKey(`W:${jo.mysteryWordId}`);
+        return;
+      }
+      const wText = (jo.mysteryWord || "").trim().toLowerCase();
+      if (wText) {
+        for (const pack of state.allPacks) {
+          const hit = (pack.wordItems || []).find((w) => (w.word || "").trim().toLowerCase() === wText);
+          if (hit?.id) {
+            recordPlayedKey(`W:${hit.id}`);
+            return;
+          }
+        }
+      }
+      return;
+    }
+    if (rs.gameType === "act_your_age" && rs.actYourAge) {
+      const aya = rs.actYourAge;
+      const items =
+        aya.phase === "PICK_QUESTIONS"
+          ? (aya.myHand || []).map((c) => ({ id: c.id, text: c.question }))
+          : (aya.askedQuestionsThisTurn || [])
+              .filter((q) => !guesserId || q.guesserId === guesserId)
+              .map((q) => ({ id: q.cardId, text: q.question }));
+      for (const item of items) {
+        if (item.id) {
+          recordPlayedKey(`W:${item.id}`);
+          continue;
+        }
+        const qText = (item.text || "").trim().toLowerCase();
+        if (qText) {
+          for (const pack of state.allPacks) {
+            const hit = (pack.wordItems || []).find((w) => (w.word || "").trim().toLowerCase() === qText);
+            if (hit?.id) {
+              recordPlayedKey(`W:${hit.id}`);
+              break;
+            }
+          }
+        }
+      }
+      return;
+    }
+    if (rs.gameType === "herd_mentality" && rs.herdMentality) {
+      const id = rs.herdMentality.questionId;
+      if (id) {
+        recordPlayedKey(`W:${id}`);
+        return;
+      }
+      const qText = (rs.herdMentality.question || "").trim().toLowerCase();
+      if (qText) {
+        for (const pack of state.allPacks) {
+          const hit = (pack.wordItems || []).find((w) => (w.word || "").trim().toLowerCase() === qText);
+          if (hit?.id) {
+            recordPlayedKey(`W:${hit.id}`);
+            return;
+          }
+        }
+      }
+      return;
+    }
+    if (rs.gameType === "blank_slate" && rs.blankSlate) {
+      const id = rs.blankSlate.cueId;
+      if (id) {
+        recordPlayedKey(`W:${id}`);
+        return;
+      }
+      const cText = (rs.blankSlate.cue || "").trim().toLowerCase();
+      if (cText) {
+        for (const pack of state.allPacks) {
+          const hit = (pack.wordItems || []).find((w) => (w.word || "").trim().toLowerCase() === cText);
+          if (hit?.id) {
+            recordPlayedKey(`W:${hit.id}`);
+            return;
+          }
+        }
+      }
+      return;
+    }
+    if (rs.gameType === "imposter" && rs.imposter) {
+      const imp = rs.imposter;
+      if (imp.promptId) {
+        const prefix = imp.mode === "QUESTIONS" ? "Q" : "W";
+        recordPlayedKey(`${prefix}:${imp.promptId}`);
+      }
     }
   },
   roomLeave(asHostEnd = false) {
@@ -4073,16 +4499,9 @@ function ensureRoomClient() {
       }
       const chime = determineRoomChimeType(prevRs, rs);
       const soundOn = state.persisted.roomConfig?.soundEnabled !== false;
-      if (chime) {
-        if (soundOn) {
-          playRoomChime(chime);
-        }
-        if (state.persisted.roomConfig?.hapticsEnabled !== false) {
-          triggerRoomHaptic(chime);
-        }
-      }
+      let playedSting = false;
 
-      // Game-specific comedic SFX stings (never music)
+      // Game-specific rich procedural PCM SFX stings (never music)
       if (soundOn && rs?.status === "PLAYING") {
         if (
           rs.gameType === "imposter" &&
@@ -4090,6 +4509,7 @@ function ensureRoomClient() {
           prevRs?.imposter?.phase !== "RESULTS"
         ) {
           playGameSting(rs.imposter.results?.crewWon ? "imposter_caught" : "imposter_escaped");
+          playedSting = true;
         } else if (rs.gameType === "just_one" && rs.justOne) {
           const prevCanceled = (prevRs?.justOne?.reviewClues ?? []).filter((c) => c.isCanceled).length;
           const nextCanceled = (rs.justOne.reviewClues ?? []).filter((c) => c.isCanceled).length;
@@ -4098,27 +4518,82 @@ function ensureRoomClient() {
             (prevRs?.justOne?.phase !== "REVIEW_CLUES" ? nextCanceled > 0 : nextCanceled > prevCanceled)
           ) {
             playGameSting("just_one_cancel");
+            playedSting = true;
           } else if (
             rs.justOne.phase === "ROUND_OUTCOME" &&
-            prevRs?.justOne?.phase !== "ROUND_OUTCOME" &&
-            rs.justOne.lastOutcome === "CORRECT"
+            prevRs?.justOne?.phase !== "ROUND_OUTCOME"
           ) {
-            playGameSting("just_one_sparkle");
+            if (rs.justOne.lastOutcome === "CORRECT") playGameSting("just_one_sparkle");
+            else if (rs.justOne.lastOutcome === "SKIPPED") playGameSting("just_one_skip");
+            else playGameSting("just_one_wrong");
+            playedSting = true;
+          } else if (
+            rs.justOne.phase === "GAME_OVER" &&
+            prevRs?.justOne?.phase !== "GAME_OVER"
+          ) {
+            playGameSting("game_over_fanfare");
+            playedSting = true;
           }
-        } else if (
-          rs.gameType === "act_your_age" &&
-          rs.actYourAge?.phase === "TURN_RESULTS" &&
-          prevRs?.actYourAge?.phase !== "TURN_RESULTS" &&
-          rs.actYourAge.lastTurnResult
-        ) {
-          playGameSting(ageBracketStingKey(rs.actYourAge.lastTurnResult.secretAge));
-        } else if (
-          rs.gameType === "blank_slate" &&
-          prevRs?.blankSlate?.phase === "REVIEW_ANSWERS" &&
-          (rs.blankSlate?.phase === "ROUND_RESULTS" || rs.blankSlate?.phase === "GAME_OVER") &&
-          rs.blankSlate.answerGroups?.some((g) => (g.members?.length ?? 0) === 2)
-        ) {
-          playGameSting("blank_slate_pair");
+        } else if (rs.gameType === "act_your_age" && rs.actYourAge) {
+          if (
+            rs.actYourAge.phase === "TURN_RESULTS" &&
+            prevRs?.actYourAge?.phase !== "TURN_RESULTS" &&
+            rs.actYourAge.lastTurnResult
+          ) {
+            playGameSting(ageBracketStingKey(rs.actYourAge.lastTurnResult.secretAge));
+            playedSting = true;
+          } else if (
+            rs.actYourAge.phase === "GAME_OVER" &&
+            prevRs?.actYourAge?.phase !== "GAME_OVER"
+          ) {
+            playGameSting("game_over_fanfare");
+            playedSting = true;
+          }
+        } else if (rs.gameType === "herd_mentality" && rs.herdMentality) {
+          if (
+            rs.herdMentality.phase === "ROUND_RESULTS" &&
+            prevRs?.herdMentality?.phase !== "ROUND_RESULTS" &&
+            !rs.herdMentality.isMePinkCowHolder &&
+            (rs.herdMentality.lastRoundResult?.cowWinnerNames?.length ?? 0) > 0
+          ) {
+            playGameSting("herd_win_round");
+            playedSting = true;
+          } else if (
+            rs.herdMentality.phase === "GAME_OVER" &&
+            prevRs?.herdMentality?.phase !== "GAME_OVER"
+          ) {
+            playGameSting("game_over_fanfare");
+            playedSting = true;
+          }
+        } else if (rs.gameType === "blank_slate" && rs.blankSlate) {
+          if (
+            rs.blankSlate.phase === "GAME_OVER" &&
+            prevRs?.blankSlate?.phase !== "GAME_OVER"
+          ) {
+            playGameSting("game_over_fanfare");
+            playedSting = true;
+          } else if (
+            prevRs?.blankSlate?.phase === "REVIEW_ANSWERS" &&
+            rs.blankSlate.phase === "ROUND_RESULTS"
+          ) {
+            if (rs.blankSlate.answerGroups?.some((g) => (g.members?.length ?? 0) === 2)) {
+              playGameSting("blank_slate_pair");
+            } else if (rs.blankSlate.answerGroups?.some((g) => (g.members?.length ?? 0) >= 3)) {
+              playGameSting("blank_slate_match");
+            } else {
+              playGameSting("blank_slate_miss");
+            }
+            playedSting = true;
+          }
+        }
+      }
+
+      if (chime) {
+        if (soundOn && !(chime === "round_done" && playedSting)) {
+          playRoomChime(chime);
+        }
+        if (state.persisted.roomConfig?.hapticsEnabled !== false) {
+          triggerRoomHaptic(chime);
         }
       }
 

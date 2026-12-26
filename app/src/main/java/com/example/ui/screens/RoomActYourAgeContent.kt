@@ -71,6 +71,9 @@ fun RoomActYourAgeContent(
     onSubmitGuess: (Int) -> Unit,
     onForceScoreTurn: () -> Unit,
     onNextTurn: () -> Unit,
+    onSkipQuestion: (String?) -> Unit = {},
+    onSkipActor: () -> Unit = {},
+    onSkipPlayer: (String) -> Unit = {},
     onPlayAgain: () -> Unit,
     onSwitchGame: () -> Unit = {},
     onEndRoom: () -> Unit,
@@ -110,6 +113,38 @@ fun RoomActYourAgeContent(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 )
+            }
+        }
+
+        if (room.isHost && aya.phase in listOf("PICK_QUESTIONS", "QUESTION_READOUT", "SUBMIT_GUESSES")) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onSkipQuestion(null) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("room_aya_skip_questions_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (aya.phase == "PICK_QUESTIONS") "Redraw" else "Redraw All")
+                }
+                OutlinedButton(
+                    onClick = onSkipActor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("room_aya_skip_actor_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Skip Actor")
+                }
             }
         }
 
@@ -239,20 +274,41 @@ fun RoomActYourAgeContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = p.playerName, style = MaterialTheme.typography.bodyMedium)
-                                PastelPill(
-                                    text = if (p.submitted) "Picked" else "Choosing…",
-                                    containerColor = if (p.submitted) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = if (p.submitted) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                Text(
+                                    text = p.playerName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = when {
+                                            p.skipped -> "Skipped"
+                                            p.submitted -> "Picked"
+                                            else -> "Choosing…"
+                                        },
+                                        containerColor = if (p.submitted && !p.skipped) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        contentColor = if (p.submitted && !p.skipped) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    if (room.isHost && !p.submitted && !p.skipped) {
+                                        TextButton(
+                                            onClick = { onSkipPlayer(p.playerId) },
+                                            modifier = Modifier.testTag("room_aya_skip_q_player_${p.playerId}")
+                                        ) {
+                                            Text("Skip")
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (room.isHost) {
@@ -356,6 +412,14 @@ fun RoomActYourAgeContent(
                                                     containerColor = MaterialTheme.colorScheme.secondary,
                                                     contentColor = MaterialTheme.colorScheme.onSecondary
                                                 )
+                                            }
+                                            if (room.isHost) {
+                                                TextButton(
+                                                    onClick = { onSkipQuestion(q.guesserId) },
+                                                    modifier = Modifier.testTag("room_aya_skip_q_${q.guesserId}")
+                                                ) {
+                                                    Text("Swap")
+                                                }
                                             }
                                         }
                                     }
@@ -582,20 +646,41 @@ fun RoomActYourAgeContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(p.playerName, style = MaterialTheme.typography.bodyMedium)
-                                PastelPill(
-                                    text = if (p.submitted) "Locked In" else "Thinking…",
-                                    containerColor = if (p.submitted) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = if (p.submitted) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                Text(
+                                    text = p.playerName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = when {
+                                            p.skipped -> "Skipped"
+                                            p.submitted -> "Locked In"
+                                            else -> "Thinking…"
+                                        },
+                                        containerColor = if (p.submitted && !p.skipped) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        contentColor = if (p.submitted && !p.skipped) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    if (room.isHost && !p.submitted && !p.skipped) {
+                                        TextButton(
+                                            onClick = { onSkipPlayer(p.playerId) },
+                                            modifier = Modifier.testTag("room_aya_skip_g_player_${p.playerId}")
+                                        ) {
+                                            Text("Skip")
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (room.isHost) {
@@ -706,6 +791,9 @@ fun RoomActYourAgeContent(
             }
 
             "GAME_OVER" -> {
+                LaunchedEffect(aya.phase, aya.turnNumber) {
+                    onPlaySting(GameStingKind.GAME_OVER_FANFARE)
+                }
                 ActYourAgeRoomLeaderboardCard(aya, isFinal = true)
                 if (room.isHost) {
                     Column(

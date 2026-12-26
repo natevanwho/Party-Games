@@ -274,6 +274,7 @@ function startActYourAgeSession(room, { rotations, cards }, randomFn = Math.rand
       ageDeck: shuffledAges,
       drawPile: shuffledCards.slice(cursor),
       discardPile: [],
+      skippedCardIds: [],
       handsByPlayerId,
       lastDrawnCardIdByPlayer: {},
       turnIndex: 0,
@@ -283,9 +284,12 @@ function startActYourAgeSession(room, { rotations, cards }, randomFn = Math.rand
   );
 }
 
-function prepareActYourAgeTurn(base, turnIndex) {
+function prepareActYourAgeTurn(base, turnIndex, actorIndexOverride = null) {
   const players = base.players;
-  const actorIndex = turnIndex % players.length;
+  const actorIndex =
+    actorIndexOverride !== null && actorIndexOverride !== undefined
+      ? ((actorIndexOverride % players.length) + players.length) % players.length
+      : turnIndex % players.length;
   const actor = players[actorIndex];
   const guesserOrderIds = [];
   for (let offset = 1; offset < players.length; offset++) {
@@ -299,6 +303,7 @@ function prepareActYourAgeTurn(base, turnIndex) {
     actorIndex,
     actorId: actor.id,
     guesserOrderIds,
+    skippedPlayerIds: [],
     currentSecretAge: secretAge,
     pickedCardByGuesserId: {},
     askedQuestionsThisTurn: [],
@@ -309,8 +314,10 @@ function prepareActYourAgeTurn(base, turnIndex) {
 }
 
 function finalizeQuestionsToReadout(aya, randomFn = Math.random) {
+  const skippedSet = new Set(aya.skippedPlayerIds ?? []);
   const orderedQuestions = [];
   for (const guesserId of aya.guesserOrderIds) {
+    if (skippedSet.has(guesserId)) continue;
     const pickedCardId = aya.pickedCardByGuesserId[guesserId];
     const hand = aya.handsByPlayerId[guesserId] ?? [];
     const card = hand.find((c) => c.id === pickedCardId) ?? hand[0];
@@ -328,6 +335,7 @@ function finalizeQuestionsToReadout(aya, randomFn = Math.random) {
     }
 
     orderedQuestions.push({
+      cardId: card.id,
       guesserId,
       guesserName: guesser?.name ?? "",
       question: card.question,
@@ -382,7 +390,10 @@ function finalizeActYourAgeTurnScoring(aya) {
 
 function drawNextHerdCard(hm, randomFn = Math.random) {
   if (!hm.deckQueue || hm.deckQueue.length === 0) {
-    hm.deckQueue = buildHerdPromptDeck(hm.sourceQuestions, randomFn);
+    const skippedSet = new Set(hm.skippedQuestionIds ?? []);
+    const nonSkipped = (hm.sourceQuestions ?? []).filter((q) => !skippedSet.has(q.id));
+    const pool = nonSkipped.length > 0 ? nonSkipped : hm.sourceQuestions;
+    hm.deckQueue = buildHerdPromptDeck(pool, randomFn);
   }
   const [nextCard, ...rest] = hm.deckQueue;
   hm.deckQueue = rest;
@@ -440,6 +451,8 @@ function startHerdMentalitySession(room, { questions }, randomFn = Math.random) 
     pinkCowHolderId: null,
     sourceQuestions,
     deckQueue: remainingDeck,
+    skippedQuestionIds: [],
+    skippedPlayerIds: [],
     currentCard: firstCard,
     players,
     submittedAnswersByPlayerId: {},
@@ -452,7 +465,10 @@ function startHerdMentalitySession(room, { questions }, randomFn = Math.random) 
 
 function drawNextBlankSlateCard(bs, randomFn = Math.random) {
   if (!bs.deckQueue || bs.deckQueue.length === 0) {
-    bs.deckQueue = buildBlankSlateCueDeck(bs.sourceCues, randomFn);
+    const skippedSet = new Set(bs.skippedCueIds ?? []);
+    const nonSkipped = (bs.sourceCues ?? []).filter((c) => !skippedSet.has(c.id));
+    const pool = nonSkipped.length > 0 ? nonSkipped : bs.sourceCues;
+    bs.deckQueue = buildBlankSlateCueDeck(pool, randomFn);
   }
   const [nextCard, ...rest] = bs.deckQueue;
   bs.deckQueue = rest;
@@ -515,6 +531,8 @@ function startBlankSlateSession(room, { cues, winTargetPoints }, randomFn = Math
     winTargetPoints: clampedTarget,
     sourceCues,
     deckQueue: remainingDeck,
+    skippedCueIds: [],
+    skippedPlayerIds: [],
     currentCard: firstCard,
     players,
     submittedAnswersByPlayerId: {},
@@ -526,11 +544,19 @@ function startBlankSlateSession(room, { cues, winTargetPoints }, randomFn = Math
 }
 
 function drawNextImposterPrompt(imp, randomFn = Math.random) {
+  const skipped = new Set(imp.skippedPromptIds ?? []);
   const used = new Set(imp.usedPromptIds ?? []);
+  for (const id of skipped) used.add(id);
   let unused = imp.promptPool.filter((p) => !used.has(p.id));
   if (unused.length === 0) {
     used.clear();
-    unused = shuffleArray(imp.promptPool, randomFn);
+    const nonSkipped = imp.promptPool.filter((p) => !skipped.has(p.id));
+    if (nonSkipped.length > 0) {
+      for (const id of skipped) used.add(id);
+      unused = shuffleArray(nonSkipped, randomFn);
+    } else {
+      unused = shuffleArray(imp.promptPool, randomFn);
+    }
   }
   const nextPrompt = unused[0];
   if (nextPrompt) used.add(nextPrompt.id);
@@ -564,6 +590,7 @@ function setupImposterRound(room, imp, roundNumber, randomFn = Math.random) {
   imp.imposterIds = imposterIds;
   imp.startingPlayerId = startingPlayer?.playerId ?? room.hostPlayerId;
   imp.readyPlayerIds = [];
+  imp.skippedPlayerIds = [];
   imp.submittedAnswersByPlayerId = {};
   imp.mainQuestionRevealed = false;
   imp.discussionEndsAtMs = null;
@@ -706,7 +733,8 @@ function startImposterSession(
       isRandomImposterCount: Boolean(isRandomImposterCount),
       discussionSeconds: clampedTimer,
       promptPool: shuffleArray(cleanPrompts, randomFn),
-      usedPromptIds: []
+      usedPromptIds: [],
+      skippedPromptIds: []
     },
     1,
     randomFn
@@ -987,6 +1015,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_TOGGLE_CLUE": {
+      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "REVIEW_CLUES") return;
       if (seat.seatIndex === jo.guesserSeatIndex) {
@@ -1000,21 +1029,17 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_CONFIRM_CLUES": {
+      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "REVIEW_CLUES") return;
-      if (seat.seatIndex === jo.guesserSeatIndex && !seat.isHost) {
-        throw new Error("Only clue writers or the Host can reveal clues.");
-      }
       jo.phase = "GUESS_WORD";
       return;
     }
 
     case "JO_RECORD_OUTCOME": {
+      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "GUESS_WORD") return;
-      if (!seat.isHost && seat.seatIndex !== jo.guesserSeatIndex) {
-        throw new Error("Only the Guesser or Host can record the guess outcome.");
-      }
       const outcome = message.outcome;
       if (!Object.values(JustOneOutcome).includes(outcome)) {
         throw new Error("Invalid outcome.");
@@ -1038,11 +1063,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_NEXT_CARD": {
+      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "ROUND_OUTCOME") return;
-      if (!seat.isHost && seat.seatIndex !== jo.guesserSeatIndex) {
-        throw new Error("Only the Guesser or Host can advance.");
-      }
       if (jo.deckRemaining <= 0) {
         jo.phase = "GAME_OVER";
         return;
@@ -1057,6 +1080,40 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       jo.guesserSeatIndex = (jo.guesserSeatIndex + 1) % room.seats.length;
       jo.cardNumberInGame = nextNum;
       jo.currentCard = dealt.card;
+      jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
+      jo.submittedClues = [];
+      jo.lastOutcome = null;
+      jo.phase = "WRITE_CLUES";
+      return;
+    }
+
+    case "JO_SKIP_CARD": {
+      assertHost(room, token);
+      const jo = room.justOne;
+      if (!jo || jo.phase === "ROUND_OUTCOME" || jo.phase === "GAME_OVER") return;
+      const dealt = dealJustOneCard(jo.cardNumberInGame, jo.wordPool, jo.usedWordIds, randomFn);
+      if (!dealt) return;
+      jo.usedWordIds = dealt.nextUsedWordIds;
+      jo.currentCard = dealt.card;
+      jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
+      jo.submittedClues = [];
+      jo.lastOutcome = null;
+      jo.phase = "WRITE_CLUES";
+      return;
+    }
+
+    case "JO_SKIP_GUESSER": {
+      assertHost(room, token);
+      const jo = room.justOne;
+      if (!jo || jo.phase === "ROUND_OUTCOME" || jo.phase === "GAME_OVER") return;
+      if (room.seats.length < 2) return;
+      // Rotate to next guesser in the circle without removing the skipped player or consuming a deck card.
+      jo.guesserSeatIndex = (jo.guesserSeatIndex + 1) % room.seats.length;
+      const dealt = dealJustOneCard(jo.cardNumberInGame, jo.wordPool, jo.usedWordIds, randomFn);
+      if (dealt) {
+        jo.usedWordIds = dealt.nextUsedWordIds;
+        jo.currentCard = dealt.card;
+      }
       jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
       jo.submittedClues = [];
       jo.lastOutcome = null;
@@ -1080,7 +1137,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error("Selected card is not in your hand.");
       }
       aya.pickedCardByGuesserId[seat.playerId] = cardId;
-      if (aya.guesserOrderIds.every((id) => Boolean(aya.pickedCardByGuesserId[id]))) {
+      aya.skippedPlayerIds = (aya.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
+      const skippedSet = new Set(aya.skippedPlayerIds ?? []);
+      if (aya.guesserOrderIds.every((id) => skippedSet.has(id) || Boolean(aya.pickedCardByGuesserId[id]))) {
         finalizeQuestionsToReadout(aya, randomFn);
       }
       return;
@@ -1136,7 +1195,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error(`Age guess must be a whole number between ${MIN_ACT_YOUR_AGE} and ${MAX_ACT_YOUR_AGE}.`);
       }
       aya.submittedGuesses[seat.playerId] = age;
-      if (aya.guesserOrderIds.every((id) => Number.isInteger(aya.submittedGuesses[id]))) {
+      aya.skippedPlayerIds = (aya.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
+      const skippedSet = new Set(aya.skippedPlayerIds ?? []);
+      if (aya.guesserOrderIds.every((id) => skippedSet.has(id) || Number.isInteger(aya.submittedGuesses[id]))) {
         finalizeActYourAgeTurnScoring(aya);
       }
       return;
@@ -1163,7 +1224,124 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         aya.phase = "GAME_OVER";
         return;
       }
-      room.actYourAge = prepareActYourAgeTurn(aya, nextTurn);
+      const nextActorIdx = (aya.actorIndex + 1) % aya.players.length;
+      room.actYourAge = prepareActYourAgeTurn(aya, nextTurn, nextActorIdx);
+      return;
+    }
+
+    case "AYA_SKIP_ACTOR": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || aya.phase === "TURN_RESULTS" || aya.phase === "GAME_OVER") return;
+      if (aya.players.length < 2) return;
+      // Rotate to the next actor without consuming the turn or removing the skipped player.
+      const nextActorIdx = (aya.actorIndex + 1) % aya.players.length;
+      room.actYourAge = prepareActYourAgeTurn(aya, aya.turnIndex, nextActorIdx);
+      return;
+    }
+
+    case "AYA_SKIP_PLAYER": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || (aya.phase !== "PICK_QUESTIONS" && aya.phase !== "SUBMIT_GUESSES")) return;
+      const targetPlayerId = String(message.playerId ?? "");
+      if (!aya.guesserOrderIds.includes(targetPlayerId)) return;
+      const skippedSet = new Set(aya.skippedPlayerIds ?? []);
+      skippedSet.add(targetPlayerId);
+      aya.skippedPlayerIds = [...skippedSet];
+      if (aya.phase === "PICK_QUESTIONS") {
+        if (aya.guesserOrderIds.every((id) => skippedSet.has(id) || Boolean(aya.pickedCardByGuesserId[id]))) {
+          finalizeQuestionsToReadout(aya, randomFn);
+        }
+      } else if (aya.phase === "SUBMIT_GUESSES") {
+        const hasAnyGuess = Object.keys(aya.submittedGuesses).length > 0;
+        if (hasAnyGuess && aya.guesserOrderIds.every((id) => skippedSet.has(id) || Number.isInteger(aya.submittedGuesses[id]))) {
+          finalizeActYourAgeTurnScoring(aya);
+        }
+      }
+      return;
+    }
+
+    case "AYA_SKIP_QUESTION": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || aya.phase === "TURN_RESULTS" || aya.phase === "GAME_OVER") return;
+
+      const skippedSet = new Set(aya.skippedCardIds ?? []);
+      const drawReplacement = (skippedCard) => {
+        if (skippedCard?.id) {
+          skippedSet.add(skippedCard.id);
+        }
+        // Do NOT put skipped cards back into discardPile so they won't resurface.
+        if (!aya.drawPile || aya.drawPile.length === 0) {
+          const recyclableDiscard = (aya.discardPile ?? []).filter((c) => !skippedSet.has(c.id));
+          if (recyclableDiscard.length > 0) {
+            aya.drawPile = shuffleArray(recyclableDiscard, randomFn);
+            aya.discardPile = [];
+          } else if (aya.sourceCards && aya.sourceCards.length > 0) {
+            const nonSkipped = aya.sourceCards.filter((c) => !skippedSet.has(c.id));
+            aya.drawPile = shuffleArray(nonSkipped.length > 0 ? nonSkipped : aya.sourceCards, randomFn);
+          }
+        }
+        const [nextCard, ...rest] = aya.drawPile ?? [];
+        aya.drawPile = rest;
+        return nextCard ?? skippedCard ?? null;
+      };
+
+      if (aya.phase === "PICK_QUESTIONS") {
+        // Deal fresh hands for every guesser while preserving actor, turnIndex, and scores.
+        for (const guesserId of aya.guesserOrderIds) {
+          const oldHand = aya.handsByPlayerId[guesserId] ?? [];
+          const newHand = [];
+          for (const card of oldHand) {
+            const replacement = drawReplacement(card);
+            if (replacement) newHand.push(replacement);
+          }
+          aya.handsByPlayerId[guesserId] = newHand;
+          delete aya.lastDrawnCardIdByPlayer[guesserId];
+        }
+        aya.skippedCardIds = [...skippedSet];
+        aya.pickedCardByGuesserId = {};
+        return;
+      }
+
+      // QUESTION_READOUT or SUBMIT_GUESSES: replace either one guesser's question or all asked questions.
+      const targetGuesserId = message.guesserId ? String(message.guesserId) : null;
+      const targets = targetGuesserId
+        ? aya.askedQuestionsThisTurn.filter((q) => q.guesserId === targetGuesserId)
+        : aya.askedQuestionsThisTurn;
+      if (targets.length === 0) return;
+
+      const updatedQuestions = aya.askedQuestionsThisTurn.map((q) => {
+        if (targetGuesserId && q.guesserId !== targetGuesserId) return q;
+        const replacement = drawReplacement({
+          id: q.cardId ?? `aya_skipped_${aya.turnIndex}_${q.guesserId}`,
+          category: q.category ?? "Mixed",
+          question: q.question ?? ""
+        });
+        if (!replacement) return q;
+        return {
+          cardId: replacement.id,
+          guesserId: q.guesserId,
+          guesserName: q.guesserName,
+          question: replacement.question,
+          category: replacement.category
+        };
+      });
+
+      aya.skippedCardIds = [...skippedSet];
+      aya.askedQuestionsThisTurn = updatedQuestions;
+      if (targetGuesserId) {
+        aya.readoutCheckedGuesserIds = (aya.readoutCheckedGuesserIds ?? []).filter(
+          (id) => id !== targetGuesserId
+        );
+      } else {
+        aya.readoutCheckedGuesserIds = [];
+      }
+      if (aya.phase === "SUBMIT_GUESSES") {
+        aya.submittedGuesses = {};
+        aya.phase = "QUESTION_READOUT";
+      }
       return;
     }
 
@@ -1182,7 +1360,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error(`Keep your answer to ${HERD_MAX_ANSWER_LEN} characters or fewer.`);
       }
       hm.submittedAnswersByPlayerId[seat.playerId] = cleanAnswer;
-      if (hm.players.every((p) => Boolean(hm.submittedAnswersByPlayerId[p.id]))) {
+      hm.skippedPlayerIds = (hm.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
+      const skippedSet = new Set(hm.skippedPlayerIds ?? []);
+      if (hm.players.every((p) => skippedSet.has(p.id) || Boolean(hm.submittedAnswersByPlayerId[p.id]))) {
         transitionHerdToReview(hm);
       }
       return;
@@ -1298,6 +1478,45 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       if (!hm || hm.phase !== "ROUND_RESULTS") return;
       hm.roundNumber += 1;
       hm.currentCard = drawNextHerdCard(hm, randomFn);
+      hm.skippedPlayerIds = [];
+      hm.submittedAnswersByPlayerId = {};
+      hm.answerGroups = [];
+      hm.lastRoundResult = null;
+      hm.phase = "WRITE_ANSWERS";
+      return;
+    }
+
+    case "HM_SKIP_PLAYER": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || hm.phase !== "WRITE_ANSWERS") return;
+      const targetPlayerId = String(message.playerId ?? "");
+      if (!hm.players.some((p) => p.id === targetPlayerId)) return;
+      const skippedSet = new Set(hm.skippedPlayerIds ?? []);
+      skippedSet.add(targetPlayerId);
+      delete hm.submittedAnswersByPlayerId[targetPlayerId];
+      hm.skippedPlayerIds = [...skippedSet];
+      const submittedCount = Object.keys(hm.submittedAnswersByPlayerId).length;
+      if (
+        submittedCount >= 1 &&
+        hm.players.every((p) => skippedSet.has(p.id) || Boolean(hm.submittedAnswersByPlayerId[p.id]))
+      ) {
+        transitionHerdToReview(hm);
+      }
+      return;
+    }
+
+    case "HM_SKIP_QUESTION": {
+      assertHost(room, token);
+      const hm = room.herdMentality;
+      if (!hm || (hm.phase !== "WRITE_ANSWERS" && hm.phase !== "REVIEW_ANSWERS")) return;
+      if (hm.currentCard?.id) {
+        const skippedSet = new Set(hm.skippedQuestionIds ?? []);
+        skippedSet.add(hm.currentCard.id);
+        hm.skippedQuestionIds = [...skippedSet];
+      }
+      hm.currentCard = drawNextHerdCard(hm, randomFn);
+      hm.skippedPlayerIds = [];
       hm.submittedAnswersByPlayerId = {};
       hm.answerGroups = [];
       hm.lastRoundResult = null;
@@ -1317,7 +1536,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error(err);
       }
       bs.submittedAnswersByPlayerId[seat.playerId] = String(message.answer ?? "").trim();
-      if (bs.players.every((p) => Boolean(bs.submittedAnswersByPlayerId[p.id]))) {
+      bs.skippedPlayerIds = (bs.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
+      const skippedSet = new Set(bs.skippedPlayerIds ?? []);
+      if (bs.players.every((p) => skippedSet.has(p.id) || Boolean(bs.submittedAnswersByPlayerId[p.id]))) {
         transitionBlankSlateToReview(bs);
       }
       return;
@@ -1424,6 +1645,45 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       if (!bs || bs.phase !== "ROUND_RESULTS") return;
       bs.roundNumber += 1;
       bs.currentCard = drawNextBlankSlateCard(bs, randomFn);
+      bs.skippedPlayerIds = [];
+      bs.submittedAnswersByPlayerId = {};
+      bs.answerGroups = [];
+      bs.lastRoundResult = null;
+      bs.phase = "WRITE_ANSWERS";
+      return;
+    }
+
+    case "BS_SKIP_PLAYER": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || bs.phase !== "WRITE_ANSWERS") return;
+      const targetPlayerId = String(message.playerId ?? "");
+      if (!bs.players.some((p) => p.id === targetPlayerId)) return;
+      const skippedSet = new Set(bs.skippedPlayerIds ?? []);
+      skippedSet.add(targetPlayerId);
+      delete bs.submittedAnswersByPlayerId[targetPlayerId];
+      bs.skippedPlayerIds = [...skippedSet];
+      const submittedCount = Object.keys(bs.submittedAnswersByPlayerId).length;
+      if (
+        submittedCount >= 1 &&
+        bs.players.every((p) => skippedSet.has(p.id) || Boolean(bs.submittedAnswersByPlayerId[p.id]))
+      ) {
+        transitionBlankSlateToReview(bs);
+      }
+      return;
+    }
+
+    case "BS_SKIP_CUE": {
+      assertHost(room, token);
+      const bs = room.blankSlate;
+      if (!bs || (bs.phase !== "WRITE_ANSWERS" && bs.phase !== "REVIEW_ANSWERS")) return;
+      if (bs.currentCard?.id) {
+        const skippedSet = new Set(bs.skippedCueIds ?? []);
+        skippedSet.add(bs.currentCard.id);
+        bs.skippedCueIds = [...skippedSet];
+      }
+      bs.currentCard = drawNextBlankSlateCard(bs, randomFn);
+      bs.skippedPlayerIds = [];
       bs.submittedAnswersByPlayerId = {};
       bs.answerGroups = [];
       bs.lastRoundResult = null;
@@ -1440,9 +1700,11 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       if (message.ready === false) set.delete(seat.playerId);
       else set.add(seat.playerId);
       imp.readyPlayerIds = [...set];
+      imp.skippedPlayerIds = (imp.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
+      const impSkipped = new Set(imp.skippedPlayerIds ?? []);
       if (
         imp.mode === "WORDS" &&
-        room.seats.every((s) => set.has(s.playerId))
+        room.seats.every((s) => impSkipped.has(s.playerId) || set.has(s.playerId))
       ) {
         imp.phase = "DISCUSSION";
         imp.discussionEndsAtMs =
@@ -1467,10 +1729,12 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error("Keep your answer to 80 characters or fewer.");
       }
       imp.submittedAnswersByPlayerId[seat.playerId] = clean;
+      imp.skippedPlayerIds = (imp.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
       if (!imp.readyPlayerIds.includes(seat.playerId)) {
         imp.readyPlayerIds = [...imp.readyPlayerIds, seat.playerId];
       }
-      if (room.seats.every((s) => Boolean(imp.submittedAnswersByPlayerId[s.playerId]))) {
+      const impSkipped = new Set(imp.skippedPlayerIds ?? []);
+      if (room.seats.every((s) => impSkipped.has(s.playerId) || Boolean(imp.submittedAnswersByPlayerId[s.playerId]))) {
         imp.phase = "DISCUSSION";
         imp.discussionEndsAtMs =
           imp.discussionSeconds > 0 ? Date.now() + imp.discussionSeconds * 1000 : null;
@@ -1533,8 +1797,42 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         noImposters,
         suspectIds: noImposters ? [] : suspectIds
       };
-      if (room.seats.every((s) => Boolean(imp.votesByPlayerId[s.playerId]))) {
+      imp.skippedPlayerIds = (imp.skippedPlayerIds ?? []).filter((id) => id !== seat.playerId);
+      const impSkipped = new Set(imp.skippedPlayerIds ?? []);
+      if (room.seats.every((s) => impSkipped.has(s.playerId) || Boolean(imp.votesByPlayerId[s.playerId]))) {
         finalizeImposterVoting(room, imp);
+      }
+      return;
+    }
+
+    case "IMP_SKIP_PLAYER": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || (imp.phase !== "ROLE_VIEW" && imp.phase !== "VOTING")) return;
+      const targetPlayerId = String(message.playerId ?? "");
+      if (!room.seats.some((s) => s.playerId === targetPlayerId)) return;
+      const skippedSet = new Set(imp.skippedPlayerIds ?? []);
+      skippedSet.add(targetPlayerId);
+      imp.skippedPlayerIds = [...skippedSet];
+      if (imp.phase === "ROLE_VIEW") {
+        if (!imp.readyPlayerIds.includes(targetPlayerId)) {
+          imp.readyPlayerIds = [...imp.readyPlayerIds, targetPlayerId];
+        }
+        const readySet = new Set(imp.readyPlayerIds);
+        const allDone =
+          imp.mode === "WORDS"
+            ? room.seats.every((s) => skippedSet.has(s.playerId) || readySet.has(s.playerId))
+            : room.seats.every((s) => skippedSet.has(s.playerId) || Boolean(imp.submittedAnswersByPlayerId[s.playerId]));
+        if (allDone) {
+          imp.phase = "DISCUSSION";
+          imp.discussionEndsAtMs =
+            imp.discussionSeconds > 0 ? Date.now() + imp.discussionSeconds * 1000 : null;
+        }
+      } else if (imp.phase === "VOTING") {
+        const hasVote = Object.keys(imp.votesByPlayerId).length > 0;
+        if (hasVote && room.seats.every((s) => skippedSet.has(s.playerId) || Boolean(imp.votesByPlayerId[s.playerId]))) {
+          finalizeImposterVoting(room, imp);
+        }
       }
       return;
     }
@@ -1555,6 +1853,24 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       const imp = room.imposter;
       if (!imp || imp.phase !== "RESULTS") return;
       setupImposterRound(room, imp, imp.roundNumber + 1, randomFn);
+      return;
+    }
+
+    case "IMP_SKIP_PROMPT": {
+      assertHost(room, token);
+      const imp = room.imposter;
+      if (!imp || (imp.phase !== "ROLE_VIEW" && imp.phase !== "DISCUSSION" && imp.phase !== "VOTING")) {
+        return;
+      }
+      if (imp.currentPrompt?.id) {
+        const skippedSet = new Set(imp.skippedPromptIds ?? []);
+        skippedSet.add(imp.currentPrompt.id);
+        imp.skippedPromptIds = [...skippedSet];
+        const usedSet = new Set(imp.usedPromptIds ?? []);
+        usedSet.add(imp.currentPrompt.id);
+        imp.usedPromptIds = [...usedSet];
+      }
+      setupImposterRound(room, imp, imp.roundNumber, randomFn);
       return;
     }
 
@@ -1633,6 +1949,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
         jo.currentCard?.chosenIndex !== null && jo.currentCard?.chosenIndex !== undefined
           ? jo.currentCard.chosenIndex + 1
           : null,
+      mysteryWordId: canSeeMysteryWord || viewerSeat?.isHost ? chosenWord?.id ?? null : null,
       mysteryWord: canSeeMysteryWord ? chosenWord?.word ?? null : null,
       mysteryCategory: canSeeMysteryWord ? chosenWord?.category ?? null : null,
       writerStatuses: jo.writerStatuses.map((w) => ({
@@ -1682,12 +1999,14 @@ export function projectRoomForSeat(room, viewerPlayerId) {
     const [bracketTitle, bracketTip] = ageBracketLabelAndTip(aya.currentSecretAge);
     const canSeeSecretAge = isActor || aya.phase === "TURN_RESULTS" || aya.phase === "GAME_OVER";
 
+    const ayaSkippedSet = new Set(aya.skippedPlayerIds ?? []);
     const questionProgress = aya.guesserOrderIds.map((gid) => {
       const p = aya.players.find((x) => x.id === gid);
       return {
         playerId: gid,
         playerName: p?.name ?? "",
-        submitted: Boolean(aya.pickedCardByGuesserId[gid])
+        submitted: Boolean(aya.pickedCardByGuesserId[gid]),
+        skipped: ayaSkippedSet.has(gid)
       };
     });
 
@@ -1696,7 +2015,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       return {
         playerId: gid,
         playerName: p?.name ?? "",
-        submitted: Number.isInteger(aya.submittedGuesses[gid])
+        submitted: Number.isInteger(aya.submittedGuesses[gid]),
+        skipped: ayaSkippedSet.has(gid)
       };
     });
 
@@ -1795,7 +2115,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       submissionStatuses: hm.players.map((p) => ({
         playerId: p.id,
         name: p.name,
-        submitted: Boolean(hm.submittedAnswersByPlayerId[p.id])
+        submitted: Boolean(hm.submittedAnswersByPlayerId[p.id]),
+        skipped: Boolean((hm.skippedPlayerIds ?? []).includes(p.id))
       })),
       hasSubmitted: Boolean(viewerPlayerId && hm.submittedAnswersByPlayerId[viewerPlayerId]),
       mySubmittedAnswer: viewerPlayerId
@@ -1869,7 +2190,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       submissionStatuses: bs.players.map((p) => ({
         playerId: p.id,
         name: p.name,
-        submitted: Boolean(bs.submittedAnswersByPlayerId[p.id])
+        submitted: Boolean(bs.submittedAnswersByPlayerId[p.id]),
+        skipped: Boolean((bs.skippedPlayerIds ?? []).includes(p.id))
       })),
       hasSubmitted: Boolean(viewerPlayerId && bs.submittedAnswersByPlayerId[viewerPlayerId]),
       mySubmittedAnswer: viewerPlayerId
@@ -1938,6 +2260,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       roundNumber: imp.roundNumber,
       discussionSeconds: imp.discussionSeconds,
       discussionEndsAtMs: imp.discussionEndsAtMs,
+      promptId: viewerSeat?.isHost ? prompt.id ?? null : null,
       category: prompt.category ?? "Mixed",
       isMeImposter:
         isResults || imp.mode === "WORDS"
@@ -1964,6 +2287,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
         playerName: s.playerName,
         seatIndex: s.seatIndex,
         ready: readySet.has(s.playerId),
+        skipped: Boolean((imp.skippedPlayerIds ?? []).includes(s.playerId)),
         answerSubmitted: Boolean(imp.submittedAnswersByPlayerId[s.playerId]),
         submittedAnswer:
           (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed) || isResults

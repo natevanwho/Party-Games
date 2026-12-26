@@ -8,6 +8,7 @@ enum class JustOneInputMode {
 enum class JustOneDeckLengthMode {
     AUTO_13_OR_TWO_TURNS,
     CLASSIC_13,
+    ONE_TURN_EACH,
     TWO_TURNS_EACH
 }
 
@@ -18,8 +19,9 @@ fun resolveJustOneDeckSize(
     val safePlayers = playerCount.coerceAtLeast(3)
     return when (mode) {
         JustOneDeckLengthMode.CLASSIC_13 -> 13
+        JustOneDeckLengthMode.ONE_TURN_EACH -> safePlayers
         JustOneDeckLengthMode.TWO_TURNS_EACH -> safePlayers * 2
-        JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS -> if (safePlayers > 7) safePlayers * 2 else 13
+        JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS -> maxOf(13, safePlayers)
     }
 }
 
@@ -65,7 +67,8 @@ data class JustOneClue(
 data class JustOneClueWriterStatus(
     val seatIndex: Int,
     val name: String,
-    val cluesSubmitted: Boolean = false
+    val cluesSubmitted: Boolean = false,
+    val skipped: Boolean = false
 )
 
 data class JustOneRoundRecord(

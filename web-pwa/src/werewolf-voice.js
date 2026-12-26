@@ -350,25 +350,37 @@ export function playWerewolfCueTone(cueKind = "night") {
   try {
     const tones = {
       night: [
-        { freq: 293.66, start: 0, dur: 0.42, gain: 0.14, type: "triangle" },
-        { freq: 220.0, start: 0.16, dur: 0.56, gain: 0.16, type: "sine" }
+        { freq: 293.66, start: 0, dur: 0.42, gain: 0.48, type: "triangle" },
+        { freq: 220.0, start: 0.16, dur: 0.56, gain: 0.54, type: "sine" }
       ],
       morning: [
-        { freq: 329.63, start: 0, dur: 0.24, gain: 0.13, type: "sine" },
-        { freq: 415.3, start: 0.12, dur: 0.34, gain: 0.14, type: "sine" }
+        { freq: 329.63, start: 0, dur: 0.24, gain: 0.44, type: "sine" },
+        { freq: 415.3, start: 0.12, dur: 0.34, gain: 0.48, type: "sine" }
       ],
       dawn: [
-        { freq: 261.63, start: 0, dur: 0.22, gain: 0.12, type: "triangle" },
-        { freq: 329.63, start: 0.11, dur: 0.24, gain: 0.13, type: "triangle" },
-        { freq: 392.0, start: 0.22, dur: 0.34, gain: 0.15, type: "sine" },
-        { freq: 523.25, start: 0.34, dur: 0.48, gain: 0.15, type: "sine" }
+        { freq: 261.63, start: 0, dur: 0.22, gain: 0.42, type: "triangle" },
+        { freq: 329.63, start: 0.11, dur: 0.24, gain: 0.46, type: "triangle" },
+        { freq: 392.0, start: 0.22, dur: 0.34, gain: 0.52, type: "sine" },
+        { freq: 523.25, start: 0.34, dur: 0.48, gain: 0.54, type: "sine" }
       ],
       vote: [
-        { freq: 440.0, start: 0, dur: 0.16, gain: 0.14, type: "triangle" },
-        { freq: 659.25, start: 0.11, dur: 0.28, gain: 0.14, type: "sine" }
+        { freq: 440.0, start: 0, dur: 0.16, gain: 0.48, type: "triangle" },
+        { freq: 659.25, start: 0.11, dur: 0.28, gain: 0.50, type: "sine" }
       ],
-      preview: [{ freq: 329.63, start: 0, dur: 0.36, gain: 0.13, type: "sine" }]
-    }[cueKind] || [{ freq: 329.63, start: 0, dur: 0.3, gain: 0.12, type: "sine" }];
+      preview: [{ freq: 329.63, start: 0, dur: 0.36, gain: 0.46, type: "sine" }]
+    }[cueKind] || [{ freq: 329.63, start: 0, dur: 0.3, gain: 0.44, type: "sine" }];
+
+    let outputNode = ctx.destination;
+    if (typeof ctx.createDynamicsCompressor === "function") {
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.setValueAtTime(-1.5, ctx.currentTime);
+      limiter.knee.setValueAtTime(3, ctx.currentTime);
+      limiter.ratio.setValueAtTime(16, ctx.currentTime);
+      limiter.attack.setValueAtTime(0.002, ctx.currentTime);
+      limiter.release.setValueAtTime(0.12, ctx.currentTime);
+      limiter.connect(ctx.destination);
+      outputNode = limiter;
+    }
 
     const now = ctx.currentTime;
     for (const note of tones) {
@@ -380,7 +392,7 @@ export function playWerewolfCueTone(cueKind = "night") {
       amp.gain.exponentialRampToValueAtTime(note.gain, now + note.start + 0.025);
       amp.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.dur);
       osc.connect(amp);
-      amp.connect(ctx.destination);
+      amp.connect(outputNode);
       osc.start(now + note.start);
       osc.stop(now + note.start + note.dur + 0.03);
     }
@@ -464,6 +476,7 @@ export function speakBrowserVoice(
       utterance.lang = "en-US";
       utterance.pitch = DEFAULT_SPEECH_PITCH;
       utterance.rate = DEFAULT_SPEECH_RATE;
+      utterance.volume = 1.0;
       const chosenVoice = selectBestSpeechVoice(preferredVoiceURI);
       if (chosenVoice) {
         utterance.voice = chosenVoice;
@@ -647,8 +660,18 @@ async function playPcmClipWithWebAudio(clip, { wait = false, token = activeVoice
     clip.pcmBytes.byteOffset,
     clip.pcmBytes.byteLength
   );
+  let peak = 0;
   for (let i = 0; i < frameCount; i++) {
-    channel[i] = view.getInt16(i * 2, true) / 32768;
+    const sample = view.getInt16(i * 2, true) / 32768;
+    channel[i] = sample;
+    const absSample = Math.abs(sample);
+    if (absSample > peak) peak = absSample;
+  }
+  if (peak >= 0.02) {
+    const targetDrive = Math.min(3.0, Math.max(1.35, 1.65 / peak));
+    for (let i = 0; i < frameCount; i++) {
+      channel[i] = Math.tanh(channel[i] * targetDrive) * 0.98;
+    }
   }
 
   stopActiveWebAudioNode();

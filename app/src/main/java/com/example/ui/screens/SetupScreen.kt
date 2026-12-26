@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -579,39 +578,6 @@ fun SetupScreen(
                                 )
                             }
 
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Timer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Discussion Timer",
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                }
-                            }
-
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(0 to "Off", 60 to "1m", 90 to "1.5m", 120 to "2m").forEach { (sec, label) ->
-                                    val selected = setupState.discussionSecondsOption == sec
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { onSelectTimerSeconds(sec) },
-                                        label = { Text(label) },
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                }
-                            }
                         }
                     }
                 }

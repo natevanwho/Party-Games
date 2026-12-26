@@ -411,11 +411,11 @@ class PinkCowMooPlayer {
             chestLp += 0.075 * (sourceExcitation - chestLp)
 
             val tractMix =
-                (0.40 * chestLp) +
-                    (0.052 * f1Out) +
-                    (0.022 * mouthOpen * f2Out) +
-                    (0.008 * mouthOpen * f3Out) +
-                    (0.18 * breathSignal)
+                (0.32 * chestLp) +
+                    (0.085 * f1Out) +
+                    (0.044 * mouthOpen * f2Out) +
+                    (0.018 * mouthOpen * f3Out) +
+                    (0.16 * breathSignal)
 
             val attack = (u / 0.09).coerceIn(0.0, 1.0)
             val release = ((1.0 - u) / 0.18).coerceIn(0.0, 1.0)
@@ -438,8 +438,8 @@ class PinkCowMooPlayer {
 
         val peak = wet.maxOfOrNull { abs(it) }?.coerceAtLeast(1e-6) ?: 1.0
         return ShortArray(wet.size) { i ->
-            val norm = (wet[i] / peak) * 1.75
-            val shaped = tanh(norm) * 0.95
+            val norm = (wet[i] / peak) * 3.1
+            val shaped = tanh(norm) * 0.99
             (shaped * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
@@ -472,6 +472,7 @@ class PinkCowMooPlayer {
             runCatching { track.release() }
             return
         }
+        runCatching { track.setVolume(AudioTrack.getMaxVolume()) }
         activeTrack = track
         runCatching { track.play() }
     }

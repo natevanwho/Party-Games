@@ -49,6 +49,7 @@ data class HerdMentalityRoundState(
     val activeInputIndex: Int = 0,
     val draftAnswerInput: String = "",
     val submissions: List<HerdAnswerEntry> = emptyList(),
+    val skippedPlayerIds: Set<String> = emptySet(),
     val answerGroups: List<HerdAnswerGroup> = emptyList(),
     val selectedMergeGroupId: String? = null,
     val liveEvaluation: HerdRoundEvaluation? = null,
@@ -335,6 +336,7 @@ class HerdMentalityViewModel(
                     playerName = player.name,
                     rawAnswer = cleanAnswer
                 )
+            val updatedSkipped = state.skippedPlayerIds - player.id
 
             val nextIdx = state.activeInputIndex + 1
             if (nextIdx < state.players.size) {
@@ -342,7 +344,8 @@ class HerdMentalityViewModel(
                     phase = HerdMentalityPhase.PASS_HANDOFF,
                     activeInputIndex = nextIdx,
                     draftAnswerInput = "",
-                    submissions = updatedSubmissions
+                    submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped
                 )
             } else {
                 val groups = buildInitialHerdAnswerGroups(updatedSubmissions)
@@ -356,6 +359,42 @@ class HerdMentalityViewModel(
                     phase = HerdMentalityPhase.REVIEW_ANSWERS,
                     draftAnswerInput = "",
                     submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped,
+                    answerGroups = groups,
+                    selectedMergeGroupId = null,
+                    liveEvaluation = liveEval
+                )
+            }
+        }
+    }
+
+    fun skipActivePlayer() {
+        _roundState.update { state ->
+            val player = state.activeInputPlayer ?: return@update state
+            val updatedSubmissions = state.submissions.filterNot { it.playerId == player.id }
+            val updatedSkipped = state.skippedPlayerIds + player.id
+            val nextIdx = state.activeInputIndex + 1
+            if (nextIdx < state.players.size) {
+                state.copy(
+                    phase = HerdMentalityPhase.PASS_HANDOFF,
+                    activeInputIndex = nextIdx,
+                    draftAnswerInput = "",
+                    submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped
+                )
+            } else {
+                val groups = buildInitialHerdAnswerGroups(updatedSubmissions)
+                val liveEval = evaluateHerdRound(
+                    groups = groups,
+                    currentPinkCowHolderId = state.pinkCowHolderId,
+                    players = state.players,
+                    winTargetCows = state.winTargetCows
+                )
+                state.copy(
+                    phase = HerdMentalityPhase.REVIEW_ANSWERS,
+                    draftAnswerInput = "",
+                    submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped,
                     answerGroups = groups,
                     selectedMergeGroupId = null,
                     liveEvaluation = liveEval
@@ -482,6 +521,7 @@ class HerdMentalityViewModel(
                 activeInputIndex = 0,
                 draftAnswerInput = "",
                 submissions = emptyList(),
+                skippedPlayerIds = emptySet(),
                 answerGroups = emptyList(),
                 selectedMergeGroupId = null,
                 liveEvaluation = null,

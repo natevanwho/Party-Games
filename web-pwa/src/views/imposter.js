@@ -16,12 +16,6 @@ import {
   showConfirmModal
 } from "./components.js";
 
-function formatClock(totalSeconds) {
-  const m = Math.floor(totalSeconds / 60);
-  const s = totalSeconds % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
 export function renderImposterScreen(state) {
   const imp = state.imposter;
   const recent = state.persisted.recentPlayers ?? [];
@@ -171,18 +165,6 @@ export function renderImposterScreen(state) {
               <button type="button" class="chip ${imp.selectedMode === GameMode.WORDS ? "selected" : ""}" data-imp-mode="WORDS">Words (Secret Word + Category)</button>
               <button type="button" class="chip ${imp.selectedMode === GameMode.QUESTIONS ? "selected" : ""}" data-imp-mode="QUESTIONS">Questions (Private Answers)</button>
             </div>
-            <div class="divider"></div>
-            <div class="row-between">
-              <div style="font-weight:700; font-size:15px;">Discussion Timer</div>
-              <div class="flow-row">
-                ${[0, 60, 90, 120]
-                  .map(
-                    (sec) =>
-                      `<button type="button" class="chip ${imp.discussionSecondsOption === sec ? "selected" : ""}" data-imp-timer="${sec}">${sec === 0 ? "Off" : `${sec}s`}</button>`
-                  )
-                  .join("")}
-              </div>
-            </div>
           </div>
 
           <div class="card">
@@ -262,11 +244,18 @@ export function renderImposterScreen(state) {
             ${imp.players
               .map(
                 (player, idx) => `
-              <button type="button" class="list-row card clickable ${player.hasViewedRole ? "low" : ""}" style="flex-direction:row; padding:12px 14px;" data-imp-reveal="${escapeHtml(player.id)}">
-                <span class="order-badge">${idx + 1}</span>
-                <span style="flex:1; font-weight:700; text-align:left; font-size:16px;">${escapeHtml(player.name)}</span>
-                <span class="pill ${player.hasViewedRole ? "secondary" : "primary"}">${player.hasViewedRole ? "Checked" : "Ready"}</span>
-              </button>
+              <div class="list-row card ${player.hasViewedRole ? "low" : ""}" style="flex-direction:row; padding:8px 12px; gap:8px; align-items:center;">
+                <button type="button" class="btn-text" style="flex:1; display:flex; flex-direction:row; align-items:center; gap:10px; justify-content:flex-start; padding:6px 4px; min-height:48px;" data-imp-reveal="${escapeHtml(player.id)}">
+                  <span class="order-badge">${idx + 1}</span>
+                  <span style="flex:1; font-weight:700; text-align:left; font-size:16px; color:var(--on-surface);">${escapeHtml(player.name)}</span>
+                  <span class="pill ${player.skippedThisRound ? "" : player.hasViewedRole ? "secondary" : "primary"}">${player.skippedThisRound ? "Skipped" : player.hasViewedRole ? "Checked" : "Ready"}</span>
+                </button>
+                ${
+                  !player.hasViewedRole
+                    ? `<button type="button" class="btn btn-outline btn-sm" style="min-height:44px;" data-imp-skip="${escapeHtml(player.id)}">${svg.skipNext} <span>Skip</span></button>`
+                    : ""
+                }
+              </div>
             `
               )
               .join("")}
@@ -292,19 +281,21 @@ export function renderImposterScreen(state) {
       if (prompt.type === GameMode.WORDS) {
         unlockedHtml = player.isImposter
           ? `
-            <div class="card tertiary-tint" style="text-align:center; align-items:center; padding:24px;">
+            <div class="card tertiary-tint" style="text-align:center; align-items:center; padding:24px; gap:12px;">
               <span class="pill tertiary-solid">IMPOSTER</span>
               <div style="font-size:20px; font-weight:800;">Blend in carefully!</div>
-              <div class="muted-text">Category Hint</div>
-              <div style="font-size:24px; font-weight:800; color:var(--tertiary);">${escapeHtml(prompt.category)}</div>
+              <div style="width:100%; background:var(--surface); border:2px solid var(--tertiary); border-radius:16px; padding:14px 16px;">
+                <div style="font-size:12px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:var(--tertiary);">Category Hint</div>
+                <div style="font-size:32px; font-weight:900; line-height:1.15; color:var(--on-surface); margin-top:4px;">${escapeHtml(prompt.category)}</div>
+              </div>
             </div>
           `
           : `
-            <div class="card primary-tint" style="text-align:center; align-items:center; padding:24px;">
+            <div class="card primary-tint" style="text-align:center; align-items:center; padding:24px; gap:12px;">
               <span class="pill primary">CREW MEMBER</span>
-              <div class="muted-text">Category: ${escapeHtml(prompt.category)}</div>
+              <div style="background:var(--surface); border:1.5px solid var(--primary); border-radius:12px; padding:6px 14px; font-size:18px; font-weight:800; color:var(--on-surface);">Category: ${escapeHtml(prompt.category)}</div>
               <div class="muted-text" style="margin-top:4px;">Secret Word</div>
-              <div style="font-size:30px; font-weight:850; color:var(--primary);">${escapeHtml(prompt.word)}</div>
+              <div style="font-size:32px; font-weight:900; color:var(--primary);">${escapeHtml(prompt.word)}</div>
             </div>
           `;
       } else {
@@ -344,9 +335,12 @@ export function renderImposterScreen(state) {
           }
         </div>
         <div class="sticky-footer">
-          <button type="button" class="btn btn-primary full" id="imp-reveal-done" ${unlocked ? "" : "disabled"}>
-            ${svg.check} <span>${prompt.type === GameMode.QUESTIONS ? "Save Answer & Hide" : "Done, Hide & Pass"}</span>
-          </button>
+          <div class="sticky-footer-row">
+            <button type="button" class="btn btn-outline" id="imp-reveal-skip">${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span></button>
+            <button type="button" class="btn btn-primary flex-1" id="imp-reveal-done" ${unlocked ? "" : "disabled"}>
+              ${svg.check} <span>${prompt.type === GameMode.QUESTIONS ? "Save Answer & Hide" : "Done, Hide & Pass"}</span>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -377,19 +371,11 @@ export function renderImposterScreen(state) {
           </div>
 
           ${
-            imp.timerTotalSeconds > 0
+            imp.selectedPrompt?.category
               ? `
-            <div class="card">
-              <div class="row-between">
-                <div>
-                  <div class="muted-text">Discussion Timer</div>
-                  <div id="imp-timer-display" style="font-size:30px; font-weight:850; font-variant-numeric:tabular-nums;">${formatClock(imp.timerRemainingSeconds)}</div>
-                </div>
-                <div class="row-gap">
-                  <button type="button" class="btn btn-primary btn-sm" id="imp-timer-toggle">${imp.isTimerRunning ? "Pause" : "Start"}</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="imp-timer-reset">Reset</button>
-                </div>
-              </div>
+            <div class="card" style="text-align:center; align-items:center; border:2px solid var(--primary); padding:14px 16px;">
+              <div style="font-size:12px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:var(--primary);">Category</div>
+              <div style="font-size:24px; font-weight:900; color:var(--on-surface); margin-top:2px;">${escapeHtml(imp.selectedPrompt.category)}</div>
             </div>
           `
               : ""
@@ -418,8 +404,9 @@ export function renderImposterScreen(state) {
               .map((player) => {
                 const turn = getTurnPositionFor(imp.players, imp.starterIndex, player.circleIndex);
                 const isStarter = turn === 1;
+                const isSkipped = Boolean(player.skippedThisRound);
                 return `
-                  <div class="list-row ${isStarter ? "highlight" : ""}">
+                  <div class="list-row ${isStarter && !isSkipped ? "highlight" : ""}" style="${isSkipped ? "opacity:0.65;" : ""}">
                     <span class="order-badge">${turn}</span>
                     <div style="flex:1;">
                       <div style="font-weight:700;">${escapeHtml(player.name)}</div>
@@ -429,7 +416,8 @@ export function renderImposterScreen(state) {
                           : ""
                       }
                     </div>
-                    ${isStarter ? `<span class="pill primary">First</span>` : `<span class="muted-text">Turn ${turn}</span>`}
+                    ${isSkipped ? `<span class="pill">Skipped</span>` : isStarter ? `<span class="pill primary">First</span>` : `<span class="muted-text">Turn ${turn}</span>`}
+                    <button type="button" class="btn btn-outline btn-sm" style="min-height:40px;" data-imp-skip="${escapeHtml(player.id)}">${isSkipped ? "Return" : "Skip"}</button>
                   </div>
                 `;
               })
@@ -526,8 +514,8 @@ export function renderImposterScreen(state) {
             ${
               prompt.type === GameMode.WORDS
                 ? `
-              <div class="muted-text">Category: ${escapeHtml(prompt.category)}</div>
-              <div style="font-size:24px; font-weight:800;">Secret Word: ${escapeHtml(prompt.word)}</div>
+              <div style="font-size:18px; font-weight:800; color:var(--primary);">Category: ${escapeHtml(prompt.category)}</div>
+              <div style="font-size:24px; font-weight:850;">Secret Word: ${escapeHtml(prompt.word)}</div>
             `
                 : `
               <div>
@@ -642,9 +630,6 @@ export function bindImposterEvents(container, state, actions) {
     container.querySelectorAll("[data-imp-mode]").forEach((btn) => {
       btn.addEventListener("click", () => actions.imposterSelectMode(btn.getAttribute("data-imp-mode")));
     });
-    container.querySelectorAll("[data-imp-timer]").forEach((btn) => {
-      btn.addEventListener("click", () => actions.imposterSelectTimer(Number(btn.getAttribute("data-imp-timer"))));
-    });
     container.querySelectorAll("[data-imp-pack]").forEach((btn) => {
       btn.addEventListener("click", () => actions.imposterTogglePack(btn.getAttribute("data-imp-pack")));
     });
@@ -657,6 +642,9 @@ export function bindImposterEvents(container, state, actions) {
     container.querySelectorAll("[data-imp-reveal]").forEach((btn) => {
       btn.addEventListener("click", () => actions.imposterOpenReveal(btn.getAttribute("data-imp-reveal")));
     });
+    container.querySelectorAll("[data-imp-skip]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterSkipPlayer(btn.getAttribute("data-imp-skip")));
+    });
     document.getElementById("imp-to-discussion")?.addEventListener("click", () => actions.imposterToDiscussion());
   }
 
@@ -666,14 +654,18 @@ export function bindImposterEvents(container, state, actions) {
     attachHoldToReveal(holdCard, holdBar, () => actions.imposterUnlockReveal());
     document.getElementById("imp-answer-input")?.addEventListener("input", (e) => actions.imposterSetAnswerDraft(e.target.value, false));
     document.getElementById("imp-reveal-back")?.addEventListener("click", () => actions.imposterCloseRevealWithoutSave());
+    document.getElementById("imp-reveal-skip")?.addEventListener("click", () => {
+      if (imp.activeRevealPlayerId) actions.imposterSkipPlayer(imp.activeRevealPlayerId);
+    });
     document.getElementById("imp-reveal-done")?.addEventListener("click", () => actions.imposterConfirmReveal());
   }
 
   if (imp.phase === "DISCUSSION_ORDER") {
     document.getElementById("imp-reroll-starter")?.addEventListener("click", () => actions.imposterRerollStarter());
-    document.getElementById("imp-timer-toggle")?.addEventListener("click", () => actions.imposterToggleTimer());
-    document.getElementById("imp-timer-reset")?.addEventListener("click", () => actions.imposterResetTimer());
     document.getElementById("imp-toggle-main-q")?.addEventListener("click", () => actions.imposterToggleMainQuestion());
+    container.querySelectorAll("[data-imp-skip]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.imposterSkipPlayer(btn.getAttribute("data-imp-skip")));
+    });
     document.getElementById("imp-start-vote")?.addEventListener("click", () => actions.imposterToVoting());
   }
 

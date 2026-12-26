@@ -47,7 +47,8 @@ const DEFAULT_PERSISTED = {
     roundCount: 1,
     scores: {},
     targetScore: null,
-    winMode: SCORECARD_WIN_MODES.HIGHEST
+    winMode: SCORECARD_WIN_MODES.HIGHEST,
+    fillZerosOnNextRound: false
   },
   groupingToolState: {
     rawNamesText: "",
@@ -251,7 +252,8 @@ function sanitizeScorecardState(raw) {
       }
     }
   }
-  return { players, roundCount, scores, targetScore, winMode };
+  const fillZerosOnNextRound = Boolean(raw?.fillZerosOnNextRound);
+  return { players, roundCount, scores, targetScore, winMode, fillZerosOnNextRound };
 }
 
 function sanitizeGroupingToolState(raw) {

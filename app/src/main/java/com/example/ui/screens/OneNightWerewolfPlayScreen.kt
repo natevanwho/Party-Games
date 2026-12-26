@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WbSunny
@@ -54,6 +55,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -85,11 +87,13 @@ fun OneNightWerewolfPlayScreen(
     roundState: OneNightWerewolfRoundState,
     onRevealActivePlayerRole: () -> Unit,
     onConfirmRoleAndPass: () -> Unit,
+    onSkipRevealPlayer: () -> Unit,
     onBeginNightPhase: () -> Unit,
     onToggleMute: () -> Unit,
     onSkipCuePause: () -> Unit,
     onOpenNightTurn: () -> Unit,
     onConfirmNightTurnAndPass: () -> Unit,
+    onSkipNightTurnPlayer: () -> Unit,
     onToggleDecoySeal: (Int) -> Unit,
     onLoneWolfPeekCenter: (Int) -> Unit,
     onSeerInspectPlayer: (String) -> Unit,
@@ -107,6 +111,7 @@ fun OneNightWerewolfPlayScreen(
     onOpenVotePicker: () -> Unit,
     onSelectVoteTarget: (String) -> Unit,
     onLockInVote: () -> Unit,
+    onSkipVoter: () -> Unit,
     onPlayAgainSamePlayers: () -> Unit,
     onEditSetup: () -> Unit,
     onBackToHub: () -> Unit,
@@ -152,6 +157,7 @@ fun OneNightWerewolfPlayScreen(
             onSkipCuePause = onSkipCuePause,
             onOpenNightTurn = onOpenNightTurn,
             onConfirmTurnAndPass = onConfirmNightTurnAndPass,
+            onSkipNightTurnPlayer = onSkipNightTurnPlayer,
             onToggleDecoySeal = onToggleDecoySeal,
             onLoneWolfPeekCenter = onLoneWolfPeekCenter,
             onSeerInspectPlayer = onSeerInspectPlayer,
@@ -266,6 +272,7 @@ fun OneNightWerewolfPlayScreen(
                         roundState = roundState,
                         onReveal = onRevealActivePlayerRole,
                         onConfirmAndPass = onConfirmRoleAndPass,
+                        onSkipPlayer = onSkipRevealPlayer,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -294,6 +301,7 @@ fun OneNightWerewolfPlayScreen(
                         onOpenPicker = onOpenVotePicker,
                         onSelectTarget = onSelectVoteTarget,
                         onLockVote = onLockInVote,
+                        onSkipVoter = onSkipVoter,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -317,6 +325,7 @@ private fun RoleRevealContent(
     roundState: OneNightWerewolfRoundState,
     onReveal: () -> Unit,
     onConfirmAndPass: () -> Unit,
+    onSkipPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val player = roundState.currentRevealPlayer ?: return
@@ -388,6 +397,20 @@ private fun RoleRevealContent(
                         badgeContentColor = MaterialTheme.colorScheme.onTertiary,
                         progressColor = MaterialTheme.colorScheme.tertiary
                     )
+                    TextButton(
+                        onClick = onSkipPlayer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onuw_skip_reveal_player_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Player (This Round)")
+                    }
                 }
             }
         } else {
@@ -442,6 +465,20 @@ private fun RoleRevealContent(
                             "Got It / Finish Reveals"
                         }
                         Text(nextLabel, style = MaterialTheme.typography.titleMedium)
+                    }
+                    TextButton(
+                        onClick = onSkipPlayer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onuw_skip_reveal_card_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Player (This Round)")
                     }
                 }
             }
@@ -757,6 +794,7 @@ private fun VotePhaseContent(
     onOpenPicker: () -> Unit,
     onSelectTarget: (String) -> Unit,
     onLockVote: () -> Unit,
+    onSkipVoter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val voter = roundState.currentVoter ?: return
@@ -809,6 +847,20 @@ private fun VotePhaseContent(
                         badgeContentColor = MaterialTheme.colorScheme.onTertiary,
                         progressColor = MaterialTheme.colorScheme.tertiary
                     )
+                    TextButton(
+                        onClick = onSkipVoter,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onuw_skip_voter_handoff_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Voter (This Round)")
+                    }
                 }
             }
         }
@@ -889,10 +941,11 @@ private fun VotePhaseContent(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Button(
                         onClick = onLockVote,
@@ -913,6 +966,20 @@ private fun VotePhaseContent(
                             "Lock In Final Vote & Reveal"
                         }
                         Text(nextLabel, style = MaterialTheme.typography.titleMedium)
+                    }
+                    TextButton(
+                        onClick = onSkipVoter,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onuw_skip_voter_picker_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Voter (This Round)")
                     }
                 }
             }

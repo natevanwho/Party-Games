@@ -83,7 +83,10 @@ data class OneNightWerewolfRoundState(
     val voterIndex: Int = 0,
     val selectedVoteTargetId: String? = null,
     val votesByVoterId: Map<String, String> = emptyMap(),
-    val resultSummary: WerewolfResultSummary? = null
+    val resultSummary: WerewolfResultSummary? = null,
+    val skippedRevealPlayerIds: Set<String> = emptySet(),
+    val skippedNightPlayerIds: Set<String> = emptySet(),
+    val skippedVoterIds: Set<String> = emptySet()
 ) {
     val currentRevealPlayer: WerewolfPlayer?
         get() = players.getOrNull(revealPlayerIndex)
@@ -400,6 +403,29 @@ class OneNightWerewolfViewModel(
         }
     }
 
+    fun skipRevealPlayer() {
+        _roundState.update { state ->
+            if (state.phase != WerewolfPhase.ROLE_REVEAL_HANDOFF && state.phase != WerewolfPhase.ROLE_REVEAL_CARD) {
+                return@update state
+            }
+            val player = state.currentRevealPlayer ?: return@update state
+            val updatedSkipped = state.skippedRevealPlayerIds + player.id
+            val nextIdx = state.revealPlayerIndex + 1
+            if (nextIdx < state.players.size) {
+                state.copy(
+                    phase = WerewolfPhase.ROLE_REVEAL_HANDOFF,
+                    revealPlayerIndex = nextIdx,
+                    skippedRevealPlayerIds = updatedSkipped
+                )
+            } else {
+                state.copy(
+                    phase = WerewolfPhase.NIGHT_READY,
+                    skippedRevealPlayerIds = updatedSkipped
+                )
+            }
+        }
+    }
+
     fun beginPassAroundNightPhase() {
         val pauseSeconds = _roundState.value.cuePauseSeconds
         runCueAndPause(
@@ -497,7 +523,24 @@ class OneNightWerewolfViewModel(
     fun confirmNightTurnAndPass() {
         val state = _roundState.value
         if (state.phase != WerewolfPhase.NIGHT_PASS_TURN || !state.isCurrentNightTurnCompleted) return
+        advanceNightTurnAfterCurrent(state)
+    }
 
+    fun skipNightTurnPlayer() {
+        val state = _roundState.value
+        if (state.phase != WerewolfPhase.NIGHT_PASS_HANDOFF && state.phase != WerewolfPhase.NIGHT_PASS_TURN) return
+        val player = state.currentNightPlayer ?: return
+        handoffSpeechJob?.cancel()
+        voiceHost.stop()
+        val updatedState = state.copy(
+            skippedNightPlayerIds = state.skippedNightPlayerIds + player.id,
+            decoyTappedIndices = emptyList()
+        )
+        _roundState.value = updatedState
+        advanceNightTurnAfterCurrent(updatedState)
+    }
+
+    private fun advanceNightTurnAfterCurrent(state: OneNightWerewolfRoundState) {
         val nextIdx = state.nightPassPlayerIndex + 1
         if (nextIdx < state.players.size) {
             startNightPass(state.nightStage, nextIdx)
@@ -847,6 +890,38 @@ class OneNightWerewolfViewModel(
                     phase = WerewolfPhase.RESULTS,
                     votesByVoterId = nextVotes,
                     selectedVoteTargetId = null,
+                    resultSummary = summary
+                )
+            }
+        }
+    }
+
+    fun skipVoter() {
+        handoffSpeechJob?.cancel()
+        voiceHost.stop()
+        _roundState.update { state ->
+            if (state.phase != WerewolfPhase.VOTE_HANDOFF && state.phase != WerewolfPhase.VOTE_PICK) {
+                return@update state
+            }
+            val voter = state.currentVoter ?: return@update state
+            val nextVotes = state.votesByVoterId - voter.id
+            val nextSkipped = state.skippedVoterIds + voter.id
+            val nextVoterIdx = state.voterIndex + 1
+            if (nextVoterIdx < state.players.size) {
+                state.copy(
+                    phase = WerewolfPhase.VOTE_HANDOFF,
+                    voterIndex = nextVoterIdx,
+                    selectedVoteTargetId = null,
+                    votesByVoterId = nextVotes,
+                    skippedVoterIds = nextSkipped
+                )
+            } else {
+                val summary = evaluateWerewolfGameResult(state.players, nextVotes)
+                state.copy(
+                    phase = WerewolfPhase.RESULTS,
+                    votesByVoterId = nextVotes,
+                    selectedVoteTargetId = null,
+                    skippedVoterIds = nextSkipped,
                     resultSummary = summary
                 )
             }

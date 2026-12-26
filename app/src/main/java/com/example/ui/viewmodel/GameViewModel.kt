@@ -49,7 +49,7 @@ data class ActiveRoundState(
     val isMainQuestionRevealedInDiscussion: Boolean = false
 ) {
     val allPlayersViewed: Boolean
-        get() = players.isNotEmpty() && players.all { it.hasViewedRole }
+        get() = players.isNotEmpty() && players.all { it.hasViewedRole || it.skippedThisRound }
 
     /**
      * Speaking order always preserves the exact circle sequence entered in Setup,
@@ -528,6 +528,54 @@ class GameViewModel(
             val nextStarter = candidates.randomOrNull() ?: 0
             round.copy(starterIndex = nextStarter)
         }
+    }
+
+    fun skipPlayerRoleReveal(playerId: String) {
+        _roundState.update { round ->
+            val updated = round.players.map { player ->
+                if (player.id == playerId) {
+                    player.copy(skippedThisRound = true)
+                } else {
+                    player
+                }
+            }
+            val nextStarter = advanceStarterPastSkipped(updated, round.starterIndex)
+            round.copy(
+                players = updated,
+                starterIndex = nextStarter,
+                selectedSuspectIds = round.selectedSuspectIds - playerId
+            )
+        }
+    }
+
+    fun togglePlayerSkippedThisRound(playerId: String) {
+        _roundState.update { round ->
+            val updated = round.players.map { player ->
+                if (player.id == playerId) {
+                    player.copy(skippedThisRound = !player.skippedThisRound)
+                } else {
+                    player
+                }
+            }
+            val nextStarter = advanceStarterPastSkipped(updated, round.starterIndex)
+            val nowSkipped = updated.firstOrNull { it.id == playerId }?.skippedThisRound == true
+            round.copy(
+                players = updated,
+                starterIndex = nextStarter,
+                selectedSuspectIds = if (nowSkipped) round.selectedSuspectIds - playerId else round.selectedSuspectIds
+            )
+        }
+    }
+
+    private fun advanceStarterPastSkipped(players: List<PlayerRole>, currentStarter: Int): Int {
+        if (players.isEmpty()) return 0
+        val safeStart = currentStarter.coerceIn(0, players.lastIndex)
+        if (!players[safeStart].skippedThisRound) return safeStart
+        for (offset in 1 until players.size) {
+            val candidate = (safeStart + offset) % players.size
+            if (!players[candidate].skippedThisRound) return candidate
+        }
+        return safeStart
     }
 
     fun toggleMainQuestionInDiscussion() {

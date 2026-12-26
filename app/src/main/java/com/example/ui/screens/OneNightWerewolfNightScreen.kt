@@ -46,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,6 +86,7 @@ fun OneNightWerewolfNightStage(
     onSkipCuePause: () -> Unit,
     onOpenNightTurn: () -> Unit,
     onConfirmTurnAndPass: () -> Unit,
+    onSkipNightTurnPlayer: () -> Unit,
     onToggleDecoySeal: (Int) -> Unit,
     onLoneWolfPeekCenter: (Int) -> Unit,
     onSeerInspectPlayer: (String) -> Unit,
@@ -213,6 +215,7 @@ fun OneNightWerewolfNightStage(
                             isMorningCheck = isMorning,
                             resetKey = "${roundState.nightStage}-${roundState.nightPassPlayerIndex}-${activePlayer.id}",
                             onUnlocked = onOpenNightTurn,
+                            onSkipPlayer = onSkipNightTurnPlayer,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -238,6 +241,7 @@ fun OneNightWerewolfNightStage(
                             onTroublemakerSkipSwap = onTroublemakerSkipSwap,
                             onDrunkSwapCenter = onDrunkSwapCenter,
                             onConfirmTurnAndPass = onConfirmTurnAndPass,
+                            onSkipPlayer = onSkipNightTurnPlayer,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -402,6 +406,7 @@ private fun NightPassHandoffContent(
     isMorningCheck: Boolean,
     resetKey: String,
     onUnlocked: () -> Unit,
+    onSkipPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -457,6 +462,22 @@ private fun NightPassHandoffContent(
             progressColor = DarkLavenderPrimary,
             progressTrackColor = DarkSurfaceElevated
         )
+        Spacer(modifier = Modifier.height(8.dp))
+        TextButton(
+            onClick = onSkipPlayer,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("onuw_night_skip_handoff_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = null,
+                tint = DarkMutedInk,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Skip Player (This Round)", color = DarkMutedInk)
+        }
     }
 }
 
@@ -478,6 +499,7 @@ private fun NightPassTurnContent(
     onTroublemakerSkipSwap: () -> Unit,
     onDrunkSwapCenter: (Int) -> Unit,
     onConfirmTurnAndPass: () -> Unit,
+    onSkipPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isLastPlayer = passNumber >= totalPlayers
@@ -533,10 +555,11 @@ private fun NightPassTurnContent(
             color = DarkSurface,
             border = BorderStroke(1.dp, DarkOutline)
         ) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Button(
                     onClick = onConfirmTurnAndPass,
@@ -563,6 +586,21 @@ private fun NightPassTurnContent(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                }
+                TextButton(
+                    onClick = onSkipPlayer,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("onuw_night_skip_turn_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        tint = DarkMutedInk,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Skip Player (This Round)", color = DarkMutedInk)
                 }
             }
         }

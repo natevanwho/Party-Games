@@ -133,8 +133,19 @@ fun RoomHostScreen(
         val prev = previousRoomSnapshot
         previousRoomSnapshot = roomState
         val chime = determineRoomChimeType(prev, roomState)
+        val willPlayResultSting = when {
+            roomState?.status != "PLAYING" -> false
+            roomState.gameType == RoomGameType.IMPOSTER && roomState.imposter?.phase == "RESULTS" -> true
+            roomState.gameType == RoomGameType.JUST_ONE && roomState.justOne?.phase == "GAME_OVER" -> true
+            roomState.gameType == RoomGameType.ACT_YOUR_AGE && roomState.actYourAge?.phase == "GAME_OVER" -> true
+            roomState.gameType == RoomGameType.HERD_MENTALITY && roomState.herdMentality?.phase == "GAME_OVER" -> true
+            roomState.gameType == RoomGameType.BLANK_SLATE && roomState.blankSlate?.phase == "GAME_OVER" -> true
+            else -> false
+        }
         if (chime != null) {
-            if (chimesEnabled) chimePlayer.play(chime)
+            if (chimesEnabled && !(chime == RoomChimeType.ROUND_DONE && willPlayResultSting)) {
+                chimePlayer.play(chime)
+            }
             if (hapticsEnabled) chimePlayer.triggerHaptic(context, chime)
         }
     }
@@ -419,6 +430,44 @@ fun RoomHostScreen(
                                 .testTag("room_host_force_bs_review_button")
                         ) {
                             Text("Force Reveal Blank Slate Words")
+                        }
+                    }
+                    val canSkipActivePrompt = when (roomState.gameType) {
+                        RoomGameType.JUST_ONE -> joState?.phase in listOf("PICK_NUMBER", "WRITE_CLUES", "REVIEW_CLUES", "GUESS_WORD")
+                        RoomGameType.IMPOSTER -> roomState.imposter?.phase in listOf("ROLE_VIEW", "DISCUSSION", "VOTING")
+                        RoomGameType.HERD_MENTALITY -> hmState?.phase in listOf("WRITE_ANSWERS", "REVIEW_ANSWERS")
+                        RoomGameType.BLANK_SLATE -> bsState?.phase in listOf("WRITE_ANSWERS", "REVIEW_ANSWERS")
+                        RoomGameType.ACT_YOUR_AGE -> roomState.actYourAge?.phase in listOf("PICK_QUESTIONS", "QUESTION_READOUT", "SUBMIT_GUESSES")
+                    }
+                    if (canSkipActivePrompt) {
+                        val skipLabel = when (roomState.gameType) {
+                            RoomGameType.JUST_ONE -> "Skip to Next Word"
+                            RoomGameType.IMPOSTER -> if (roomState.imposter?.phase != null && roomState.imposter.mode == "QUESTIONS") {
+                                "Skip to Next Question"
+                            } else {
+                                "Skip to Next Word"
+                            }
+                            RoomGameType.HERD_MENTALITY -> "Skip to Next Question"
+                            RoomGameType.BLANK_SLATE -> "Skip to Next Cue"
+                            RoomGameType.ACT_YOUR_AGE -> "Redraw New Questions"
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showControlsModal = false
+                                when (roomState.gameType) {
+                                    RoomGameType.JUST_ONE -> viewModel.joSkipCard()
+                                    RoomGameType.IMPOSTER -> viewModel.impSkipPrompt()
+                                    RoomGameType.HERD_MENTALITY -> viewModel.hmSkipQuestion()
+                                    RoomGameType.BLANK_SLATE -> viewModel.bsSkipCue()
+                                    RoomGameType.ACT_YOUR_AGE -> viewModel.ayaSkipQuestion()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("room_controls_skip_prompt_button")
+                        ) {
+                            Text(skipLabel)
                         }
                     }
                     HorizontalDivider()
@@ -1029,31 +1078,6 @@ fun RoomHostScreen(
                                             modifier = Modifier.testTag("room_lobby_imp_random")
                                         )
                                     }
-                                    Text(
-                                        text = "Discussion Timer",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        listOf(0 to "Off", 60 to "1m", 90 to "1.5m", 120 to "2m").forEach { (sec, label) ->
-                                            FilterChip(
-                                                selected = pendingDeck.imposterDiscussionSeconds == sec,
-                                                onClick = {
-                                                    viewModel.updatePendingImposterConfig(
-                                                        mode = pendingDeck.imposterMode,
-                                                        imposterCount = pendingDeck.imposterCount,
-                                                        isRandomImposterCount = pendingDeck.isRandomImposterCount,
-                                                        discussionSeconds = sec
-                                                    )
-                                                },
-                                                label = { Text(label) },
-                                                modifier = Modifier.testTag("room_lobby_imp_timer_$sec")
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1096,6 +1120,8 @@ fun RoomHostScreen(
                                     onCastVote = viewModel::impCastVote,
                                     onLockResults = viewModel::impLockResults,
                                     onNextRound = viewModel::impNextRound,
+                                    onSkipPrompt = viewModel::impSkipPrompt,
+                                    onSkipPlayer = viewModel::impSkipPlayer,
                                     onPlayAgain = viewModel::playAgain,
                                     onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
@@ -1115,11 +1141,13 @@ fun RoomHostScreen(
                                     onPickSlot = viewModel::joPickSlot,
                                     onSubmitClues = viewModel::joSubmitClues,
                                     onSkipWriter = viewModel::joSkipWriter,
+                                    onSkipGuesser = viewModel::joSkipGuesser,
                                     onForceReview = viewModel::joForceToReview,
                                     onToggleClue = viewModel::joToggleClue,
                                     onConfirmClues = viewModel::joConfirmClues,
                                     onRecordOutcome = viewModel::joRecordOutcome,
                                     onNextCard = viewModel::joNextCard,
+                                    onSkipCard = viewModel::joSkipCard,
                                     onPlayAgain = viewModel::playAgain,
                                     onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
@@ -1143,6 +1171,9 @@ fun RoomHostScreen(
                                     onSubmitGuess = viewModel::ayaSubmitGuess,
                                     onForceScoreTurn = viewModel::ayaForceScoreTurn,
                                     onNextTurn = viewModel::ayaNextTurn,
+                                    onSkipQuestion = viewModel::ayaSkipQuestion,
+                                    onSkipActor = viewModel::ayaSkipActor,
+                                    onSkipPlayer = viewModel::ayaSkipPlayer,
                                     onPlayAgain = viewModel::playAgain,
                                     onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
@@ -1162,6 +1193,8 @@ fun RoomHostScreen(
                                     onSplitAnswer = viewModel::hmSplitAnswer,
                                     onConfirmRound = viewModel::hmConfirmRound,
                                     onNextRound = viewModel::hmNextRound,
+                                    onSkipQuestion = viewModel::hmSkipQuestion,
+                                    onSkipPlayer = viewModel::hmSkipPlayer,
                                     onPlayAgain = viewModel::playAgain,
                                     onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {
@@ -1169,7 +1202,8 @@ fun RoomHostScreen(
                                         onExitRoomToSetup()
                                     },
                                     externalMooEnabled = mooEnabled,
-                                    onExternalMooEnabledChange = { mooEnabled = it }
+                                    onExternalMooEnabledChange = { mooEnabled = it },
+                                    onPlaySting = handlePlaySting
                                 )
                             }
                             roomState.gameType == RoomGameType.BLANK_SLATE && roomState.blankSlate != null -> {
@@ -1182,6 +1216,8 @@ fun RoomHostScreen(
                                     onSplitAnswer = viewModel::bsSplitAnswer,
                                     onConfirmRound = viewModel::bsConfirmRound,
                                     onNextRound = viewModel::bsNextRound,
+                                    onSkipCue = viewModel::bsSkipCue,
+                                    onSkipPlayer = viewModel::bsSkipPlayer,
                                     onPlayAgain = viewModel::playAgain,
                                     onSwitchGame = { showSwitchGameDialog = true },
                                     onEndRoom = {

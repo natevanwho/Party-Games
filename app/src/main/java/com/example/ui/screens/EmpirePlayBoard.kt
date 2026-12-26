@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -28,6 +29,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -54,6 +56,7 @@ import com.example.ui.viewmodel.EmpireUiState
 fun EmpirePlayBoard(
     uiState: EmpireUiState,
     onToggleEntryMarkedOff: (String) -> Unit,
+    onSkipCurrentEntry: () -> Unit,
     onSetBoardFilter: (EmpireBoardFilter) -> Unit,
     onToggleFakeHighlight: () -> Unit,
     onRequestNewGame: () -> Unit,
@@ -160,6 +163,23 @@ fun EmpirePlayBoard(
                                 ),
                                 modifier = Modifier.testTag("empire_toggle_fake_highlight")
                             )
+                            if (uiState.remainingCount >= 2) {
+                                OutlinedButton(
+                                    onClick = onSkipCurrentEntry,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("empire_skip_current_button"),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Skip Current")
+                                }
+                            }
                         }
                     }
                 }
@@ -226,6 +246,7 @@ fun EmpirePlayBoard(
                         orderNumber = item.readOrder,
                         entry = item.entry,
                         showFakeHighlight = uiState.showFakeHighlight,
+                        isSkipped = item.entry.id in uiState.skippedEntryIds && !item.entry.isMarkedOff,
                         onClick = { onToggleEntryMarkedOff(item.entry.id) }
                     )
                 }
@@ -247,6 +268,7 @@ fun EmpirePlayBoard(
                             orderNumber = item.readOrder,
                             entry = item.entry,
                             showFakeHighlight = uiState.showFakeHighlight,
+                            isSkipped = false,
                             onClick = { onToggleEntryMarkedOff(item.entry.id) }
                         )
                     }
@@ -323,6 +345,7 @@ private fun EmpireBoardEntryCard(
     orderNumber: Int,
     entry: EmpireEntry,
     showFakeHighlight: Boolean,
+    isSkipped: Boolean,
     onClick: () -> Unit
 ) {
     val highlightAsFake = entry.isFake && showFakeHighlight
@@ -397,6 +420,14 @@ private fun EmpireBoardEntryCard(
                 modifier = Modifier.weight(1f)
             )
 
+            if (isSkipped) {
+                Spacer(modifier = Modifier.width(8.dp))
+                PastelPill(
+                    text = "Skipped",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
             if (highlightAsFake) {
                 Spacer(modifier = Modifier.width(8.dp))
                 PastelPill(

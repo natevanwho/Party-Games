@@ -265,6 +265,9 @@ export function renderActYourAgeScreen(state) {
           <button type="button" class="btn btn-secondary full" id="aya-actor-done" ${aya.actorAgeUnlocked ? "" : "disabled"}>
             ${svg.check} <span>Hide Age &amp; Start Questions</span>
           </button>
+          <button type="button" class="btn btn-outline full" id="aya-skip-actor">
+            ${svg.skipNext} <span>Skip Actor (Stays in Circle)</span>
+          </button>
         </div>
       </div>
     `;
@@ -290,6 +293,9 @@ export function renderActYourAgeScreen(state) {
             <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before unlocking</div>
             <div class="hold-progress-bar" id="aya-show-hand-bar" style="width:0%;"></div>
           </div>
+          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
+            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
+          </button>
         </div>
       </div>
     `;
@@ -330,6 +336,9 @@ export function renderActYourAgeScreen(state) {
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="aya-lock-question" ${aya.selectedCardIdForTurn ? "" : "disabled"}>
             ${svg.check} <span>Lock In Secret Question — Keep 4 &amp; Draw 1</span>
+          </button>
+          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
+            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
           </button>
         </div>
       </div>
@@ -419,6 +428,9 @@ export function renderActYourAgeScreen(state) {
             <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before guessing</div>
             <div class="hold-progress-bar" id="aya-open-guess-bar" style="width:0%;"></div>
           </div>
+          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
+            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
+          </button>
         </div>
       </div>
     `;
@@ -458,6 +470,9 @@ export function renderActYourAgeScreen(state) {
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="aya-lock-guess" ${isValid ? "" : "disabled"}>
             ${svg.check} <span>Lock In Guess (${isValid ? parsed : "—"})</span>
+          </button>
+          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
+            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
           </button>
         </div>
       </div>
@@ -689,10 +704,12 @@ export function bindActYourAgeEvents(container, state, actions) {
   if (aya.phase === "ACTOR_REVEAL") {
     attachHoldToReveal(document.getElementById("aya-hold-card"), document.getElementById("aya-hold-bar"), () => actions.ayaUnlockActorAge());
     document.getElementById("aya-actor-done")?.addEventListener("click", () => actions.ayaProceedFromActorReveal());
+    document.getElementById("aya-skip-actor")?.addEventListener("click", () => actions.ayaSkipActor());
   }
 
   if (aya.phase === "QUESTION_HANDOFF") {
     attachHoldToReveal(document.getElementById("aya-show-hand"), document.getElementById("aya-show-hand-bar"), () => actions.ayaOpenQuestionPick());
+    document.getElementById("aya-skip-guesser")?.addEventListener("click", () => actions.ayaSkipActiveGuesser());
   }
 
   if (aya.phase === "QUESTION_PICK") {
@@ -700,6 +717,7 @@ export function bindActYourAgeEvents(container, state, actions) {
       btn.addEventListener("click", () => actions.ayaSelectQuestionCard(btn.getAttribute("data-aya-pick-card")));
     });
     document.getElementById("aya-lock-question")?.addEventListener("click", () => actions.ayaLockQuestionCard());
+    document.getElementById("aya-skip-guesser")?.addEventListener("click", () => actions.ayaSkipActiveGuesser());
   }
 
   if (aya.phase === "QUESTION_READOUT") {
@@ -712,6 +730,7 @@ export function bindActYourAgeEvents(container, state, actions) {
   if (aya.phase === "GUESS_HANDOFF") {
     document.getElementById("aya-toggle-recap")?.addEventListener("click", () => actions.ayaToggleRecap());
     attachHoldToReveal(document.getElementById("aya-open-guess"), document.getElementById("aya-open-guess-bar"), () => actions.ayaOpenGuessInput());
+    document.getElementById("aya-skip-guesser")?.addEventListener("click", () => actions.ayaSkipActiveGuesser());
   }
 
   if (aya.phase === "GUESS_INPUT") {
@@ -722,6 +741,7 @@ export function bindActYourAgeEvents(container, state, actions) {
       btn.addEventListener("click", () => actions.ayaPressKeypad(btn.getAttribute("data-aya-key")));
     });
     document.getElementById("aya-lock-guess")?.addEventListener("click", () => actions.ayaLockGuess());
+    document.getElementById("aya-skip-guesser")?.addEventListener("click", () => actions.ayaSkipActiveGuesser());
   }
 
   if (aya.phase === "TURN_RESULTS") {

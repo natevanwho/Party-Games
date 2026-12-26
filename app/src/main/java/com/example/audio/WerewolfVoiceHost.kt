@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -23,6 +24,9 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.tanh
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -267,7 +271,8 @@ class WerewolfVoiceHost(private val context: Context) {
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4096)
-        val bufferSize = maxOf(minBuf, clip.pcmBytes.size)
+        val playbackBytes = boostSpeechPcm(clip.pcmBytes)
+        val bufferSize = maxOf(minBuf, playbackBytes.size)
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -288,11 +293,12 @@ class WerewolfVoiceHost(private val context: Context) {
 
         activeAudioTrack = track
         try {
-            val written = track.write(clip.pcmBytes, 0, clip.pcmBytes.size)
+            val written = track.write(playbackBytes, 0, playbackBytes.size)
             if (written <= 0) {
                 throw IllegalStateException("AudioTrack write failed ($written).")
             }
-            val totalFrames = clip.pcmBytes.size / 2
+            runCatching { track.setVolume(AudioTrack.getMaxVolume()) }
+            val totalFrames = playbackBytes.size / 2
             val expectedDurationMs = ((totalFrames.toDouble() / clip.sampleRate.toDouble()) * 1000.0).toLong()
             track.play()
 
@@ -325,7 +331,10 @@ class WerewolfVoiceHost(private val context: Context) {
         val deferred = CompletableDeferred<Unit>()
         pendingUtterances[utteranceId] = deferred
         try {
-            val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            val params = Bundle().apply {
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+            }
+            val res = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
             if (res != TextToSpeech.SUCCESS) {
                 pendingUtterances.remove(utteranceId)
                 return
@@ -344,6 +353,31 @@ class WerewolfVoiceHost(private val context: Context) {
         } catch (_: Exception) {
             pendingUtterances.remove(utteranceId)
         }
+    }
+
+    private fun boostSpeechPcm(pcmBytes: ByteArray): ByteArray {
+        val sampleCount = pcmBytes.size / 2
+        if (sampleCount <= 0) return pcmBytes
+        val src = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+        var peak = 0.0
+        for (i in 0 until sampleCount) {
+            val absSample = abs(src.getShort(i * 2).toDouble()) / 32768.0
+            if (absSample > peak) peak = absSample
+        }
+        if (peak < 0.02) return pcmBytes
+        val targetDrive = (1.65 / peak).coerceIn(1.35, 3.0)
+        val out = ByteArray(sampleCount * 2)
+        val dst = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until sampleCount) {
+            val s = src.getShort(i * 2).toDouble() / 32768.0
+            val boosted = tanh(s * targetDrive) * 0.98
+            val pcm16 = (boosted * Short.MAX_VALUE)
+                .roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+            dst.putShort(i * 2, pcm16)
+        }
+        return out
     }
 
     private fun decodeAudioPayload(bytes: ByteArray, mimeType: String): PcmClip {

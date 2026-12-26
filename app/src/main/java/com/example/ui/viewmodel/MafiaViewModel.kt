@@ -83,10 +83,11 @@ data class MafiaRoundState(
     val discussionTotalSeconds: Int = 180,
     val discussionRemainingSeconds: Int = 180,
     val isTimerRunning: Boolean = false,
-    val showModeratorRoster: Boolean = false
+    val showModeratorRoster: Boolean = false,
+    val skippedRevealPlayerIds: Set<String> = emptySet()
 ) {
     val allPlayersViewed: Boolean
-        get() = players.isNotEmpty() && players.all { it.hasViewedRole }
+        get() = players.isNotEmpty() && players.all { it.hasViewedRole || it.id in skippedRevealPlayerIds }
 
     val livingPlayers: List<MafiaPlayer>
         get() = players.filter { it.isAlive }
@@ -312,8 +313,16 @@ class MafiaViewModel(
             state.copy(
                 players = state.players.map {
                     if (it.id == playerId) it.copy(hasViewedRole = true) else it
-                }
+                },
+                skippedRevealPlayerIds = state.skippedRevealPlayerIds - playerId
             )
+        }
+    }
+
+    fun skipRevealPlayer(playerId: String) {
+        _roundState.update { state ->
+            if (state.players.none { it.id == playerId }) return@update state
+            state.copy(skippedRevealPlayerIds = state.skippedRevealPlayerIds + playerId)
         }
     }
 
@@ -388,6 +397,18 @@ class MafiaViewModel(
         }
     }
 
+    fun skipDoctorSave() {
+        _roundState.update { state ->
+            if (state.phase != MafiaPhase.NIGHT_DOCTOR) return@update state
+            val withSkip = state.copy(nightDoctorSaveId = null)
+            if (withSkip.hasLivingDetective) {
+                withSkip.copy(phase = MafiaPhase.NIGHT_DETECTIVE)
+            } else {
+                resolveIntoMorning(withSkip)
+            }
+        }
+    }
+
     fun selectDetectiveTarget(playerId: String) {
         _roundState.update { state ->
             val target = state.players.firstOrNull { it.id == playerId && it.isAlive }
@@ -395,6 +416,18 @@ class MafiaViewModel(
             state.copy(
                 nightDetectiveTargetId = target.id,
                 nightDetectiveResultIsMafia = target.role.detectiveResultIsMafia
+            )
+        }
+    }
+
+    fun skipDetectiveCheck() {
+        _roundState.update { state ->
+            if (state.phase != MafiaPhase.NIGHT_DETECTIVE) return@update state
+            resolveIntoMorning(
+                state.copy(
+                    nightDetectiveTargetId = null,
+                    nightDetectiveResultIsMafia = null
+                )
             )
         }
     }

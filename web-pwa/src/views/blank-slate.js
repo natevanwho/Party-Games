@@ -517,6 +517,9 @@ export function renderBlankSlateScreen(state) {
           <button type="button" class="btn btn-secondary full" id="bs-pass-ready">
             ${svg.lock} <span>I'm ${escapeHtml(activePlayer?.name ?? "")} — Write My Word</span>
           </button>
+          <button type="button" class="btn btn-outline full" id="bs-skip-pass-player">
+            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
+          </button>
         </div>
       </div>
     `;
@@ -565,6 +568,9 @@ export function renderBlankSlateScreen(state) {
           <button type="button" class="btn btn-secondary full" id="bs-submit-pass-answer" ${validationError ? "disabled" : ""}>
             ${svg.check} <span>Lock In Word</span>
           </button>
+          <button type="button" class="btn btn-outline full" id="bs-skip-pass-player">
+            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
+          </button>
         </div>
       </div>
     `;
@@ -590,8 +596,15 @@ export function renderBlankSlateScreen(state) {
             roundNumber: bs.roundNumber,
             winTargetPoints: bs.winTargetPoints
           })}
-          <div class="muted-text" style="padding:0 4px;">
-            Tap <strong>Merge</strong> on two cards to combine variants, or tap any name chip in a group to split it out.
+          <div class="card primary-tint" style="padding:12px 14px; border:1.5px solid var(--primary); gap:6px;">
+            <span class="pill primary-solid" style="align-self:flex-start;">${bs.selectedMergeGroupId ? "TAP 2ND WORD TO MERGE" : "HOST ACTION REQUIRED"}</span>
+            <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
+              ${
+                bs.selectedMergeGroupId
+                  ? "Now tap a second word card to merge matching words together."
+                  : `1. Tap <strong>Merge</strong> on 2 cards to combine matching words<br>2. Tap a name chip to split it out<br>3. Tap <strong>&ldquo;Confirm &amp; Award Points&rdquo;</strong> below to submit results`
+              }
+            </div>
           </div>
           ${renderBlankSlateEvaluationBannerHtml(bs.answerGroups, liveEval)}
           <div style="display:flex; flex-direction:column; gap:10px;">
@@ -606,7 +619,7 @@ export function renderBlankSlateScreen(state) {
         </div>
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="bs-confirm-round">
-            ${svg.check} <span>Confirm Round &amp; Award Points</span>
+            ${svg.check} <span>Confirm &amp; Award Points</span>
           </button>
         </div>
       </div>
@@ -771,6 +784,7 @@ export function bindBlankSlateEvents(container, state, actions) {
 
   if (bs.phase === "PASS_HANDOFF") {
     document.getElementById("bs-pass-ready")?.addEventListener("click", () => actions.bsOpenPassInput());
+    document.getElementById("bs-skip-pass-player")?.addEventListener("click", () => actions.bsSkipPassPlayer());
   }
 
   if (bs.phase === "PASS_INPUT") {
@@ -797,6 +811,7 @@ export function bindBlankSlateEvents(container, state, actions) {
       }
     });
     document.getElementById("bs-submit-pass-answer")?.addEventListener("click", () => actions.bsSubmitPassAnswer());
+    document.getElementById("bs-skip-pass-player")?.addEventListener("click", () => actions.bsSkipPassPlayer());
   }
 
   if (bs.phase === "REVIEW_ANSWERS") {

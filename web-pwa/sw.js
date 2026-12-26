@@ -12,6 +12,7 @@ const PRECACHE_URLS = [
   "./src/catalog.js",
   "./src/logic.js",
   "./src/qr.js",
+  "./src/game-stings.js",
   "./src/room-chime.js",
   "./src/room-client.js",
   "./src/storage.js",

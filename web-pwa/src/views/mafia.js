@@ -251,11 +251,18 @@ export function renderMafiaScreen(state) {
             ${maf.players
               .map(
                 (p, idx) => `
-              <button type="button" class="list-row card clickable ${p.hasViewedRole ? "low" : ""}" style="flex-direction:row; padding:12px 14px;" data-maf-reveal="${escapeHtml(p.id)}">
-                <span class="order-badge">${idx + 1}</span>
-                <span style="flex:1; font-weight:700; text-align:left; font-size:16px;">${escapeHtml(p.name)}</span>
-                <span class="pill ${p.hasViewedRole ? "secondary" : "primary"}">${p.hasViewedRole ? "Checked" : "Ready"}</span>
-              </button>
+              <div class="list-row card ${p.hasViewedRole ? "low" : ""}" style="flex-direction:row; padding:8px 12px; gap:8px; align-items:center;">
+                <button type="button" class="btn-text" style="flex:1; display:flex; flex-direction:row; align-items:center; gap:10px; justify-content:flex-start; padding:6px 4px; min-height:48px;" data-maf-reveal="${escapeHtml(p.id)}">
+                  <span class="order-badge">${idx + 1}</span>
+                  <span style="flex:1; font-weight:700; text-align:left; font-size:16px; color:var(--on-surface);">${escapeHtml(p.name)}</span>
+                  <span class="pill ${p.skippedThisRound ? "" : p.hasViewedRole ? "secondary" : "primary"}">${p.skippedThisRound ? "Skipped" : p.hasViewedRole ? "Checked" : "Ready"}</span>
+                </button>
+                ${
+                  !p.hasViewedRole
+                    ? `<button type="button" class="btn btn-outline btn-sm" style="min-height:44px;" data-maf-skip-reveal="${escapeHtml(p.id)}">${svg.skipNext} <span>Skip</span></button>`
+                    : ""
+                }
+              </div>
             `
               )
               .join("")}
@@ -329,9 +336,12 @@ export function renderMafiaScreen(state) {
           }
         </div>
         <div class="sticky-footer">
-          <button type="button" class="btn btn-primary full" id="maf-reveal-done" ${maf.revealUnlocked ? "" : "disabled"}>
-            ${svg.check} <span>Hide &amp; Pass Phone</span>
-          </button>
+          <div class="sticky-footer-row">
+            <button type="button" class="btn btn-outline" id="maf-reveal-skip">${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span></button>
+            <button type="button" class="btn btn-primary flex-1" id="maf-reveal-done" ${maf.revealUnlocked ? "" : "disabled"}>
+              ${svg.check} <span>Hide &amp; Pass Phone</span>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -459,9 +469,12 @@ export function renderMafiaScreen(state) {
         </div>
       `;
       footerHtml = `
-        <button type="button" class="btn btn-secondary full" id="maf-confirm-doctor" ${maf.nightDoctorSaveId ? "" : "disabled"}>
-          ${svg.shield} <span>Confirm Protection</span>
-        </button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="maf-skip-doctor">Skip</button>
+          <button type="button" class="btn btn-secondary flex-1" id="maf-confirm-doctor" ${maf.nightDoctorSaveId ? "" : "disabled"}>
+            ${svg.shield} <span>Confirm Protection</span>
+          </button>
+        </div>
       `;
     } else if (maf.phase === "NIGHT_DETECTIVE") {
       const detPlayer = livingPlayers.find((p) => p.role.id === MafiaRole.DETECTIVE.id);
@@ -497,9 +510,12 @@ export function renderMafiaScreen(state) {
         }
       `;
       footerHtml = `
-        <button type="button" class="btn btn-primary full" id="maf-confirm-detective" ${inspected ? "" : "disabled"}>
-          <span>Continue to Morning News</span> ${svg.forward}
-        </button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="maf-skip-detective">Skip</button>
+          <button type="button" class="btn btn-primary flex-1" id="maf-confirm-detective" ${inspected ? "" : "disabled"}>
+            <span>Continue to Morning News</span> ${svg.forward}
+          </button>
+        </div>
       `;
     } else if (maf.phase === "MORNING_NEWS") {
       const elim = maf.lastMorningEliminatedPlayer;
@@ -786,12 +802,18 @@ export function bindMafiaEvents(container, state, actions) {
     container.querySelectorAll("[data-maf-reveal]").forEach((btn) => {
       btn.addEventListener("click", () => actions.mafiaOpenReveal(btn.getAttribute("data-maf-reveal")));
     });
+    container.querySelectorAll("[data-maf-skip-reveal]").forEach((btn) => {
+      btn.addEventListener("click", () => actions.mafiaSkipRevealPlayer(btn.getAttribute("data-maf-skip-reveal")));
+    });
     document.getElementById("maf-to-handoff")?.addEventListener("click", () => actions.mafiaToModeratorHandoff());
   }
 
   if (maf.phase === "HOLD_REVEAL") {
     attachHoldToReveal(document.getElementById("maf-hold-card"), document.getElementById("maf-hold-bar"), () => actions.mafiaUnlockReveal());
     document.getElementById("maf-reveal-back")?.addEventListener("click", () => actions.mafiaCloseRevealWithoutSave());
+    document.getElementById("maf-reveal-skip")?.addEventListener("click", () => {
+      if (maf.activeRevealPlayerId) actions.mafiaSkipRevealPlayer(maf.activeRevealPlayerId);
+    });
     document.getElementById("maf-reveal-done")?.addEventListener("click", () => actions.mafiaConfirmReveal());
   }
 
@@ -813,14 +835,16 @@ export function bindMafiaEvents(container, state, actions) {
     container.querySelectorAll("[data-maf-save]").forEach((btn) => {
       btn.addEventListener("click", () => actions.mafiaSelectNightDoctorSave(btn.getAttribute("data-maf-save")));
     });
-    document.getElementById("maf-confirm-doctor")?.addEventListener("click", () => actions.mafiaConfirmNightDoctor());
+    document.getElementById("maf-skip-doctor")?.addEventListener("click", () => actions.mafiaConfirmNightDoctor(true));
+    document.getElementById("maf-confirm-doctor")?.addEventListener("click", () => actions.mafiaConfirmNightDoctor(false));
   }
 
   if (maf.phase === "NIGHT_DETECTIVE") {
     container.querySelectorAll("[data-maf-inspect]").forEach((btn) => {
       btn.addEventListener("click", () => actions.mafiaInspectPlayer(btn.getAttribute("data-maf-inspect")));
     });
-    document.getElementById("maf-confirm-detective")?.addEventListener("click", () => actions.mafiaConfirmNightDetective());
+    document.getElementById("maf-skip-detective")?.addEventListener("click", () => actions.mafiaConfirmNightDetective(true));
+    document.getElementById("maf-confirm-detective")?.addEventListener("click", () => actions.mafiaConfirmNightDetective(false));
   }
 
   if (maf.phase === "MORNING_NEWS") {

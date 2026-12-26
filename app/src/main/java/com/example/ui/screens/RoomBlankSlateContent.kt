@@ -74,6 +74,8 @@ fun RoomBlankSlateContent(
     onSplitAnswer: (String, String) -> Unit,
     onConfirmRound: () -> Unit,
     onNextRound: () -> Unit,
+    onSkipCue: () -> Unit = {},
+    onSkipPlayer: (String) -> Unit = {},
     onPlayAgain: () -> Unit,
     onSwitchGame: () -> Unit = {},
     onEndRoom: () -> Unit,
@@ -122,6 +124,21 @@ fun RoomBlankSlateContent(
                 roundNumber = bs.roundNumber,
                 winTargetPoints = bs.winTargetPoints
             )
+        }
+
+        if (room.isHost && bs.phase in listOf("WRITE_ANSWERS", "REVIEW_ANSWERS")) {
+            OutlinedButton(
+                onClick = onSkipCue,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("room_bs_skip_cue_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Skip to Next Cue")
+            }
         }
 
         when (bs.phase) {
@@ -237,20 +254,41 @@ fun RoomBlankSlateContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(st.name, style = MaterialTheme.typography.bodyMedium)
-                                PastelPill(
-                                    text = if (st.submitted) "Locked In" else "Writing…",
-                                    containerColor = if (st.submitted) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = if (st.submitted) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                Text(
+                                    text = st.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = when {
+                                            st.skipped -> "Skipped"
+                                            st.submitted -> "Locked In"
+                                            else -> "Writing…"
+                                        },
+                                        containerColor = if (st.submitted && !st.skipped) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        contentColor = if (st.submitted && !st.skipped) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    if (room.isHost && !st.submitted && !st.skipped) {
+                                        TextButton(
+                                            onClick = { onSkipPlayer(st.playerId) },
+                                            modifier = Modifier.testTag("room_bs_skip_player_${st.playerId}")
+                                        ) {
+                                            Text("Skip")
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (room.isHost) {
@@ -300,12 +338,36 @@ fun RoomBlankSlateContent(
                             }
                         }
                         if (room.isHost) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = if (selectedMergeGroupId != null) "TAP 2ND WORD TO MERGE" else "HOST ACTION REQUIRED",
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Text(
+                                        text = if (selectedMergeGroupId != null) {
+                                            "Now tap a second word card to merge matching words together."
+                                        } else {
+                                            "1. Tap any 2 cards to merge matching words\n2. Tap the split icon on a name to separate it\n3. Tap \"Confirm & Award Points\" below to submit results"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        } else {
                             Text(
-                                text = if (selectedMergeGroupId != null) {
-                                    "Tap a second word card to merge them together."
-                                } else {
-                                    "Similar words are auto-grouped! Tap any 2 cards to merge them, or tap the split icon on a chip to separate."
-                                },
+                                text = "Waiting for the Host to merge/split matches and confirm this round's points.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -494,7 +556,7 @@ fun RoomBlankSlateContent(
                             ) {
                                 Icon(Icons.Rounded.Check, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Lock In & Award Points")
+                                Text("Confirm & Award Points")
                             }
                         }
                     }
@@ -503,6 +565,14 @@ fun RoomBlankSlateContent(
 
             "ROUND_RESULTS" -> {
                 val rec = bs.lastRoundResult
+                LaunchedEffect(bs.roundNumber, bs.phase) {
+                    val sting = when {
+                        rec?.pairWinnerNames?.isNotEmpty() == true -> GameStingKind.BLANK_SLATE_PAIR
+                        rec?.crowdWinnerNames?.isNotEmpty() == true -> GameStingKind.BLANK_SLATE_MATCH
+                        else -> GameStingKind.BLANK_SLATE_MISS
+                    }
+                    onPlaySting(sting)
+                }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -574,6 +644,9 @@ fun RoomBlankSlateContent(
             }
 
             "GAME_OVER" -> {
+                LaunchedEffect(bs.phase, bs.roundNumber) {
+                    onPlaySting(GameStingKind.GAME_OVER_FANFARE)
+                }
                 PastelCard(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                     borderColor = MaterialTheme.colorScheme.secondary,

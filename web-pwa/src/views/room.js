@@ -192,10 +192,18 @@ export function showRoomHostControlsModal(state, actions) {
 
   let overrideHtml = "";
   if (rs.gameType === "just_one" && jo) {
+    if (jo.phase !== "ROUND_OUTCOME" && jo.phase !== "GAME_OVER") {
+      overrideHtml += `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="muted-text" style="font-size:13px;">Skip ${escapeHtml(jo.guesserName)} for this turn without removing them. They stay in the circle for later turns.</div>
+          <button type="button" class="btn btn-outline full" id="host-jo-skip-guesser">Skip Guesser → Next</button>
+        </div>
+      `;
+    }
     if (jo.phase === "WRITE_CLUES") {
-      const pendingWriters = jo.writerStatuses.filter((w) => !w.cluesSubmitted);
-      overrideHtml = `
-        <div style="font-weight:750; font-size:15px;">Skip Stalled Clue Writer</div>
+      const pendingWriters = jo.writerStatuses.filter((w) => !w.cluesSubmitted && !w.skipped);
+      overrideHtml += `
+        <div style="font-weight:750; font-size:15px; margin-top:8px;">Skip Clue Writer (This Round)</div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${
             pendingWriters.length
@@ -204,42 +212,99 @@ export function showRoomHostControlsModal(state, actions) {
                     (w) => `
                   <div class="list-row">
                     <span style="flex:1; font-weight:650;">${escapeHtml(w.name)}</span>
-                    <button type="button" class="btn btn-outline btn-sm" data-host-skip-writer="${escapeHtml(w.playerId)}">Skip Writer</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-host-skip-writer="${escapeHtml(w.playerId)}">Skip Round</button>
                   </div>
                 `
                   )
                   .join("")
-              : `<div class="muted-text">All writers have submitted.</div>`
+              : `<div class="muted-text">All writers are ready or skipped.</div>`
           }
           <button type="button" class="btn btn-secondary full" id="host-force-review">Force Advance to Review</button>
         </div>
       `;
     } else if (jo.phase === "REVIEW_CLUES") {
-      overrideHtml = `
-        <div style="display:flex; flex-direction:column; gap:8px;">
-          <div class="muted-text" style="font-size:13px;">Writers normally tap Reveal Clues on their phones. Use this if someone's phone went to sleep.</div>
-          <button type="button" class="btn btn-secondary full" id="host-force-confirm-clues">Force Reveal Clues to ${escapeHtml(jo.guesserName)}</button>
+      overrideHtml += `
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+          <div class="muted-text" style="font-size:13px;">Only the Host can cancel clues and submit them to ${escapeHtml(jo.guesserName)}. Tap below to confirm &amp; submit now.</div>
+          <button type="button" class="btn btn-secondary full" id="host-force-confirm-clues">Confirm &amp; Submit Clues to ${escapeHtml(jo.guesserName)}</button>
         </div>
       `;
     }
   } else if (rs.gameType === "act_your_age" && aya) {
+    if (aya.phase !== "TURN_RESULTS" && aya.phase !== "GAME_OVER") {
+      overrideHtml += `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="muted-text" style="font-size:13px;">Skip ${escapeHtml(aya.actorName)}'s turn as Actor without kicking them. They return next rotation.</div>
+          <button type="button" class="btn btn-outline full" id="host-aya-skip-actor">Skip Actor → Next</button>
+        </div>
+      `;
+    }
     if (aya.phase === "PICK_QUESTIONS") {
-      overrideHtml = `
-        <button type="button" class="btn btn-secondary full" id="host-force-readout">Force Advance to Circle Q&amp;A</button>
+      const pending = (aya.questionProgress ?? []).filter((g) => !g.submitted && !g.skipped);
+      overrideHtml += `
+        ${
+          pending.length
+            ? `<div style="font-weight:750; font-size:15px; margin-top:8px;">Skip Guesser (This Round)</div>
+               <div style="display:flex; flex-direction:column; gap:8px;">
+                 ${pending
+                   .map(
+                     (g) => `
+                   <div class="list-row">
+                     <span style="flex:1; font-weight:650;">${escapeHtml(g.playerName)}</span>
+                     <button type="button" class="btn btn-outline btn-sm" data-host-aya-skip-player="${escapeHtml(g.playerId)}">Skip Round</button>
+                   </div>`
+                   )
+                   .join("")}
+               </div>`
+            : ""
+        }
+        <button type="button" class="btn btn-secondary full" style="margin-top:8px;" id="host-force-readout">Force Advance to Circle Q&amp;A</button>
       `;
     } else if (aya.phase === "SUBMIT_GUESSES") {
+      const pending = (aya.guessProgress ?? []).filter((g) => !g.submitted && !g.skipped);
       const hasAny = aya.guessProgress.some((g) => g.submitted);
-      overrideHtml = `
-        <button type="button" class="btn btn-secondary full" id="host-force-score" ${hasAny ? "" : "disabled"}>Force Score Turn Now</button>
+      overrideHtml += `
+        ${
+          pending.length
+            ? `<div style="font-weight:750; font-size:15px; margin-top:8px;">Skip Guesser (This Round)</div>
+               <div style="display:flex; flex-direction:column; gap:8px;">
+                 ${pending
+                   .map(
+                     (g) => `
+                   <div class="list-row">
+                     <span style="flex:1; font-weight:650;">${escapeHtml(g.playerName)}</span>
+                     <button type="button" class="btn btn-outline btn-sm" data-host-aya-skip-player="${escapeHtml(g.playerId)}">Skip Round</button>
+                   </div>`
+                   )
+                   .join("")}
+               </div>`
+            : ""
+        }
+        <button type="button" class="btn btn-secondary full" style="margin-top:8px;" id="host-force-score" ${hasAny ? "" : "disabled"}>Force Score Turn Now</button>
       `;
     }
   } else if (rs.gameType === "herd_mentality" && rs.herdMentality) {
     const hm = rs.herdMentality;
     if (hm.phase === "WRITE_ANSWERS") {
-      const submittedCount = (hm.submissionStatuses ?? []).filter((s) => s.submitted).length;
+      const statuses = hm.submissionStatuses ?? [];
+      const submittedCount = statuses.filter((s) => s.submitted).length;
+      const pending = statuses.filter((s) => !s.submitted && !s.skipped);
       overrideHtml = `
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <div class="muted-text" style="font-size:13px;">Requires at least 2 submitted answers to jump straight into Group Review.</div>
+          <div class="muted-text" style="font-size:13px;">Skipped players sit out this round only (immune to Pink Cow) and return next round.</div>
+          ${
+            pending.length
+              ? pending
+                  .map(
+                    (s) => `
+                  <div class="list-row">
+                    <span style="flex:1; font-weight:650;">${escapeHtml(s.name)}</span>
+                    <button type="button" class="btn btn-outline btn-sm" data-host-hm-skip-player="${escapeHtml(s.playerId)}">Skip Round</button>
+                  </div>`
+                  )
+                  .join("")
+              : `<div class="muted-text">All players have submitted or been skipped.</div>`
+          }
           <button type="button" class="btn btn-pink-cow full" id="host-hm-force-review" ${submittedCount >= 2 ? "" : "disabled"}>Force Advance to Review (${submittedCount} ready)</button>
         </div>
       `;
@@ -247,29 +312,100 @@ export function showRoomHostControlsModal(state, actions) {
   } else if (rs.gameType === "blank_slate" && rs.blankSlate) {
     const bs = rs.blankSlate;
     if (bs.phase === "WRITE_ANSWERS") {
-      const submittedCount = (bs.submissionStatuses ?? []).filter((s) => s.submitted).length;
+      const statuses = bs.submissionStatuses ?? [];
+      const submittedCount = statuses.filter((s) => s.submitted).length;
+      const pending = statuses.filter((s) => !s.submitted && !s.skipped);
       overrideHtml = `
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <div class="muted-text" style="font-size:13px;">Requires at least 2 submitted words to jump straight into Match Review.</div>
+          <div class="muted-text" style="font-size:13px;">Skipped players sit out this cue only and return automatically next round.</div>
+          ${
+            pending.length
+              ? pending
+                  .map(
+                    (s) => `
+                  <div class="list-row">
+                    <span style="flex:1; font-weight:650;">${escapeHtml(s.name)}</span>
+                    <button type="button" class="btn btn-outline btn-sm" data-host-bs-skip-player="${escapeHtml(s.playerId)}">Skip Round</button>
+                  </div>`
+                  )
+                  .join("")
+              : `<div class="muted-text">All players have submitted or been skipped.</div>`
+          }
           <button type="button" class="btn btn-secondary full" id="host-bs-force-review" ${submittedCount >= 2 ? "" : "disabled"}>Force Advance to Review (${submittedCount} ready)</button>
         </div>
       `;
     }
   } else if (rs.gameType === "imposter" && rs.imposter) {
     const imp = rs.imposter;
+    const statuses = imp.playerStatuses ?? [];
     if (imp.phase === "ROLE_VIEW") {
+      const pending = statuses.filter((p) => !p.ready && !p.skipped);
       overrideHtml = `
-        <button type="button" class="btn btn-primary full" id="host-imp-force-discussion">Force Start Circle Discussion</button>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${
+            pending.length
+              ? `<div class="muted-text" style="font-size:13px;">Skip a player who needs to step away this round—they return automatically next round.</div>
+                 ${pending
+                   .map(
+                     (p) => `
+                   <div class="list-row">
+                     <span style="flex:1; font-weight:650;">${escapeHtml(p.playerName)}</span>
+                     <button type="button" class="btn btn-outline btn-sm" data-host-imp-skip-player="${escapeHtml(p.playerId)}">Skip Round</button>
+                   </div>`
+                   )
+                   .join("")}`
+              : `<div class="muted-text">All players are ready or skipped.</div>`
+          }
+          <button type="button" class="btn btn-primary full" id="host-imp-force-discussion">Force Start Circle Discussion</button>
+        </div>
       `;
     } else if (imp.phase === "DISCUSSION") {
       overrideHtml = `
         <button type="button" class="btn btn-primary full" id="host-imp-force-voting">Force Start Voting</button>
       `;
     } else if (imp.phase === "VOTING") {
+      const pending = statuses.filter((p) => !p.hasVoted && !p.skipped);
       overrideHtml = `
-        <button type="button" class="btn btn-primary full" id="host-imp-force-results">Lock Votes &amp; Reveal Now</button>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${
+            pending.length
+              ? `<div class="muted-text" style="font-size:13px;">Skip a player who is away for voting this round—they return next round.</div>
+                 ${pending
+                   .map(
+                     (p) => `
+                   <div class="list-row">
+                     <span style="flex:1; font-weight:650;">${escapeHtml(p.playerName)}</span>
+                     <button type="button" class="btn btn-outline btn-sm" data-host-imp-skip-player="${escapeHtml(p.playerId)}">Skip Round</button>
+                   </div>`
+                   )
+                   .join("")}`
+              : `<div class="muted-text">All players have voted or been skipped.</div>`
+          }
+          <button type="button" class="btn btn-primary full" id="host-imp-force-results">Lock Votes &amp; Reveal Now</button>
+        </div>
       `;
     }
+  }
+
+  const skipInfo =
+    rs.gameType === "just_one" && jo && jo.phase !== "ROUND_OUTCOME" && jo.phase !== "GAME_OVER"
+      ? { type: "JO_SKIP_CARD", label: "Skip to Next Word" }
+      : rs.gameType === "act_your_age" && aya && aya.phase !== "TURN_RESULTS" && aya.phase !== "GAME_OVER"
+      ? { type: "AYA_SKIP_QUESTION", label: aya.phase === "PICK_QUESTIONS" ? "Redraw New Questions" : "Skip & Redraw All Questions" }
+      : rs.gameType === "herd_mentality" && rs.herdMentality && (rs.herdMentality.phase === "WRITE_ANSWERS" || rs.herdMentality.phase === "REVIEW_ANSWERS")
+      ? { type: "HM_SKIP_QUESTION", label: "Skip to Next Question" }
+      : rs.gameType === "blank_slate" && rs.blankSlate && (rs.blankSlate.phase === "WRITE_ANSWERS" || rs.blankSlate.phase === "REVIEW_ANSWERS")
+      ? { type: "BS_SKIP_CUE", label: "Skip to Next Cue" }
+      : rs.gameType === "imposter" && rs.imposter && (rs.imposter.phase === "ROLE_VIEW" || rs.imposter.phase === "DISCUSSION" || rs.imposter.phase === "VOTING")
+      ? { type: "IMP_SKIP_PROMPT", label: rs.imposter.mode === GameMode.QUESTIONS ? "Skip to Next Question" : "Skip to Next Word" }
+      : null;
+
+  if (skipInfo) {
+    overrideHtml += `
+      <div style="margin-top:8px;">
+        <button type="button" class="btn btn-outline full" id="host-skip-prompt-btn">${svg.shuffle} <span>${escapeHtml(skipInfo.label)}</span></button>
+      </div>
+    `;
   }
 
   const guests = rs.seats.filter((s) => !s.isHost);
@@ -343,6 +479,26 @@ export function showRoomHostControlsModal(state, actions) {
         actions.roomSend({ type: "IMP_LOCK_RESULTS" });
         closeModal();
       });
+      document.getElementById("host-skip-prompt-btn")?.addEventListener("click", () => {
+        if (skipInfo) {
+          actions.roomRecordSkippedPrompt(rs);
+          if (skipInfo.type === "JO_SKIP_CARD") {
+            state.room.unlockedSecretKey = null;
+            state.room.joClueDrafts = ["", ""];
+          } else if (skipInfo.type === "IMP_SKIP_PROMPT") {
+            state.room.unlockedSecretKey = null;
+            state.room.impAnswerDraft = "";
+            state.room.impVoteSuspectIds = [];
+            state.room.impVoteNoImposters = false;
+          } else if (skipInfo.type === "HM_SKIP_QUESTION") {
+            state.room.hmAnswerDraft = "";
+          } else if (skipInfo.type === "BS_SKIP_CUE") {
+            state.room.bsAnswerDraft = "";
+          }
+          actions.roomSend({ type: skipInfo.type });
+        }
+        closeModal();
+      });
       document.getElementById("host-switch-game-btn")?.addEventListener("click", () => {
         closeModal();
         showRoomSwitchGameModal(state, actions);
@@ -350,6 +506,43 @@ export function showRoomHostControlsModal(state, actions) {
       root.querySelectorAll("[data-host-skip-writer]").forEach((btn) => {
         btn.addEventListener("click", () => {
           actions.roomSend({ type: "JO_SKIP_WRITER", playerId: btn.getAttribute("data-host-skip-writer") });
+          closeModal();
+        });
+      });
+      document.getElementById("host-jo-skip-guesser")?.addEventListener("click", () => {
+        state.room.unlockedSecretKey = null;
+        state.room.joClueDrafts = ["", ""];
+        actions.roomSend({ type: "JO_SKIP_GUESSER" });
+        closeModal();
+      });
+      document.getElementById("host-aya-skip-actor")?.addEventListener("click", () => {
+        state.room.unlockedSecretKey = null;
+        state.room.ayaSelectedCardId = null;
+        state.room.ayaGuessDraft = "";
+        actions.roomSend({ type: "AYA_SKIP_ACTOR" });
+        closeModal();
+      });
+      root.querySelectorAll("[data-host-aya-skip-player]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          actions.roomSend({ type: "AYA_SKIP_PLAYER", playerId: btn.getAttribute("data-host-aya-skip-player") });
+          closeModal();
+        });
+      });
+      root.querySelectorAll("[data-host-hm-skip-player]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          actions.roomSend({ type: "HM_SKIP_PLAYER", playerId: btn.getAttribute("data-host-hm-skip-player") });
+          closeModal();
+        });
+      });
+      root.querySelectorAll("[data-host-bs-skip-player]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          actions.roomSend({ type: "BS_SKIP_PLAYER", playerId: btn.getAttribute("data-host-bs-skip-player") });
+          closeModal();
+        });
+      });
+      root.querySelectorAll("[data-host-imp-skip-player]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          actions.roomSend({ type: "IMP_SKIP_PLAYER", playerId: btn.getAttribute("data-host-imp-skip-player") });
           closeModal();
         });
       });
@@ -475,7 +668,7 @@ function renderIosAudioUnlockBanner(state) {
       <span class="order-badge primary" style="width:40px; height:40px; border-radius:12px;">${svg.volumeUp}</span>
       <div style="flex:1; min-width:0; text-align:left;">
         <div style="font-weight:800; font-size:14px;">Tap to Enable Sound</div>
-        <div class="muted-text" style="font-size:12px;">iOS Safari &amp; PWAs block room sounds until tapped. Ensure your iPhone side Silent switch is off.</div>
+        <div class="muted-text" style="font-size:12px;">Tap once so iOS Safari &amp; PWAs play chimes, Pink Cow moos, and all game result sounds.</div>
       </div>
       <span class="pill primary">Enable</span>
     </button>
@@ -747,7 +940,7 @@ function renderLobbyScreen(state) {
                 : isBlankSlate
                 ? `Blank Slate · First to ${state.blankSlate?.winTargetOption ?? BLANK_SLATE_DEFAULT_WIN_TARGET} pts · ${bsCueCount} cues selected`
                 : isImposter
-                ? `Imposter · ${state.imposter.selectedMode === GameMode.WORDS ? "Words" : "Questions"} · ${state.imposter.isRandomImposterCount ? "Random imposters" : `${state.imposter.imposterCount} imposter${state.imposter.imposterCount === 1 ? "" : "s"}`} · ${state.imposter.discussionSecondsOption === 0 ? "Timer Off" : `${state.imposter.discussionSecondsOption}s timer`} · ${impPromptCount} prompts`
+                ? `Imposter · ${state.imposter.selectedMode === GameMode.WORDS ? "Words" : "Questions"} · ${state.imposter.isRandomImposterCount ? "Random imposters" : `${state.imposter.imposterCount} imposter${state.imposter.imposterCount === 1 ? "" : "s"}`} · ${impPromptCount} prompts`
                 : `Act Your Age · ${state.actYourAge.rotationsCount} circle rotations · 5-card question hands`
             }
           </div>
@@ -760,16 +953,11 @@ function renderLobbyScreen(state) {
               <button type="button" class="chip ${state.imposter.isRandomImposterCount ? "selected" : ""}" id="lobby-imp-random">${svg.shuffle} <span>Random Imposters</span></button>
             </div>
             <div class="row-between" style="margin-top:4px;">
-              <span class="muted-text" style="font-size:13px;">Count / Timer:</span>
+              <span class="muted-text" style="font-size:13px;">Imposters:</span>
               <div class="row-gap" style="gap:6px;">
                 <button type="button" class="btn btn-outline btn-sm" id="lobby-imp-dec" ${state.imposter.isRandomImposterCount || state.imposter.imposterCount <= 0 ? "disabled" : ""}>−</button>
                 <span style="min-width:20px; text-align:center; font-weight:800;">${state.imposter.isRandomImposterCount ? "?" : state.imposter.imposterCount}</span>
                 <button type="button" class="btn btn-outline btn-sm" id="lobby-imp-inc" ${state.imposter.isRandomImposterCount || state.imposter.imposterCount >= Math.max(2, rs.seats.length) ? "disabled" : ""}>+</button>
-                ${[0, 60, 90, 120]
-                  .map(
-                    (s) => `<button type="button" class="chip ${state.imposter.discussionSecondsOption === s ? "selected" : ""}" data-lobby-imp-timer="${s}">${s === 0 ? "Off" : `${s}s`}</button>`
-                  )
-                  .join("")}
               </div>
             </div>
           `
@@ -883,12 +1071,31 @@ function renderJustOneRoomPlaying(state) {
   const secretKey = `jo_${jo.cardNumberInGame}_${jo.phase}`;
   const isHostPrivacyUnlocked = !rs.isHost || room.unlockedSecretKey === secretKey;
 
+  const correctCount = (jo.history ?? []).filter((h) => h.outcome === JustOneOutcome.CORRECT).length;
+  const wrongCount = (jo.history ?? []).filter((h) => h.outcome === JustOneOutcome.WRONG).length;
+  const skippedCount = (jo.history ?? []).filter((h) => h.outcome === JustOneOutcome.SKIPPED).length;
+  const canHostSkipCard =
+    rs.isHost && jo.phase !== "ROUND_OUTCOME" && jo.phase !== "GAME_OVER";
+
   const hud = `
     <div class="stat-grid">
-      <div class="stat-box secondary"><div class="stat-value">${jo.wonCount}</div><div class="stat-label">Won</div></div>
-      <div class="stat-box primary"><div class="stat-value">${jo.deckRemaining}</div><div class="stat-label">Cards Left</div></div>
-      <div class="stat-box"><div class="stat-value">#${jo.cardNumberInGame}</div><div class="stat-label">of ${jo.deckTotalCards}</div></div>
+      <div class="stat-box secondary"><div class="stat-value">${correctCount}</div><div class="stat-label">Correct</div></div>
+      <div class="stat-box tertiary"><div class="stat-value">${wrongCount}</div><div class="stat-label">Wrong</div></div>
+      <div class="stat-box primary"><div class="stat-value">${jo.deckRemaining}</div><div class="stat-label">Left</div></div>
     </div>
+    ${
+      skippedCount > 0
+        ? `<div class="muted-text" style="font-size:12px; text-align:center;">Skipped: ${skippedCount} · Card #${jo.cardNumberInGame} of ${jo.deckTotalCards}</div>`
+        : ""
+    }
+    ${
+      canHostSkipCard
+        ? `<div class="row-gap" style="gap:8px;">
+             <button type="button" class="btn btn-outline flex-1" id="room-jo-skip-card">${svg.shuffle} <span>Skip Word</span></button>
+             <button type="button" class="btn btn-outline flex-1" id="room-jo-skip-guesser">${svg.forward} <span>Skip Guesser</span></button>
+           </div>`
+        : ""
+    }
   `;
 
   let bodyHtml = "";
@@ -1013,30 +1220,50 @@ function renderJustOneRoomPlaying(state) {
       ${
         jo.isGuesser
           ? `
-        <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px 18px;">
+        <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px 18px; ${rs.isHost ? "border:1.5px solid var(--primary);" : ""}">
           <div class="hero-circle secondary">${svg.lock}</div>
-          <span class="pill secondary">Clues Under Review</span>
-          <div style="font-size:21px; font-weight:800;">Writers are reviewing clues!</div>
-          <div class="muted-text">Get ready, ${escapeHtml(jo.guesserName)}—any writer can tap Show Valid Clues once duplicates are checked.</div>
+          <span class="pill ${rs.isHost ? "primary-solid" : "secondary"}">${rs.isHost ? "HOST ACTION REQUIRED" : "Clues Under Review"}</span>
+          <div style="font-size:21px; font-weight:800;">${rs.isHost ? "Host Action: Send Auto-Checked Clues" : "Waiting for the Host…"}</div>
+          <div class="muted-text">${
+            rs.isHost
+              ? "You're guessing this round! Duplicates and invalid clues are already checked in secret.<br>1. Ask the room if everyone is done.<br>2. Tap below to submit the valid clues without peeking."
+              : `Get ready, ${escapeHtml(jo.guesserName)}—the Host is checking matches and will submit the valid clues to your screen shortly.`
+          }</div>
         </div>
       `
           : !isHostPrivacyUnlocked
           ? `
         <div class="hold-card secondary" id="room-host-hold-unlock">
-          <div style="font-size:21px; font-weight:800;">Hold to Review Clues &amp; Duplicates</div>
-          <div class="muted-text">Make sure ${escapeHtml(jo.guesserName)} cannot see your screen first.</div>
+          ${rs.isHost ? `<span class="pill primary-solid" style="margin-bottom:6px;">HOST ACTION REQUIRED</span>` : ""}
+          <div style="font-size:21px; font-weight:800;">${rs.isHost ? "Host Action: Hold to Check Clues" : "Hold to Review Clues &amp; Duplicates"}</div>
+          <div class="muted-text">${
+            rs.isHost
+              ? `Check matches &amp; cancel duplicates, then submit to ${escapeHtml(jo.guesserName)}.`
+              : `Make sure ${escapeHtml(jo.guesserName)} cannot see your screen first.`
+          }</div>
           <div class="hold-progress-bar" id="room-host-hold-bar" style="width:0%;"></div>
         </div>
       `
           : `
-        <div class="card secondary-tint">
+        <div class="card ${rs.isHost ? "primary-tint" : "secondary-tint"}" style="${rs.isHost ? "border:1.5px solid var(--primary);" : ""}">
           <div class="row-between">
             <span class="pill secondary">Mystery Word: ${escapeHtml(jo.mysteryWord ?? "")}</span>
             <span class="pill">${survivingCount} surviving</span>
           </div>
-          <div class="muted-text">
-            Identical, plural, root, close misspelling, invalid, and hyphenated clues auto-cancel. Any writer can tap a clue to toggle cancel/restore, then send surviving clues to ${escapeHtml(jo.guesserName)}.
-          </div>
+          ${
+            rs.isHost
+              ? `
+            <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;">
+              <span class="pill primary-solid" style="align-self:flex-start;">HOST ACTION REQUIRED</span>
+              <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
+                1. Tap any matching or invalid clue below to cancel or restore it<br>
+                2. Double-check duplicates, plurals &amp; spelling<br>
+                3. Tap <strong>&ldquo;Confirm &amp; Submit Clues to ${escapeHtml(jo.guesserName)}&rdquo;</strong> below
+              </div>
+            </div>
+          `
+              : `<div class="muted-text">Waiting for the Host to check matches and submit surviving clues to ${escapeHtml(jo.guesserName)}.</div>`
+          }
         </div>
         <div style="display:flex; flex-direction:column; gap:10px;">
           ${jo.reviewClues
@@ -1052,7 +1279,8 @@ function renderJustOneRoomPlaying(state) {
                   : c.isCanceled
                   ? "Canceled"
                   : "Valid";
-              return `
+              if (rs.isHost) {
+                return `
               <button type="button" data-room-jo-toggle="${escapeHtml(c.id)}" class="empire-entry ${c.isCanceled ? "fake marked" : ""}">
                 <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
                 <span class="muted-text">${escapeHtml(c.writerName)}</span>
@@ -1060,21 +1288,36 @@ function renderJustOneRoomPlaying(state) {
                 <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${badge}</span>
               </button>
             `;
+              }
+              return `
+              <div class="empire-entry ${c.isCanceled ? "fake marked" : ""}" style="cursor:default;">
+                <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
+                <span class="muted-text">${escapeHtml(c.writerName)}</span>
+                ${c.isCanceled ? `<span class="canceled-stamp">CANCELED!</span>` : ""}
+                <span class="pill ${c.isCanceled ? "tertiary-solid" : "secondary"}">${badge}</span>
+              </div>
+            `;
             })
             .join("")}
         </div>
       `
       }
     `;
-    if (!jo.isGuesser && isHostPrivacyUnlocked) {
+    if (rs.isHost && jo.isGuesser) {
       footerHtml = `
         <button type="button" class="btn btn-secondary full" id="room-jo-confirm-clues">
-          <span>Show ${survivingCount} Valid Clues to ${escapeHtml(jo.guesserName)}</span> ${svg.forward}
+          <span>Confirm &amp; Submit Clues (Don't Peek)</span> ${svg.forward}
+        </button>
+      `;
+    } else if (rs.isHost && isHostPrivacyUnlocked) {
+      footerHtml = `
+        <button type="button" class="btn btn-secondary full" id="room-jo-confirm-clues">
+          <span>Confirm &amp; Submit ${survivingCount} Clues to ${escapeHtml(jo.guesserName)}</span> ${svg.forward}
         </button>
       `;
     }
   } else if (jo.phase === "GUESS_WORD") {
-    const canScore = jo.isGuesser || rs.isHost;
+    const canScore = Boolean(rs.isHost);
     const survivingItems =
       jo.survivingClueDetails && jo.survivingClueDetails.length
         ? jo.survivingClueDetails
@@ -1157,7 +1400,7 @@ function renderJustOneRoomPlaying(state) {
         : jo.lastOutcome === JustOneOutcome.SKIPPED
         ? "Card Skipped"
         : "Wrong Guess";
-    const canAdvance = jo.isGuesser || rs.isHost;
+    const canAdvance = Boolean(rs.isHost);
     const outcomeClues = jo.reviewClues ?? [];
     bodyHtml = `
       ${hud}
@@ -1200,6 +1443,7 @@ function renderJustOneRoomPlaying(state) {
           <span class="pill secondary">Correct: ${correctCount}</span>
           <span class="pill">Skipped: ${skippedCount}</span>
           <span class="pill tertiary">Wrong: ${wrongCount}</span>
+          <span class="pill primary">Left: ${jo.deckRemaining}</span>
         </div>
       </div>
       <div style="display:flex; flex-direction:column; gap:8px;">
@@ -1258,6 +1502,15 @@ function renderActYourAgeRoomPlaying(state) {
   const secretKey = `aya_age_${aya.turnNumber}`;
   const isActorAgeUnlocked = !rs.isHost || room.unlockedSecretKey === secretKey;
 
+  const canHostSkipAya =
+    rs.isHost && aya.phase !== "TURN_RESULTS" && aya.phase !== "GAME_OVER";
+  const skipAyaBtnHtml = canHostSkipAya
+    ? `<div class="row-gap" style="gap:8px;">
+         <button type="button" class="btn btn-outline flex-1" id="room-aya-skip-questions">${svg.shuffle} <span>${aya.phase === "PICK_QUESTIONS" ? "Redraw Qs" : "Redraw All"}</span></button>
+         <button type="button" class="btn btn-outline flex-1" id="room-aya-skip-actor">${svg.forward} <span>Skip Actor</span></button>
+       </div>`
+    : "";
+
   let bodyHtml = "";
   let footerHtml = "";
 
@@ -1292,7 +1545,7 @@ function renderActYourAgeRoomPlaying(state) {
           <div class="flow-row">
             ${aya.questionProgress
               .map(
-                (g) => `<span class="pill ${g.submitted ? "secondary" : ""}">${escapeHtml(g.playerName)}: ${g.submitted ? "Locked" : "Picking..."}</span>`
+                (g) => `<span class="pill ${g.submitted ? "secondary" : ""}">${escapeHtml(g.playerName)}: ${g.skipped ? "Skipped" : g.submitted ? "Locked" : "Picking..."}</span>`
               )
               .join("")}
           </div>
@@ -1373,10 +1626,17 @@ function renderActYourAgeRoomPlaying(state) {
                     <span style="font-weight:750;">${escapeHtml(q.guesserName)} asks:</span>
                     ${q.isMine ? `<span class="pill primary">Your Question</span>` : ""}
                   </div>
-                  <span class="pill ${q.isRead ? "secondary" : ""}">${q.isRead ? "Answered" : canToggle ? "Tap" : "Up next"}</span>
+                  <div class="row-gap" style="gap:6px;">
+                    <span class="pill ${q.isRead ? "secondary" : ""}">${q.isRead ? "Answered" : canToggle ? "Tap" : "Up next"}</span>
+                  </div>
                 </div>
                 <div style="font-size:16px; font-weight:650; line-height:1.35; text-align:left;">"${escapeHtml(q.question)}"</div>
               </${tag}>
+              ${
+                rs.isHost
+                  ? `<div style="display:flex; justify-content:flex-end; margin-top:-4px;"><button type="button" class="btn btn-outline btn-sm" data-room-aya-swap-q="${escapeHtml(q.guesserId)}">Swap Question</button></div>`
+                  : ""
+              }
             `;
           })
           .join("")}
@@ -1402,7 +1662,7 @@ function renderActYourAgeRoomPlaying(state) {
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             ${aya.guessProgress
               .map(
-                (g) => `<span class="pill ${g.submitted ? "secondary" : ""}">${escapeHtml(g.playerName)}: ${g.submitted ? "Locked" : "Thinking..."}</span>`
+                (g) => `<span class="pill ${g.submitted ? "secondary" : ""}">${escapeHtml(g.playerName)}: ${g.skipped ? "Skipped" : g.submitted ? "Locked" : "Thinking..."}</span>`
               )
               .join("")}
           </div>
@@ -1585,6 +1845,7 @@ function renderActYourAgeRoomPlaying(state) {
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
         ${renderIosAudioUnlockBanner(state)}
+        ${skipAyaBtnHtml}
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -1673,7 +1934,7 @@ function renderHerdMentalityRoomPlaying(state) {
           ${statuses
             .map(
               (s) =>
-                `<span class="pill ${s.submitted ? "secondary" : ""}">${escapeHtml(s.name)}: ${s.submitted ? "Locked" : "Thinking..."}</span>`
+                `<span class="pill ${s.submitted ? "secondary" : ""}">${escapeHtml(s.name)}: ${s.skipped ? "Skipped" : s.submitted ? "Locked" : "Thinking..."}</span>`
             )
             .join("")}
         </div>
@@ -1683,15 +1944,24 @@ function renderHerdMentalityRoomPlaying(state) {
     const liveEval = hm.liveEvaluation;
     bodyHtml = `
       ${statusHud}
-      <div class="card low" style="padding:12px 14px;">
+      <div class="card ${rs.isHost ? "primary-tint" : "low"}" style="padding:12px 14px; ${rs.isHost ? "border:1.5px solid var(--primary);" : ""}">
         <div style="font-weight:750; font-size:15px;">"${escapeHtml(hm.question)}"</div>
-        <div class="muted-text">
-          ${
-            rs.isHost
-              ? "Auto-grouped close answers. Tap Merge on two cards to combine, tap any chip in a multi-person group to split, then Confirm Round."
-              : "Host is checking close answers before awarding Cows &amp; the Pink Cow."
-          }
-        </div>
+        ${
+          rs.isHost
+            ? `
+          <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;">
+            <span class="pill primary-solid" style="align-self:flex-start;">${room.hmSelectedMergeGroupId ? "TAP 2ND CARD TO MERGE" : "HOST ACTION REQUIRED"}</span>
+            <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
+              ${
+                room.hmSelectedMergeGroupId
+                  ? "Now tap a second group card to merge matching answers together."
+                  : `1. Tap <strong>Merge</strong> on 2 cards to combine matching answers<br>2. Tap a name chip to split it out<br>3. Tap <strong>&ldquo;Confirm &amp; Award Cows&rdquo;</strong> below to submit results`
+              }
+            </div>
+          </div>
+        `
+            : `<div class="muted-text" style="margin-top:4px;">Waiting for the Host to merge/split matches and confirm this round's cows.</div>`
+        }
       </div>
       ${renderHerdEvaluationBannerHtml(liveEval, players)}
       <div style="display:flex; flex-direction:column; gap:10px;">
@@ -1708,7 +1978,7 @@ function renderHerdMentalityRoomPlaying(state) {
     if (rs.isHost) {
       footerHtml = `
         <button type="button" class="btn btn-pink-cow full" id="room-hm-confirm-round">
-          ${svg.check} <span>Confirm Round &amp; Award Cows</span>
+          ${svg.check} <span>Confirm &amp; Award Cows</span>
         </button>
       `;
     }
@@ -1794,6 +2064,11 @@ function renderHerdMentalityRoomPlaying(state) {
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
         ${renderIosAudioUnlockBanner(state)}
+        ${
+          rs.isHost && (hm.phase === "WRITE_ANSWERS" || hm.phase === "REVIEW_ANSWERS")
+            ? `<button type="button" class="btn btn-outline full" id="room-hm-skip-question">${svg.shuffle} <span>Skip to Next Question</span></button>`
+            : ""
+        }
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -1876,7 +2151,7 @@ function renderBlankSlateRoomPlaying(state) {
           ${statuses
             .map(
               (s) =>
-                `<span class="pill ${s.submitted ? "secondary" : ""}">${escapeHtml(s.name)}: ${s.submitted ? "Locked" : "Thinking..."}</span>`
+                `<span class="pill ${s.submitted ? "secondary" : ""}">${escapeHtml(s.name)}: ${s.skipped ? "Skipped" : s.submitted ? "Locked" : "Thinking..."}</span>`
             )
             .join("")}
         </div>
@@ -1891,14 +2166,23 @@ function renderBlankSlateRoomPlaying(state) {
         roundNumber: bs.roundNumber,
         winTargetPoints: bs.winTargetPoints
       })}
-      <div class="card low" style="padding:12px 14px;">
-        <div class="muted-text">
-          ${
-            rs.isHost
-              ? "Auto-grouped close words. Tap Merge on two cards to combine variants, tap any chip in a multi-person group to split, then Confirm Round."
-              : "Host is checking close words before awarding points (+3 exact pair, +1 crowd)."
-          }
-        </div>
+      <div class="card ${rs.isHost ? "primary-tint" : "low"}" style="padding:12px 14px; ${rs.isHost ? "border:1.5px solid var(--primary);" : ""}">
+        ${
+          rs.isHost
+            ? `
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <span class="pill primary-solid" style="align-self:flex-start;">${room.bsSelectedMergeGroupId ? "TAP 2ND WORD TO MERGE" : "HOST ACTION REQUIRED"}</span>
+            <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
+              ${
+                room.bsSelectedMergeGroupId
+                  ? "Now tap a second word card to merge matching words together."
+                  : `1. Tap <strong>Merge</strong> on 2 cards to combine matching words<br>2. Tap a name chip to split it out<br>3. Tap <strong>&ldquo;Confirm &amp; Award Points&rdquo;</strong> below to submit results`
+              }
+            </div>
+          </div>
+        `
+            : `<div class="muted-text">Waiting for the Host to merge/split matches and confirm this round's points (+3 exact pair, +1 crowd).</div>`
+        }
       </div>
       ${renderBlankSlateEvaluationBannerHtml(bs.answerGroups, liveEval)}
       <div style="display:flex; flex-direction:column; gap:10px;">
@@ -1914,7 +2198,7 @@ function renderBlankSlateRoomPlaying(state) {
     if (rs.isHost) {
       footerHtml = `
         <button type="button" class="btn btn-secondary full" id="room-bs-confirm-round">
-          ${svg.check} <span>Confirm Round &amp; Award Points</span>
+          ${svg.check} <span>Confirm &amp; Award Points</span>
         </button>
       `;
     }
@@ -1993,6 +2277,11 @@ function renderBlankSlateRoomPlaying(state) {
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
         ${renderIosAudioUnlockBanner(state)}
+        ${
+          rs.isHost && (bs.phase === "WRITE_ANSWERS" || bs.phase === "REVIEW_ANSWERS")
+            ? `<button type="button" class="btn btn-outline full" id="room-bs-skip-cue">${svg.shuffle} <span>Skip to Next Cue</span></button>`
+            : ""
+        }
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -2035,20 +2324,22 @@ function renderImposterRoomPlaying(state) {
     } else if (!isQuestions) {
       roleCardHtml = imp.isMeImposter
         ? `
-          <div class="card tertiary-tint" style="text-align:center; align-items:center; padding:24px;">
+          <div class="card tertiary-tint" style="text-align:center; align-items:center; padding:24px; gap:12px;">
             ${susSpySvg("investigate", 68)}
             <span class="pill tertiary-solid">IMPOSTER</span>
             <div style="font-size:20px; font-weight:800;">Blend in carefully!</div>
-            <div class="muted-text">Category Hint</div>
-            <div style="font-size:24px; font-weight:800; color:var(--tertiary);">${escapeHtml(imp.category)}</div>
+            <div style="width:100%; background:var(--surface); border:2px solid var(--tertiary); border-radius:16px; padding:14px 16px;">
+              <div style="font-size:12px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:var(--tertiary);">Category Hint</div>
+              <div style="font-size:32px; font-weight:900; line-height:1.15; color:var(--on-surface); margin-top:4px;">${escapeHtml(imp.category)}</div>
+            </div>
           </div>
         `
         : `
-          <div class="card primary-tint" style="text-align:center; align-items:center; padding:24px;">
+          <div class="card primary-tint" style="text-align:center; align-items:center; padding:24px; gap:12px;">
             <span class="pill primary">CREW MEMBER</span>
-            <div class="muted-text">Category: ${escapeHtml(imp.category)}</div>
+            <div style="background:var(--surface); border:1.5px solid var(--primary); border-radius:12px; padding:6px 14px; font-size:18px; font-weight:800; color:var(--on-surface);">Category: ${escapeHtml(imp.category)}</div>
             <div class="muted-text" style="margin-top:4px;">Secret Word</div>
-            <div style="font-size:30px; font-weight:850; color:var(--primary);">${escapeHtml(imp.myWord ?? "")}</div>
+            <div style="font-size:32px; font-weight:900; color:var(--primary);">${escapeHtml(imp.myWord ?? "")}</div>
           </div>
         `;
     } else {
@@ -2087,7 +2378,7 @@ function renderImposterRoomPlaying(state) {
         <div class="flow-row">
           ${statuses
             .map(
-              (p) => `<span class="pill ${p.ready ? "secondary" : ""}">${escapeHtml(p.playerName)}: ${p.ready ? "Ready" : isQuestions && p.answerSubmitted ? "Answered" : "Peeking..."}</span>`
+              (p) => `<span class="pill ${p.ready ? "secondary" : ""}">${escapeHtml(p.playerName)}: ${p.skipped ? "Skipped" : p.ready ? "Ready" : isQuestions && p.answerSubmitted ? "Answered" : "Peeking..."}</span>`
             )
             .join("")}
         </div>
@@ -2126,22 +2417,6 @@ function renderImposterRoomPlaying(state) {
       </div>
 
       ${
-        imp.discussionSeconds > 0 && imp.discussionEndsAtMs
-          ? `
-        <div class="card">
-          <div class="row-between">
-            <div>
-              <div class="muted-text">Discussion Timer</div>
-              <div id="room-imp-timer-display" data-ends-at="${imp.discussionEndsAtMs}" style="font-size:30px; font-weight:850; font-variant-numeric:tabular-nums;">${formatCountdownClock(imp.discussionEndsAtMs)}</div>
-            </div>
-            <span class="pill">Talk &amp; spot clues!</span>
-          </div>
-        </div>
-      `
-          : ""
-      }
-
-      ${
         imp.mode === GameMode.QUESTIONS
           ? `
         <div class="card">
@@ -2163,6 +2438,7 @@ function renderImposterRoomPlaying(state) {
           : ""
       }
 
+      <div style="font-weight:800; font-size:15px;">Order of Play</div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${ordered
           .map(
@@ -2235,7 +2511,7 @@ function renderImposterRoomPlaying(state) {
         <div class="flow-row">
           ${statuses
             .map(
-              (p) => `<span class="pill ${p.hasVoted ? "secondary" : ""}">${escapeHtml(p.playerName)}: ${p.hasVoted ? "Voted" : "Voting..."}</span>`
+              (p) => `<span class="pill ${p.hasVoted ? "secondary" : ""}">${escapeHtml(p.playerName)}: ${p.skipped ? "Skipped" : p.hasVoted ? "Voted" : "Voting..."}</span>`
             )
             .join("")}
         </div>
@@ -2265,8 +2541,8 @@ function renderImposterRoomPlaying(state) {
         ${
           imp.mode === GameMode.WORDS
             ? `
-          <div class="muted-text">Category: ${escapeHtml(imp.category)}</div>
-          <div style="font-size:24px; font-weight:800;">Secret Word: ${escapeHtml(imp.secretWord ?? "")}</div>
+          <div style="font-size:18px; font-weight:800; color:var(--primary);">Category: ${escapeHtml(imp.category)}</div>
+          <div style="font-size:24px; font-weight:850;">Secret Word: ${escapeHtml(imp.secretWord ?? "")}</div>
         `
             : `
           <div>
@@ -2324,7 +2600,7 @@ function renderImposterRoomPlaying(state) {
         ${badgeImposter(true)}
         <div class="top-header-text">
           <h1>Imposter · Round ${imp.roundNumber}</h1>
-          <div class="subtitle">${imp.mode === GameMode.QUESTIONS ? "Questions Mode" : "Words Mode"} · ${escapeHtml(imp.category)}</div>
+          <div class="subtitle">${imp.mode === GameMode.QUESTIONS ? "Questions Mode" : "Words Mode"}</div>
         </div>
         <button type="button" class="icon-btn" data-open-guide="imposter" aria-label="Rules">${svg.help}</button>
       </div>
@@ -2332,6 +2608,15 @@ function renderImposterRoomPlaying(state) {
       <div class="screen-scroll ${footerHtml ? "with-sticky-footer" : ""}">
         ${renderConnectionBanner(room)}
         ${renderIosAudioUnlockBanner(state)}
+        <div class="card" style="text-align:center; align-items:center; border:2px solid var(--primary); padding:12px 16px;">
+          <div style="font-size:12px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:var(--primary);">Category</div>
+          <div style="font-size:24px; font-weight:900; line-height:1.15; color:var(--on-surface); margin-top:2px;">${escapeHtml(imp.category || "Mixed")}</div>
+        </div>
+        ${
+          rs.isHost && (imp.phase === "ROLE_VIEW" || imp.phase === "DISCUSSION" || imp.phase === "VOTING")
+            ? `<button type="button" class="btn btn-outline full" id="room-imp-skip-prompt">${svg.shuffle} <span>${imp.mode === GameMode.QUESTIONS ? "Skip to Next Question" : "Skip to Next Word"}</span></button>`
+            : ""
+        }
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -2490,11 +2775,6 @@ export function bindRoomEvents(container, state, actions) {
     );
     document.getElementById("lobby-imp-dec")?.addEventListener("click", () => actions.imposterAdjustCount(-1));
     document.getElementById("lobby-imp-inc")?.addEventListener("click", () => actions.imposterAdjustCount(1));
-    container.querySelectorAll("[data-lobby-imp-timer]").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        actions.imposterSelectTimer(Number(btn.getAttribute("data-lobby-imp-timer")))
-      );
-    });
     container.querySelectorAll("[data-lobby-aya-rot]").forEach((btn) => {
       btn.addEventListener("click", () =>
         actions.ayaSetRotations(Number(btn.getAttribute("data-lobby-aya-rot")))
@@ -2573,6 +2853,17 @@ export function bindRoomEvents(container, state, actions) {
     document.getElementById("room-jo-next-card")?.addEventListener("click", () =>
       actions.roomSend({ type: "JO_NEXT_CARD" })
     );
+    document.getElementById("room-jo-skip-card")?.addEventListener("click", () => {
+      actions.roomRecordSkippedPrompt(rs);
+      state.room.unlockedSecretKey = null;
+      state.room.joClueDrafts = ["", ""];
+      actions.roomSend({ type: "JO_SKIP_CARD" });
+    });
+    document.getElementById("room-jo-skip-guesser")?.addEventListener("click", () => {
+      state.room.unlockedSecretKey = null;
+      state.room.joClueDrafts = ["", ""];
+      actions.roomSend({ type: "JO_SKIP_GUESSER" });
+    });
   }
 
   if (rs.gameType === "act_your_age" && rs.actYourAge) {
@@ -2641,6 +2932,25 @@ export function bindRoomEvents(container, state, actions) {
     document.getElementById("room-aya-next-turn")?.addEventListener("click", () =>
       actions.roomSend({ type: "AYA_NEXT_TURN" })
     );
+    document.getElementById("room-aya-skip-questions")?.addEventListener("click", () => {
+      actions.roomRecordSkippedPrompt(rs);
+      actions.roomSend({ type: "AYA_SKIP_QUESTION" });
+    });
+    document.getElementById("room-aya-skip-actor")?.addEventListener("click", () => {
+      state.room.unlockedSecretKey = null;
+      state.room.ayaSelectedCardId = null;
+      state.room.ayaGuessDraft = "";
+      actions.roomSend({ type: "AYA_SKIP_ACTOR" });
+    });
+    container.querySelectorAll("[data-room-aya-swap-q]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const guesserId = btn.getAttribute("data-room-aya-swap-q");
+        if (guesserId) {
+          actions.roomRecordSkippedPrompt(rs, guesserId);
+          actions.roomSend({ type: "AYA_SKIP_QUESTION", guesserId });
+        }
+      });
+    });
   }
 
   if (rs.gameType === "herd_mentality" && rs.herdMentality) {
@@ -2700,6 +3010,11 @@ export function bindRoomEvents(container, state, actions) {
     document.getElementById("room-hm-next-round")?.addEventListener("click", () =>
       actions.roomSend({ type: "HM_NEXT_ROUND" })
     );
+    document.getElementById("room-hm-skip-question")?.addEventListener("click", () => {
+      actions.roomRecordSkippedPrompt(rs);
+      state.room.hmAnswerDraft = "";
+      actions.roomSend({ type: "HM_SKIP_QUESTION" });
+    });
   }
 
   if (rs.gameType === "blank_slate" && rs.blankSlate) {
@@ -2768,6 +3083,11 @@ export function bindRoomEvents(container, state, actions) {
     document.getElementById("room-bs-next-round")?.addEventListener("click", () =>
       actions.roomSend({ type: "BS_NEXT_ROUND" })
     );
+    document.getElementById("room-bs-skip-cue")?.addEventListener("click", () => {
+      actions.roomRecordSkippedPrompt(rs);
+      state.room.bsAnswerDraft = "";
+      actions.roomSend({ type: "BS_SKIP_CUE" });
+    });
   }
 
   if (rs.gameType === "imposter" && rs.imposter) {
@@ -2841,6 +3161,14 @@ export function bindRoomEvents(container, state, actions) {
     });
     document.getElementById("room-imp-next-round")?.addEventListener("click", () => {
       actions.roomSend({ type: "IMP_NEXT_ROUND" });
+    });
+    document.getElementById("room-imp-skip-prompt")?.addEventListener("click", () => {
+      actions.roomRecordSkippedPrompt(rs);
+      state.room.unlockedSecretKey = null;
+      state.room.impAnswerDraft = "";
+      state.room.impVoteSuspectIds = [];
+      state.room.impVoteNoImposters = false;
+      actions.roomSend({ type: "IMP_SKIP_PROMPT" });
     });
   }
 

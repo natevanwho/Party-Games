@@ -172,7 +172,7 @@ fun HomeDashboardScreen(
                 DashboardGameCard(
                     title = stringResource(R.string.just_one_title),
                     tagline = "Cooperative Word Guessing · Separate Word Deck",
-                    description = "Pick 1 of 5 hidden words, secretly write a one-word clue, cancel matching clues together, and play a 13-card deck (2 turns each for 8+ players)!",
+                    description = "Pick 1 of 5 hidden words, secretly write a one-word clue, cancel matching clues together, and play a 13-card min deck (1 turn each at 14+ players)!",
                     badges = listOf(
                         "3+ Players",
                         "13+ Card Deck",

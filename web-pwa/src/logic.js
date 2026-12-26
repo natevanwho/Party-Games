@@ -25,6 +25,7 @@ export const JustOneInputMode = {
 export const JustOneDeckLengthMode = {
   AUTO_13_OR_TWO_TURNS: "AUTO_13_OR_TWO_TURNS",
   CLASSIC_13: "CLASSIC_13",
+  ONE_TURN_EACH: "ONE_TURN_EACH",
   TWO_TURNS_EACH: "TWO_TURNS_EACH"
 };
 
@@ -327,11 +328,13 @@ export function resolveJustOneDeckSize(playerCount, mode) {
   switch (mode) {
     case JustOneDeckLengthMode.CLASSIC_13:
       return 13;
+    case JustOneDeckLengthMode.ONE_TURN_EACH:
+      return safePlayers;
     case JustOneDeckLengthMode.TWO_TURNS_EACH:
       return safePlayers * 2;
     case JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS:
     default:
-      return safePlayers > 7 ? safePlayers * 2 : 13;
+      return Math.max(13, safePlayers);
   }
 }
 
@@ -2134,6 +2137,37 @@ export function evaluateScorecard(scorecardState) {
     gameOver: anyHitTarget,
     leaders: summaries.filter((s) => s.isLeader),
     winners: summaries.filter((s) => s.isWinner)
+  };
+}
+
+export function advanceScorecardToNextRound(scorecardState, fillBlanksWithZero = Boolean(scorecardState?.fillZerosOnNextRound)) {
+  const sc = scorecardState || { players: [], roundCount: 1, scores: {} };
+  const players = Array.isArray(sc.players) ? sc.players : [];
+  const currentRoundCount = Math.max(1, Math.trunc(Number(sc.roundCount) || 1));
+  const currentRoundIdx = currentRoundCount - 1;
+  const nextScores = {};
+  for (const [pid, rm] of Object.entries(sc.scores || {})) {
+    if (rm && typeof rm === "object") nextScores[pid] = { ...rm };
+  }
+  let filledCount = 0;
+  if (fillBlanksWithZero && players.length > 0) {
+    for (const player of players) {
+      if (!player?.id) continue;
+      const pMap = nextScores[player.id] ? { ...nextScores[player.id] } : {};
+      if (typeof pMap[currentRoundIdx] !== "number") {
+        pMap[currentRoundIdx] = 0;
+        nextScores[player.id] = pMap;
+        filledCount += 1;
+      }
+    }
+  }
+  return {
+    state: {
+      ...sc,
+      roundCount: currentRoundCount + 1,
+      scores: nextScores
+    },
+    filledCount
   };
 }
 

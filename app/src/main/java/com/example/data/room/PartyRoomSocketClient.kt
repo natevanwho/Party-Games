@@ -297,6 +297,7 @@ class PartyRoomSocketClient(
             chosenSlotNumber = obj.optNullableInt("chosenSlotNumber"),
             mysteryWord = obj.optNullableString("mysteryWord"),
             mysteryCategory = obj.optNullableString("mysteryCategory"),
+            mysteryWordId = obj.optNullableString("mysteryWordId"),
             writerStatuses = obj.optJSONArray("writerStatuses").toObjectList().map { w ->
                 JustOneRoomWriterStatus(
                     seatIndex = w.optInt("seatIndex"),
@@ -370,7 +371,8 @@ class PartyRoomSocketClient(
                 ActYourAgeRoomQuestionProgress(
                     playerId = q.optString("playerId"),
                     playerName = q.optString("playerName"),
-                    submitted = q.optBoolean("submitted")
+                    submitted = q.optBoolean("submitted"),
+                    skipped = q.optBoolean("skipped")
                 )
             },
             askedQuestionsThisTurn = obj.optJSONArray("askedQuestionsThisTurn").toObjectList().map { a ->
@@ -380,7 +382,8 @@ class PartyRoomSocketClient(
                     question = a.optString("question"),
                     category = a.optString("category"),
                     isMine = a.optBoolean("isMine"),
-                    isRead = a.optBoolean("isRead")
+                    isRead = a.optBoolean("isRead"),
+                    cardId = a.optNullableString("cardId")
                 )
             },
             readoutCheckedGuesserIds = obj.optJSONArray("readoutCheckedGuesserIds").toStringList(),
@@ -389,7 +392,8 @@ class PartyRoomSocketClient(
                 ActYourAgeRoomQuestionProgress(
                     playerId = g.optString("playerId"),
                     playerName = g.optString("playerName"),
-                    submitted = g.optBoolean("submitted")
+                    submitted = g.optBoolean("submitted"),
+                    skipped = g.optBoolean("skipped")
                 )
             },
             lastTurnResult = lastResultObj?.let { tr ->
@@ -466,7 +470,8 @@ class PartyRoomSocketClient(
                 HerdMentalityRoomSubmissionStatus(
                     playerId = s.optString("playerId"),
                     name = s.optString("name"),
-                    submitted = s.optBoolean("submitted")
+                    submitted = s.optBoolean("submitted"),
+                    skipped = s.optBoolean("skipped")
                 )
             },
             hasSubmitted = obj.optBoolean("hasSubmitted"),
@@ -552,7 +557,8 @@ class PartyRoomSocketClient(
                 BlankSlateRoomSubmissionStatus(
                     playerId = s.optString("playerId"),
                     name = s.optString("name"),
-                    submitted = s.optBoolean("submitted")
+                    submitted = s.optBoolean("submitted"),
+                    skipped = s.optBoolean("skipped")
                 )
             },
             hasSubmitted = obj.optBoolean("hasSubmitted"),
@@ -627,6 +633,7 @@ class PartyRoomSocketClient(
             discussionSeconds = obj.optInt("discussionSeconds", 0),
             discussionEndsAtMs = endsAtMs,
             category = obj.optString("category", "Mixed"),
+            promptId = obj.optNullableString("promptId"),
             isMeImposter = obj.optNullableBoolean("isMeImposter"),
             myWord = obj.optNullableString("myWord"),
             myQuestion = obj.optNullableString("myQuestion"),
@@ -653,7 +660,8 @@ class PartyRoomSocketClient(
                     isImposter = p.optNullableBoolean("isImposter"),
                     wasAccused = p.optBoolean("wasAccused"),
                     voteCount = p.optInt("voteCount", 0),
-                    voters = p.optJSONArray("voters").toStringList()
+                    voters = p.optJSONArray("voters").toStringList(),
+                    skipped = p.optBoolean("skipped")
                 )
             },
             results = resultsObj?.let { r ->

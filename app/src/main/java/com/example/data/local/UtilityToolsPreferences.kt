@@ -68,6 +68,7 @@ object UtilityToolsPreferences {
             obj.put("targetScore", state.targetScore)
         }
         obj.put("winMode", state.winMode.wireValue)
+        obj.put("fillZerosOnNextRound", state.fillZerosOnNextRound)
 
         val scoresObj = JSONObject()
         state.scores.forEach { (playerId, rounds) ->
@@ -122,12 +123,14 @@ object UtilityToolsPreferences {
                     scores[playerId] = roundMap
                 }
             }
+            val fillZerosOnNextRound = obj.optBoolean("fillZerosOnNextRound", false)
             ScorecardState(
                 players = players,
                 roundCount = roundCount,
                 scores = scores,
                 targetScore = targetScore,
-                winMode = winMode
+                winMode = winMode,
+                fillZerosOnNextRound = fillZerosOnNextRound
             )
         } catch (_: Exception) {
             ScorecardState()

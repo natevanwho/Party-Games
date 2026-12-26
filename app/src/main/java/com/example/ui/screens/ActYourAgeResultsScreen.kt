@@ -410,6 +410,16 @@ fun ActYourAgeGameOverScreen(
         else -> "Tie Win: ${winners.joinToString(" & ") { it.name }}!"
     }
     val topScore = winners.firstOrNull()?.score ?: 0
+    val context = LocalContext.current
+    val stingPlayer = remember { RoomChimePlayer() }
+    DisposableEffect(Unit) {
+        onDispose { stingPlayer.release() }
+    }
+    LaunchedEffect(Unit) {
+        if (RoomChimePreferences.isEnabled(context)) {
+            stingPlayer.playGameSting(GameStingKind.GAME_OVER_FANFARE)
+        }
+    }
 
     Box(
         modifier = modifier

@@ -7,14 +7,16 @@ export const JustOneOutcome = {
 export const JustOneDeckLengthMode = {
   AUTO_13_OR_TWO_TURNS: "AUTO_13_OR_TWO_TURNS",
   CLASSIC_13: "CLASSIC_13",
+  ONE_TURN_EACH: "ONE_TURN_EACH",
   TWO_TURNS_EACH: "TWO_TURNS_EACH"
 };
 
 export function resolveJustOneDeckSize(playerCount, mode) {
   const safePlayers = Math.max(3, Number(playerCount) || 3);
   if (mode === JustOneDeckLengthMode.CLASSIC_13) return 13;
+  if (mode === JustOneDeckLengthMode.ONE_TURN_EACH) return safePlayers;
   if (mode === JustOneDeckLengthMode.TWO_TURNS_EACH) return safePlayers * 2;
-  return safePlayers > 7 ? safePlayers * 2 : 13;
+  return Math.max(13, safePlayers);
 }
 
 export function doesJustOneClueContainMysteryWord(clue, mysteryWord) {

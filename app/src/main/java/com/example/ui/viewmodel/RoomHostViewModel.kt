@@ -203,7 +203,7 @@ class RoomHostViewModel(
                 imposterMode = mode,
                 imposterCount = imposterCount.coerceIn(0, 4),
                 isRandomImposterCount = isRandomImposterCount,
-                imposterDiscussionSeconds = discussionSeconds.coerceIn(0, 300),
+                imposterDiscussionSeconds = 0,
                 imposterPrompts = prompts
             )
         )
@@ -375,7 +375,7 @@ class RoomHostViewModel(
                         .put("mode", deck.imposterMode.name)
                         .put("imposterCountOption", deck.imposterCount)
                         .put("isRandomImposterCount", deck.isRandomImposterCount)
-                        .put("discussionSeconds", deck.imposterDiscussionSeconds)
+                        .put("discussionSeconds", 0)
                         .put("prompts", promptsArray)
                 )
             }
@@ -412,7 +412,7 @@ class RoomHostViewModel(
                         imposterMode = GameMode.WORDS,
                         imposterCount = 1,
                         isRandomImposterCount = false,
-                        imposterDiscussionSeconds = 90,
+                        imposterDiscussionSeconds = 0,
                         imposterPrompts = prompts
                     )
                 }
@@ -565,6 +565,11 @@ class RoomHostViewModel(
         )
     }
 
+    fun joSkipGuesser() {
+        _uiState.update { it.copy(unlockedSecretKey = null) }
+        socketClient.sendCommand(JSONObject().put("type", "JO_SKIP_GUESSER"))
+    }
+
     fun joForceToReview() {
         socketClient.sendCommand(JSONObject().put("type", "JO_FORCE_TO_REVIEW"))
     }
@@ -589,6 +594,12 @@ class RoomHostViewModel(
     fun joNextCard() {
         _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "JO_NEXT_CARD"))
+    }
+
+    fun joSkipCard() {
+        recordSkippedJustOneCard()
+        _uiState.update { it.copy(unlockedSecretKey = null) }
+        socketClient.sendCommand(JSONObject().put("type", "JO_SKIP_CARD"))
     }
 
     // ==================== ACT YOUR AGE COMMANDS ====================
@@ -626,6 +637,26 @@ class RoomHostViewModel(
     fun ayaNextTurn() {
         _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "AYA_NEXT_TURN"))
+    }
+
+    fun ayaSkipQuestion(guesserId: String? = null) {
+        recordSkippedActYourAgeQuestions(guesserId)
+        val cmd = JSONObject().put("type", "AYA_SKIP_QUESTION")
+        if (!guesserId.isNullOrBlank()) {
+            cmd.put("guesserId", guesserId)
+        }
+        socketClient.sendCommand(cmd)
+    }
+
+    fun ayaSkipActor() {
+        _uiState.update { it.copy(unlockedSecretKey = null) }
+        socketClient.sendCommand(JSONObject().put("type", "AYA_SKIP_ACTOR"))
+    }
+
+    fun ayaSkipPlayer(playerId: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "AYA_SKIP_PLAYER").put("playerId", playerId)
+        )
     }
 
     // ==================== HERD MENTALITY COMMANDS ====================
@@ -666,6 +697,17 @@ class RoomHostViewModel(
         socketClient.sendCommand(JSONObject().put("type", "HM_NEXT_ROUND"))
     }
 
+    fun hmSkipQuestion() {
+        recordSkippedHerdQuestion()
+        socketClient.sendCommand(JSONObject().put("type", "HM_SKIP_QUESTION"))
+    }
+
+    fun hmSkipPlayer(playerId: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "HM_SKIP_PLAYER").put("playerId", playerId)
+        )
+    }
+
     // ==================== BLANK SLATE COMMANDS ====================
 
     fun bsSubmitAnswer(answer: String) {
@@ -702,6 +744,17 @@ class RoomHostViewModel(
 
     fun bsNextRound() {
         socketClient.sendCommand(JSONObject().put("type", "BS_NEXT_ROUND"))
+    }
+
+    fun bsSkipCue() {
+        recordSkippedBlankSlateCue()
+        socketClient.sendCommand(JSONObject().put("type", "BS_SKIP_CUE"))
+    }
+
+    fun bsSkipPlayer(playerId: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "BS_SKIP_PLAYER").put("playerId", playerId)
+        )
     }
 
     // ==================== IMPOSTER COMMANDS ====================
@@ -752,6 +805,136 @@ class RoomHostViewModel(
     fun impNextRound() {
         _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "IMP_NEXT_ROUND"))
+    }
+
+    fun impSkipPrompt() {
+        recordSkippedImposterPrompt()
+        _uiState.update { it.copy(unlockedSecretKey = null) }
+        socketClient.sendCommand(JSONObject().put("type", "IMP_SKIP_PROMPT"))
+    }
+
+    fun impSkipPlayer(playerId: String) {
+        socketClient.sendCommand(
+            JSONObject().put("type", "IMP_SKIP_PLAYER").put("playerId", playerId)
+        )
+    }
+
+    private fun recordSkippedJustOneCard() {
+        val jo = roomState.value?.justOne ?: return
+        val wordId = jo.mysteryWordId?.takeIf { it.isNotBlank() }
+        val wordText = jo.mysteryWord?.trim()?.lowercase().orEmpty()
+        if (wordId == null && wordText.isEmpty()) return
+        viewModelScope.launch {
+            val packs = repository.getCurrentPacksSnapshot()
+            for (pack in packs) {
+                val match = pack.wordItems.firstOrNull { w ->
+                    (wordId != null && w.id == wordId) ||
+                        (wordText.isNotEmpty() && w.word.trim().lowercase() == wordText)
+                }
+                if (match != null) {
+                    repository.recordPlayedPrompt("W:${match.id}", pack.id.toString())
+                    return@launch
+                }
+            }
+            if (wordId != null) {
+                repository.recordPlayedPrompt("W:$wordId", "room_skipped")
+            }
+        }
+    }
+
+    private fun recordSkippedActYourAgeQuestions(guesserId: String?) {
+        val aya = roomState.value?.actYourAge ?: return
+        val targets = if (aya.phase == "PICK_QUESTIONS") {
+            aya.myHand.map { it.id to it.question }
+        } else {
+            aya.askedQuestionsThisTurn
+                .filter { guesserId.isNullOrBlank() || it.guesserId == guesserId }
+                .map { it.cardId to it.question }
+        }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val packs = repository.getCurrentPacksSnapshot()
+            for ((cardId, qText) in targets) {
+                val normalized = qText.trim().lowercase()
+                var recorded = false
+                for (pack in packs) {
+                    val match = pack.wordItems.firstOrNull { w ->
+                        (!cardId.isNullOrBlank() && w.id == cardId) ||
+                            (normalized.isNotEmpty() && w.word.trim().lowercase() == normalized)
+                    }
+                    if (match != null) {
+                        repository.recordPlayedPrompt("W:${match.id}", pack.id.toString())
+                        recorded = true
+                        break
+                    }
+                }
+                if (!recorded && !cardId.isNullOrBlank()) {
+                    repository.recordPlayedPrompt("W:$cardId", "room_skipped")
+                }
+            }
+        }
+    }
+
+    private fun recordSkippedHerdQuestion() {
+        val hm = roomState.value?.herdMentality ?: return
+        val qId = hm.questionId.takeIf { it.isNotBlank() }
+        val qText = hm.question.trim().lowercase()
+        if (qId == null && qText.isEmpty()) return
+        viewModelScope.launch {
+            val packs = repository.getCurrentPacksSnapshot()
+            for (pack in packs) {
+                val match = pack.wordItems.firstOrNull { w ->
+                    (qId != null && w.id == qId) ||
+                        (qText.isNotEmpty() && w.word.trim().lowercase() == qText)
+                }
+                if (match != null) {
+                    repository.recordPlayedPrompt("W:${match.id}", pack.id.toString())
+                    return@launch
+                }
+            }
+            if (qId != null) {
+                repository.recordPlayedPrompt("W:$qId", "room_skipped")
+            }
+        }
+    }
+
+    private fun recordSkippedBlankSlateCue() {
+        val bs = roomState.value?.blankSlate ?: return
+        val cId = bs.cueId.takeIf { it.isNotBlank() }
+        val cText = bs.cue.trim().lowercase()
+        if (cId == null && cText.isEmpty()) return
+        viewModelScope.launch {
+            val packs = repository.getCurrentPacksSnapshot()
+            for (pack in packs) {
+                val match = pack.wordItems.firstOrNull { w ->
+                    (cId != null && w.id == cId) ||
+                        (cText.isNotEmpty() && w.word.trim().lowercase() == cText)
+                }
+                if (match != null) {
+                    repository.recordPlayedPrompt("W:${match.id}", pack.id.toString())
+                    return@launch
+                }
+            }
+            if (cId != null) {
+                repository.recordPlayedPrompt("W:$cId", "room_skipped")
+            }
+        }
+    }
+
+    private fun recordSkippedImposterPrompt() {
+        val imp = roomState.value?.imposter ?: return
+        val promptId = imp.promptId?.takeIf { it.isNotBlank() } ?: return
+        val prefix = if (imp.mode == "QUESTIONS") "Q" else "W"
+        val key = "$prefix:$promptId"
+        viewModelScope.launch {
+            val packs = repository.getCurrentPacksSnapshot()
+            val ownerPack = if (imp.mode == "QUESTIONS") {
+                packs.firstOrNull { p -> p.questionItems.any { it.id == promptId } }
+            } else {
+                packs.firstOrNull { p -> p.wordItems.any { it.id == promptId } }
+            }
+            repository.recordPlayedPrompt(key, ownerPack?.id?.toString() ?: "room_skipped")
+        }
     }
 
     fun endRoomAndLeave() {

@@ -83,16 +83,20 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
     /Guesser cannot review or toggle clues/
   );
 
-  // Non-host writer (Bob) CAN toggle a clue and reveal surviving clues to Guesser (Alice)
+  // Non-host writer (Bob) MUST NOT be able to toggle or confirm clues
   const stringClue = bobViewInReview.justOne.reviewClues.find((c) => c.rawText === "Strings");
   assert.ok(stringClue && stringClue.isCanceled);
-  applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
-  const afterToggle = projectRoomForSeat(room, bob.playerId);
-  assert.equal(afterToggle.justOne.reviewClues.find((c) => c.id === stringClue.id).isCanceled, false);
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id }),
+    /Only the room Host/
+  );
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" }),
+    /Only the room Host/
+  );
 
-  // Restore it back to canceled before confirming
-  applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
-  applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" });
+  // Host (even while acting as Guesser) CAN blindly confirm auto-checked clues without peeking
+  applyRoomCommand(room, hostToken, { type: "JO_CONFIRM_CLUES" });
   const guesserSeeingClues = projectRoomForSeat(room, room.hostPlayerId);
   assert.equal(guesserSeeingClues.justOne.reviewClues.length, 0);
   assert.deepEqual(guesserSeeingClues.justOne.survivingClues, ["Acoustic", "Wood"]);
@@ -111,12 +115,22 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.deepEqual(bobSeeingAllClues.justOne.survivingClues, ["Acoustic", "Wood"]);
   assert.equal(bobSeeingAllClues.justOne.reviewClues.filter((c) => c.isCanceled).length, 2);
 
+  // Non-host cannot record outcome or advance card
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_RECORD_OUTCOME", outcome: "CORRECT" }),
+    /Only the room Host/
+  );
   applyRoomCommand(room, hostToken, { type: "JO_RECORD_OUTCOME", outcome: "CORRECT" });
   const afterOutcome = projectRoomForSeat(room, room.hostPlayerId);
   assert.equal(afterOutcome.justOne.wonCount, 1);
   assert.equal(afterOutcome.justOne.deckRemaining, 12);
   assert.ok(afterOutcome.justOne.mysteryWord !== null);
   assert.equal(afterOutcome.justOne.reviewClues.length, 4);
+
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_NEXT_CARD" }),
+    /Only the room Host/
+  );
 
   // Next card automatically rotates to Bob as Guesser and goes straight into WRITE_CLUES
   applyRoomCommand(room, hostToken, { type: "JO_NEXT_CARD" });
@@ -127,6 +141,22 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   assert.equal(bobCard2.justOne.mysteryWord, null);
   assert.equal(aliceCard2.justOne.isGuesser, false);
   assert.ok(typeof aliceCard2.justOne.mysteryWord === "string" && aliceCard2.justOne.mysteryWord.length > 0);
+
+  // Card 2: Host (Alice) is now a Writer so Host CAN toggle clues in REVIEW_CLUES
+  applyRoomCommand(room, hostToken, { type: "JO_SUBMIT_CLUES", clues: ["Metal", "Bright"] });
+  applyRoomCommand(room, carol.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Metals", "Dark"] });
+  assert.equal(room.justOne.phase, "REVIEW_CLUES");
+  const aliceReview2 = projectRoomForSeat(room, room.hostPlayerId);
+  const metalClue = aliceReview2.justOne.reviewClues.find((c) => c.rawText === "Metal");
+  assert.ok(metalClue && metalClue.isCanceled);
+  applyRoomCommand(room, hostToken, { type: "JO_TOGGLE_CLUE", clueId: metalClue.id });
+  assert.equal(
+    projectRoomForSeat(room, room.hostPlayerId).justOne.reviewClues.find((c) => c.id === metalClue.id).isCanceled,
+    false
+  );
+  applyRoomCommand(room, hostToken, { type: "JO_TOGGLE_CLUE", clueId: metalClue.id });
+  applyRoomCommand(room, hostToken, { type: "JO_CONFIRM_CLUES" });
+  assert.equal(room.justOne.phase, "GUESS_WORD");
 
   assert.equal(computeJustOneTierTitle(13, 13), "Perfect score! Can you do it again?");
   assert.equal(computeJustOneTierTitle(12, 13), "Incredible! Your friends must be impressed?");
@@ -668,6 +698,385 @@ test("Imposter QR room protects roles/words/questions, runs voting, and supports
   assert.equal(room.imposter.phase, "RESULTS");
   assert.equal(projectRoomForSeat(room, room.hostPlayerId).imposter.results.crewWon, false);
 });
+
+test("host can manually skip hard words/questions across all 5 QR room games", () => {
+  const fixedRng = () => 0.25;
+  const room = createInitialRoomState({ roomCode: "SKIP", gameType: "just_one", hostName: "Alice" }, fixedRng);
+  const hostToken = room.hostToken;
+  room.seats[0].connected = true;
+  const bob = joinOrReconnectSeat(room, { name: "Bob", reclaim: false }, fixedRng).seat;
+  const carol = joinOrReconnectSeat(room, { name: "Carol", reclaim: false }, fixedRng).seat;
+
+  // 1) Just One: JO_SKIP_CARD swaps card without changing deckRemaining, guesser, or history
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_JUST_ONE",
+      deckLengthMode: "CLASSIC_13",
+      words: Array.from({ length: 12 }, (_, i) => ({
+        id: `jo_${i}`,
+        category: "Words",
+        word: `Word${i}`
+      }))
+    },
+    fixedRng
+  );
+  const initialCardWords = room.justOne.currentCard.words.map((w) => w.id);
+  const initialRemaining = room.justOne.deckRemaining;
+  const initialGuesser = room.justOne.guesserSeatIndex;
+
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "JO_SKIP_CARD" }, fixedRng),
+    /Only the room Host/
+  );
+  applyRoomCommand(room, hostToken, { type: "JO_SKIP_CARD" }, fixedRng);
+  assert.equal(room.justOne.phase, "WRITE_CLUES");
+  assert.equal(room.justOne.deckRemaining, initialRemaining);
+  assert.equal(room.justOne.guesserSeatIndex, initialGuesser);
+  assert.notDeepEqual(room.justOne.currentCard.words.map((w) => w.id), initialCardWords);
+
+  // Verify host projection carries history and mysteryWordId for Correct/Wrong/Left counters & persistent skip tracking
+  const hostJoView = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(hostJoView.justOne.deckRemaining, initialRemaining);
+  assert.ok(Array.isArray(hostJoView.justOne.history));
+  const expectedWord = room.justOne.currentCard.words[room.justOne.currentCard.chosenIndex];
+  assert.equal(hostJoView.justOne.mysteryWordId, expectedWord.id);
+
+  // 2) Act Your Age: AYA_SKIP_QUESTION redraws hands in PICK_QUESTIONS and swaps single/all in QUESTION_READOUT
+  applyRoomCommand(room, hostToken, { type: "SWITCH_GAME", gameType: "act_your_age" }, fixedRng);
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_ACT_YOUR_AGE",
+      rotations: 1,
+      cards: Array.from({ length: 30 }, (_, i) => ({
+        id: `aya_${i}`,
+        category: "Fun",
+        question: `Question number ${i}?`
+      }))
+    },
+    fixedRng
+  );
+  const firstTurnActor = room.actYourAge.actorId;
+  const bobOldHand = room.actYourAge.handsByPlayerId[bob.playerId].map((c) => c.id);
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "AYA_SKIP_QUESTION" }, fixedRng),
+    /Only the room Host/
+  );
+  applyRoomCommand(room, hostToken, { type: "AYA_SKIP_QUESTION" }, fixedRng);
+  assert.equal(room.actYourAge.actorId, firstTurnActor);
+  assert.equal(room.actYourAge.phase, "PICK_QUESTIONS");
+  assert.notDeepEqual(room.actYourAge.handsByPlayerId[bob.playerId].map((c) => c.id), bobOldHand);
+  for (const id of bobOldHand) {
+    assert.ok(room.actYourAge.skippedCardIds.includes(id), `Expected skipped AYA card ${id}`);
+  }
+
+  // Move to readout and swap a single guesser's question
+  applyRoomCommand(room, hostToken, { type: "AYA_FORCE_TO_READOUT" }, fixedRng);
+  assert.equal(room.actYourAge.phase, "QUESTION_READOUT");
+  const targetQ = room.actYourAge.askedQuestionsThisTurn[0];
+  const oldQText = targetQ.question;
+  const oldQCardId = targetQ.cardId;
+  assert.ok(oldQCardId);
+  applyRoomCommand(room, hostToken, { type: "AYA_SKIP_QUESTION", guesserId: targetQ.guesserId }, fixedRng);
+  const updatedQ = room.actYourAge.askedQuestionsThisTurn.find((q) => q.guesserId === targetQ.guesserId);
+  assert.notEqual(updatedQ.question, oldQText);
+  assert.ok(room.actYourAge.skippedCardIds.includes(oldQCardId));
+
+  // 3) Herd Mentality: HM_SKIP_QUESTION draws a fresh card keeping roundNumber & scores and skips on reshuffle
+  applyRoomCommand(room, hostToken, { type: "SWITCH_GAME", gameType: "herd_mentality" }, fixedRng);
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_HERD_MENTALITY",
+      questions: [
+        { id: "hm_1", category: "Food", question: "Best topping?" },
+        { id: "hm_2", category: "Food", question: "Best soup?" }
+      ]
+    },
+    fixedRng
+  );
+  const hmFirstId = room.herdMentality.currentCard.id;
+  const hmFirstQ = room.herdMentality.currentCard.question;
+  applyRoomCommand(room, bob.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Cheese" }, fixedRng);
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "HM_SKIP_QUESTION" }, fixedRng),
+    /Only the room Host/
+  );
+  applyRoomCommand(room, hostToken, { type: "HM_SKIP_QUESTION" }, fixedRng);
+  assert.equal(room.herdMentality.roundNumber, 1);
+  assert.equal(room.herdMentality.phase, "WRITE_ANSWERS");
+  assert.equal(Object.keys(room.herdMentality.submittedAnswersByPlayerId).length, 0);
+  assert.notEqual(room.herdMentality.currentCard.question, hmFirstQ);
+  assert.ok(room.herdMentality.skippedQuestionIds.includes(hmFirstId));
+  // Reshuffling/exhausting deck must keep the skipped question excluded when another card remains
+  applyRoomCommand(room, hostToken, { type: "HM_SKIP_QUESTION" }, fixedRng);
+  assert.equal(room.herdMentality.skippedQuestionIds.length, 2);
+
+  // Verify HM deck reshuffle excludes skipped IDs when non-skipped IDs remain
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_HERD_MENTALITY",
+      questions: [
+        { id: "hm_a", category: "Food", question: "A?" },
+        { id: "hm_b", category: "Food", question: "B?" },
+        { id: "hm_c", category: "Food", question: "C?" }
+      ]
+    },
+    fixedRng
+  );
+  const hmSkippedId = room.herdMentality.currentCard.id;
+  applyRoomCommand(room, hostToken, { type: "HM_SKIP_QUESTION" }, fixedRng);
+  assert.ok(room.herdMentality.skippedQuestionIds.includes(hmSkippedId));
+  for (let i = 0; i < 4; i++) {
+    applyRoomCommand(room, bob.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "X" }, fixedRng);
+    applyRoomCommand(room, carol.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "X" }, fixedRng);
+    applyRoomCommand(room, hostToken, { type: "HM_SUBMIT_ANSWER", answer: "X" }, fixedRng);
+    applyRoomCommand(room, hostToken, { type: "HM_SCORE_ROUND" }, fixedRng);
+    if (room.herdMentality.phase === "SCORE_SUMMARY") {
+      applyRoomCommand(room, hostToken, { type: "HM_NEXT_ROUND" }, fixedRng);
+    }
+    if (room.herdMentality.phase === "WRITE_ANSWERS") {
+      assert.notEqual(room.herdMentality.currentCard.id, hmSkippedId);
+    }
+  }
+
+  // 4) Blank Slate: BS_SKIP_CUE draws a fresh cue keeping roundNumber & scores and skips on reshuffle
+  applyRoomCommand(room, hostToken, { type: "SWITCH_GAME", gameType: "blank_slate" }, fixedRng);
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_BLANK_SLATE",
+      winTargetPoints: 25,
+      cues: [
+        { id: "bs_1", category: "Classic", cue: "Cream ______" },
+        { id: "bs_2", category: "Classic", cue: "______ Cake" },
+        { id: "bs_3", category: "Classic", cue: "Hot ______" }
+      ]
+    },
+    fixedRng
+  );
+  const bsFirstId = room.blankSlate.currentCard.id;
+  const bsFirstCue = room.blankSlate.currentCard.cue;
+  applyRoomCommand(room, carol.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Cheese" }, fixedRng);
+  assert.throws(
+    () => applyRoomCommand(room, carol.playerToken, { type: "BS_SKIP_CUE" }, fixedRng),
+    /Only the room Host/
+  );
+  applyRoomCommand(room, hostToken, { type: "BS_SKIP_CUE" }, fixedRng);
+  assert.equal(room.blankSlate.roundNumber, 1);
+  assert.equal(room.blankSlate.phase, "WRITE_ANSWERS");
+  assert.equal(Object.keys(room.blankSlate.submittedAnswersByPlayerId).length, 0);
+  assert.notEqual(room.blankSlate.currentCard.cue, bsFirstCue);
+  assert.ok(room.blankSlate.skippedCueIds.includes(bsFirstId));
+  for (let i = 0; i < 4; i++) {
+    applyRoomCommand(room, hostToken, { type: "BS_SUBMIT_ANSWER", answer: "One" }, fixedRng);
+    applyRoomCommand(room, bob.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Two" }, fixedRng);
+    applyRoomCommand(room, carol.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "Three" }, fixedRng);
+    if (room.blankSlate.phase === "REVEAL_ANSWERS") {
+      applyRoomCommand(room, hostToken, { type: "BS_NEXT_ROUND" }, fixedRng);
+    }
+    if (room.blankSlate.phase === "WRITE_ANSWERS") {
+      assert.notEqual(room.blankSlate.currentCard.id, bsFirstId);
+    }
+  }
+
+  // 5) Imposter: IMP_SKIP_PROMPT swaps prompt & resets round to ROLE_VIEW keeping roundNumber; host projection includes speaking order & promptId
+  applyRoomCommand(room, hostToken, { type: "SWITCH_GAME", gameType: "imposter" }, fixedRng);
+  applyRoomCommand(
+    room,
+    hostToken,
+    {
+      type: "START_IMPOSTER",
+      mode: "WORDS",
+      imposterCountOption: 1,
+      isRandomImposterCount: false,
+      discussionSeconds: 0,
+      prompts: [
+        { id: "imp_1", category: "Places", word: "Library" },
+        { id: "imp_2", category: "Places", word: "Bakery" },
+        { id: "imp_3", category: "Places", word: "Museum" }
+      ]
+    },
+    fixedRng
+  );
+  const firstPromptId = room.imposter.currentPrompt.id;
+  applyRoomCommand(room, hostToken, { type: "IMP_START_DISCUSSION" }, fixedRng);
+  const hostImpDiscussion = projectRoomForSeat(room, room.hostPlayerId);
+  const guestImpDiscussion = projectRoomForSeat(room, bob.playerId);
+  assert.ok(hostImpDiscussion.imposter.startingPlayerId);
+  assert.equal(hostImpDiscussion.imposter.playerStatuses.length, 3);
+  assert.equal(hostImpDiscussion.imposter.promptId, firstPromptId);
+  assert.equal(guestImpDiscussion.imposter.promptId, null);
+
+  assert.throws(
+    () => applyRoomCommand(room, bob.playerToken, { type: "IMP_SKIP_PROMPT" }, fixedRng),
+    /Only the room Host/
+  );
+  applyRoomCommand(room, hostToken, { type: "IMP_SKIP_PROMPT" }, fixedRng);
+  assert.equal(room.imposter.roundNumber, 1);
+  assert.equal(room.imposter.phase, "ROLE_VIEW");
+  assert.notEqual(room.imposter.currentPrompt.id, firstPromptId);
+  assert.ok(room.imposter.skippedPromptIds.includes(firstPromptId));
+  assert.ok(room.imposter.usedPromptIds.includes(firstPromptId));
+
+  // Verify subsequent rounds skip the host-skipped prompt even across cycle reshuffles
+  for (let i = 0; i < 4; i++) {
+    applyRoomCommand(room, hostToken, { type: "IMP_START_DISCUSSION" }, fixedRng);
+    applyRoomCommand(room, hostToken, { type: "IMP_START_VOTING" }, fixedRng);
+    applyRoomCommand(room, hostToken, { type: "IMP_CAST_VOTE", suspectIds: [], noImposters: true }, fixedRng);
+    applyRoomCommand(room, bob.playerToken, { type: "IMP_CAST_VOTE", suspectIds: [], noImposters: true }, fixedRng);
+    applyRoomCommand(room, carol.playerToken, { type: "IMP_CAST_VOTE", suspectIds: [], noImposters: true }, fixedRng);
+    applyRoomCommand(room, hostToken, { type: "IMP_NEXT_ROUND" }, fixedRng);
+    assert.notEqual(room.imposter.currentPrompt.id, firstPromptId);
+  }
+});
+
+test("Host non-destructive skip-player commands work across all 5 QR room games without removing seats", () => {
+  const rng = () => 0.12;
+
+  // 1) Just One: JO_SKIP_GUESSER rotates guesser without removing seat or consuming deck
+  const joRoom = createInitialRoomState({ roomCode: "SKJO", gameType: "just_one", hostName: "Alice" });
+  const joHost = joRoom.hostToken;
+  const joBob = joinOrReconnectSeat(joRoom, { name: "Bob" }).seat;
+  joinOrReconnectSeat(joRoom, { name: "Carol" });
+  applyRoomCommand(
+    joRoom,
+    joHost,
+    {
+      type: "START_JUST_ONE",
+      deckLengthMode: "CLASSIC_13",
+      words: Array.from({ length: 15 }, (_, i) => ({ id: `jw_${i}`, category: "Fun", word: `Word${i}` }))
+    },
+    rng
+  );
+  const deckBefore = joRoom.justOne.deckRemaining;
+  const initialGuesserIdx = joRoom.justOne.guesserSeatIndex;
+  assert.throws(() => applyRoomCommand(joRoom, joBob.playerToken, { type: "JO_SKIP_GUESSER" }, rng), /Only the room Host/);
+  applyRoomCommand(joRoom, joHost, { type: "JO_SKIP_GUESSER" }, rng);
+  assert.equal(joRoom.seats.length, 3);
+  assert.equal(joRoom.justOne.deckRemaining, deckBefore);
+  assert.equal(joRoom.justOne.guesserSeatIndex, (initialGuesserIdx + 1) % 3);
+
+  // 2) Act Your Age: AYA_SKIP_ACTOR and AYA_SKIP_PLAYER
+  const ayaRoom = createInitialRoomState({ roomCode: "SKAY", gameType: "act_your_age", hostName: "Alice" });
+  const ayaHost = ayaRoom.hostToken;
+  const ayaBob = joinOrReconnectSeat(ayaRoom, { name: "Bob" }).seat;
+  const ayaCarol = joinOrReconnectSeat(ayaRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    ayaRoom,
+    ayaHost,
+    {
+      type: "START_ACT_YOUR_AGE",
+      rotations: 1,
+      cards: Array.from({ length: 30 }, (_, i) => ({ id: `ac_${i}`, category: "Life", question: `Q${i}?` }))
+    },
+    rng
+  );
+  const firstActorIdx = ayaRoom.actYourAge.actorIndex;
+  assert.throws(() => applyRoomCommand(ayaRoom, ayaBob.playerToken, { type: "AYA_SKIP_ACTOR" }, rng), /Only the room Host/);
+  applyRoomCommand(ayaRoom, ayaHost, { type: "AYA_SKIP_ACTOR" }, rng);
+  assert.equal(ayaRoom.actYourAge.actorIndex, (firstActorIdx + 1) % 3);
+  assert.equal(ayaRoom.actYourAge.players.length, 3);
+  const activeGuesserId = ayaRoom.actYourAge.guesserOrderIds[0];
+  const otherGuesser = ayaRoom.seats.find((s) => s.playerId !== ayaRoom.actYourAge.players[ayaRoom.actYourAge.actorIndex].id && s.playerId !== activeGuesserId);
+  assert.throws(() => applyRoomCommand(ayaRoom, ayaCarol.playerToken, { type: "AYA_SKIP_PLAYER", playerId: activeGuesserId }, rng), /Only the room Host/);
+  applyRoomCommand(ayaRoom, ayaHost, { type: "AYA_SKIP_PLAYER", playerId: activeGuesserId }, rng);
+  const ayaView = projectRoomForSeat(ayaRoom, ayaRoom.hostPlayerId);
+  assert.equal(ayaView.actYourAge.questionProgress.find((p) => p.playerId === activeGuesserId).skipped, true);
+  // Submitting remaining guesser advances to readout
+  const otherCardId = ayaRoom.actYourAge.handsByPlayerId[otherGuesser.playerId][0].id;
+  applyRoomCommand(ayaRoom, otherGuesser.playerToken, { type: "AYA_SUBMIT_QUESTION", cardId: otherCardId }, rng);
+  assert.equal(ayaRoom.actYourAge.phase, "QUESTION_READOUT");
+
+  // 3) Herd Mentality: HM_SKIP_PLAYER excludes player from Pink Cow & restores next round
+  const hmRoom = createInitialRoomState({ roomCode: "SKHM", gameType: "herd_mentality", hostName: "Alice" });
+  const hmHost = hmRoom.hostToken;
+  const hmBob = joinOrReconnectSeat(hmRoom, { name: "Bob" }).seat;
+  const hmCarol = joinOrReconnectSeat(hmRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    hmRoom,
+    hmHost,
+    {
+      type: "START_HERD_MENTALITY",
+      winTargetCows: 8,
+      questions: Array.from({ length: 6 }, (_, i) => ({ id: `hm_${i}`, category: "Food", question: `Herd Q${i}?` }))
+    },
+    rng
+  );
+  applyRoomCommand(hmRoom, hmHost, { type: "HM_SUBMIT_ANSWER", answer: "Pizza" }, rng);
+  applyRoomCommand(hmRoom, hmBob.playerToken, { type: "HM_SUBMIT_ANSWER", answer: "Pizza" }, rng);
+  assert.throws(() => applyRoomCommand(hmRoom, hmBob.playerToken, { type: "HM_SKIP_PLAYER", playerId: hmCarol.playerId }, rng), /Only the room Host/);
+  applyRoomCommand(hmRoom, hmHost, { type: "HM_SKIP_PLAYER", playerId: hmCarol.playerId }, rng);
+  assert.equal(hmRoom.herdMentality.phase, "REVIEW_ANSWERS");
+  const hmView = projectRoomForSeat(hmRoom, hmRoom.hostPlayerId);
+  assert.equal(hmView.herdMentality.submissionStatuses.find((s) => s.playerId === hmCarol.playerId).skipped, true);
+  applyRoomCommand(hmRoom, hmHost, { type: "HM_CONFIRM_ROUND" }, rng);
+  assert.equal(hmRoom.herdMentality.pinkCowHolderId, null);
+  applyRoomCommand(hmRoom, hmHost, { type: "HM_NEXT_ROUND" }, rng);
+  assert.equal(hmRoom.herdMentality.skippedPlayerIds.length, 0);
+  assert.equal(hmRoom.seats.length, 3);
+
+  // 4) Blank Slate: BS_SKIP_PLAYER advances to review without kicking player
+  const bsRoom = createInitialRoomState({ roomCode: "SKBS", gameType: "blank_slate", hostName: "Alice" });
+  const bsHost = bsRoom.hostToken;
+  const bsBob = joinOrReconnectSeat(bsRoom, { name: "Bob" }).seat;
+  const bsCarol = joinOrReconnectSeat(bsRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    bsRoom,
+    bsHost,
+    {
+      type: "START_BLANK_SLATE",
+      winTargetPoints: 25,
+      cues: Array.from({ length: 6 }, (_, i) => ({ id: `bs_${i}`, category: "Classic", cue: `Hot ______ ${i}` }))
+    },
+    rng
+  );
+  applyRoomCommand(bsRoom, bsHost, { type: "BS_SUBMIT_ANSWER", answer: "dog" }, rng);
+  applyRoomCommand(bsRoom, bsBob.playerToken, { type: "BS_SUBMIT_ANSWER", answer: "dog" }, rng);
+  assert.throws(() => applyRoomCommand(bsRoom, bsCarol.playerToken, { type: "BS_SKIP_PLAYER", playerId: bsCarol.playerId }, rng), /Only the room Host/);
+  applyRoomCommand(bsRoom, bsHost, { type: "BS_SKIP_PLAYER", playerId: bsCarol.playerId }, rng);
+  assert.equal(bsRoom.blankSlate.phase, "REVIEW_ANSWERS");
+  assert.equal(projectRoomForSeat(bsRoom, bsRoom.hostPlayerId).blankSlate.submissionStatuses.find((s) => s.playerId === bsCarol.playerId).skipped, true);
+  assert.equal(bsRoom.seats.length, 3);
+
+  // 5) Imposter: IMP_SKIP_PLAYER marks player skipped & advances ROLE_VIEW / VOTING
+  const impRoom = createInitialRoomState({ roomCode: "SKIM", gameType: "imposter", hostName: "Alice" });
+  const impHost = impRoom.hostToken;
+  const impBob = joinOrReconnectSeat(impRoom, { name: "Bob" }).seat;
+  const impCarol = joinOrReconnectSeat(impRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    impRoom,
+    impHost,
+    {
+      type: "START_IMPOSTER",
+      mode: "WORDS",
+      imposterCount: 1,
+      showCategoryToImposter: true,
+      discussionSeconds: 0,
+      prompts: [
+        { id: "si_1", category: "Places", word: "Zoo" },
+        { id: "si_2", category: "Places", word: "Park" }
+      ]
+    },
+    rng
+  );
+  applyRoomCommand(impRoom, impHost, { type: "IMP_MARK_READY" }, rng);
+  applyRoomCommand(impRoom, impBob.playerToken, { type: "IMP_MARK_READY" }, rng);
+  assert.throws(() => applyRoomCommand(impRoom, impBob.playerToken, { type: "IMP_SKIP_PLAYER", playerId: impCarol.playerId }, rng), /Only the room Host/);
+  applyRoomCommand(impRoom, impHost, { type: "IMP_SKIP_PLAYER", playerId: impCarol.playerId }, rng);
+  const impView = projectRoomForSeat(impRoom, impRoom.hostPlayerId);
+  assert.equal(impView.imposter.playerStatuses.find((s) => s.playerId === impCarol.playerId).skipped, true);
+  assert.equal(impRoom.seats.length, 3);
+});
+
+
 
 
 

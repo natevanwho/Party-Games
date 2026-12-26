@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.audio.GameStingKind
 import com.example.audio.PinkCowMooPlayer
 import com.example.audio.PinkCowSoundPreferences
 import com.example.audio.RoomChimePreferences
@@ -77,11 +78,14 @@ fun RoomHerdMentalityContent(
     onSplitAnswer: (String, String) -> Unit,
     onConfirmRound: () -> Unit,
     onNextRound: () -> Unit,
+    onSkipQuestion: () -> Unit = {},
+    onSkipPlayer: (String) -> Unit = {},
     onPlayAgain: () -> Unit,
     onSwitchGame: () -> Unit = {},
     onEndRoom: () -> Unit,
     externalMooEnabled: Boolean? = null,
-    onExternalMooEnabledChange: ((Boolean) -> Unit)? = null
+    onExternalMooEnabledChange: ((Boolean) -> Unit)? = null,
+    onPlaySting: (GameStingKind) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -220,6 +224,21 @@ fun RoomHerdMentalityContent(
             }
         }
 
+        if (room.isHost && hm.phase in listOf("WRITE_ANSWERS", "REVIEW_ANSWERS")) {
+            OutlinedButton(
+                onClick = onSkipQuestion,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("room_hm_skip_question_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Skip to Next Question")
+            }
+        }
+
         when (hm.phase) {
             "WRITE_ANSWERS" -> {
                 var answerDraft by remember(hm.roundNumber, hm.mySubmittedAnswer) {
@@ -305,20 +324,41 @@ fun RoomHerdMentalityContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(st.name, style = MaterialTheme.typography.bodyMedium)
-                                PastelPill(
-                                    text = if (st.submitted) "Locked In" else "Thinking…",
-                                    containerColor = if (st.submitted) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = if (st.submitted) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                Text(
+                                    text = st.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = when {
+                                            st.skipped -> "Skipped"
+                                            st.submitted -> "Locked In"
+                                            else -> "Thinking…"
+                                        },
+                                        containerColor = if (st.submitted && !st.skipped) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        contentColor = if (st.submitted && !st.skipped) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    if (room.isHost && !st.submitted && !st.skipped) {
+                                        TextButton(
+                                            onClick = { onSkipPlayer(st.playerId) },
+                                            modifier = Modifier.testTag("room_hm_skip_player_${st.playerId}")
+                                        ) {
+                                            Text("Skip")
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (room.isHost) {
@@ -363,12 +403,36 @@ fun RoomHerdMentalityContent(
                             }
                         }
                         if (room.isHost) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = if (selectedMergeGroupId != null) "TAP 2ND CARD TO MERGE" else "HOST ACTION REQUIRED",
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Text(
+                                        text = if (selectedMergeGroupId != null) {
+                                            "Now tap a second group card to merge matching answers together."
+                                        } else {
+                                            "1. Tap any 2 cards to merge matching answers\n2. Tap the split icon on a name to separate it\n3. Tap \"Confirm & Award Cows\" below to submit results"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        } else {
                             Text(
-                                text = if (selectedMergeGroupId != null) {
-                                    "Tap a second group card to merge them together."
-                                } else {
-                                    "Similar answers are auto-grouped! Tap any 2 group cards to merge them, or tap the split icon on a chip to separate."
-                                },
+                                text = "Waiting for the Host to merge/split matches and confirm this round's cows.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -556,7 +620,7 @@ fun RoomHerdMentalityContent(
                             ) {
                                 Icon(Icons.Rounded.Check, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Lock In & Award Cows")
+                                Text("Confirm & Award Cows")
                             }
                         }
                     }
@@ -565,6 +629,11 @@ fun RoomHerdMentalityContent(
 
             "ROUND_RESULTS" -> {
                 val rec = hm.lastRoundResult
+                LaunchedEffect(hm.roundNumber, hm.phase) {
+                    if (!hm.isMePinkCowHolder && rec?.cowWinnerNames?.isNotEmpty() == true) {
+                        onPlaySting(GameStingKind.HERD_WIN_ROUND)
+                    }
+                }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -632,6 +701,9 @@ fun RoomHerdMentalityContent(
             }
 
             "GAME_OVER" -> {
+                LaunchedEffect(hm.phase, hm.roundNumber) {
+                    onPlaySting(GameStingKind.GAME_OVER_FANFARE)
+                }
                 PastelCard(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                     borderColor = MaterialTheme.colorScheme.secondary,

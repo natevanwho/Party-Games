@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -88,6 +89,7 @@ fun BlankSlatePlayScreen(
     onOpenAnswerInput: () -> Unit,
     onDraftAnswerChange: (String) -> Unit,
     onSubmitAnswer: () -> Unit,
+    onSkipActivePlayer: () -> Unit,
     onTapGroupForMerge: (String) -> Unit,
     onClearMergeSelection: () -> Unit,
     onSplitMember: (String, String) -> Unit,
@@ -283,6 +285,20 @@ fun BlankSlatePlayScreen(
                                         Spacer(Modifier.width(8.dp))
                                         Text("I'm ${active?.name.orEmpty()} — Write Word")
                                     }
+                                    TextButton(
+                                        onClick = onSkipActivePlayer,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("blank_slate_pass_skip_player_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Skip Player (This Round)")
+                                    }
                                 }
                             }
                         }
@@ -358,6 +374,21 @@ fun BlankSlatePlayScreen(
                                             }
                                         )
                                     }
+                                    TextButton(
+                                        onClick = onSkipActivePlayer,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterHorizontally)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("blank_slate_pass_input_skip_player_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Skip Player (This Round)")
+                                    }
                                 }
                             }
                         }
@@ -394,15 +425,33 @@ fun BlankSlatePlayScreen(
                                             }
                                         }
                                     }
-                                    Text(
-                                        text = if (roundState.selectedMergeGroupId != null) {
-                                            "Tap a SECOND word card to merge them together."
-                                        } else {
-                                            "Plurals & typos auto-grouped! Tap any 2 cards to merge matching words, or tap the split icon on a player chip to separate."
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            PastelPill(
+                                                text = if (roundState.selectedMergeGroupId != null) "TAP 2ND WORD TO MERGE" else "HOST ACTION REQUIRED",
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                            Text(
+                                                text = if (roundState.selectedMergeGroupId != null) {
+                                                    "Now tap a SECOND word card to merge matching words together."
+                                                } else {
+                                                    "1. Tap any 2 cards to merge matching words\n2. Tap the split icon on a name to separate it\n3. Tap \"Confirm & Award Points\" below to submit results"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
 
                                     roundState.answerGroups.forEach { group ->
                                         val isMergeSource = group.groupId == roundState.selectedMergeGroupId
@@ -578,7 +627,7 @@ fun BlankSlatePlayScreen(
                                     ) {
                                         Icon(Icons.Rounded.Check, contentDescription = null)
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Lock In & Award Points")
+                                        Text("Confirm & Award Points")
                                     }
                                 }
                             }
@@ -599,6 +648,17 @@ fun BlankSlatePlayScreen(
                                 ?.keys
                                 ?.toList()
                                 .orEmpty()
+
+                            LaunchedEffect(roundState.roundNumber, roundState.phase) {
+                                if (RoomChimePreferences.isEnabled(context)) {
+                                    val sting = when {
+                                        threePtNames.isNotEmpty() -> GameStingKind.BLANK_SLATE_PAIR
+                                        onePtNames.isNotEmpty() -> GameStingKind.BLANK_SLATE_MATCH
+                                        else -> GameStingKind.BLANK_SLATE_MISS
+                                    }
+                                    stingPlayer.playGameSting(sting)
+                                }
+                            }
 
                             PastelCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -686,6 +746,11 @@ fun BlankSlatePlayScreen(
                     BlankSlatePhase.GAME_OVER -> {
                         item {
                             val winner = roundState.winnerPlayer
+                            LaunchedEffect(roundState.phase, roundState.roundNumber) {
+                                if (RoomChimePreferences.isEnabled(context)) {
+                                    stingPlayer.playGameSting(GameStingKind.GAME_OVER_FANFARE)
+                                }
+                            }
                             PastelCard(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                                 borderColor = MaterialTheme.colorScheme.secondary,

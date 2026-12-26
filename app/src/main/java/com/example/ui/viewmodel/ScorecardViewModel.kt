@@ -9,6 +9,7 @@ import com.example.data.local.UtilityToolsPreferences
 import com.example.data.model.ScorecardPlayer
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
+import com.example.data.model.advanceScorecardToNextRound
 import com.example.data.model.parsePlayerNamesList
 import com.example.data.model.parseSignedScoreInput
 import com.example.data.repository.GameRepository
@@ -135,14 +136,28 @@ class ScorecardViewModel(
         updateAndPersist { it.copy(winMode = winMode) }
     }
 
-    fun addRound(): Int {
-        var newRoundCount = 1
-        updateAndPersist { current ->
-            newRoundCount = current.roundCount + 1
-            current.copy(roundCount = newRoundCount)
-        }
-        return newRoundCount
+    fun setFillZerosOnNextRound(enabled: Boolean) {
+        updateAndPersist { it.copy(fillZerosOnNextRound = enabled) }
     }
+
+    fun advanceToNextRound(): Pair<Int, Int> {
+        var resultRound = 1
+        var filledCount = 0
+        var activePlayers: List<ScorecardPlayer> = emptyList()
+        updateAndPersist { current ->
+            val (next, filled) = advanceScorecardToNextRound(current, current.fillZerosOnNextRound)
+            resultRound = next.roundCount
+            filledCount = filled
+            activePlayers = next.players
+            next
+        }
+        if (filledCount > 0 && activePlayers.isNotEmpty()) {
+            saveAsLastPlayedGroup(activePlayers)
+        }
+        return resultRound to filledCount
+    }
+
+    fun addRound(): Int = advanceToNextRound().first
 
     fun removeLastRound() {
         updateAndPersist { current ->

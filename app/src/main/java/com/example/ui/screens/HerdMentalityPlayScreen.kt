@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -64,8 +65,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.audio.GameStingKind
 import com.example.audio.PinkCowMooPlayer
 import com.example.audio.PinkCowSoundPreferences
+import com.example.audio.RoomChimePlayer
 import com.example.audio.RoomChimePreferences
 import com.example.data.model.HERD_MENTALITY_MAX_ANSWER_LEN
 import com.example.data.model.HerdMentalityPhase
@@ -87,6 +90,7 @@ fun HerdMentalityPlayScreen(
     onOpenAnswerInput: () -> Unit,
     onDraftAnswerChange: (String) -> Unit,
     onSubmitAnswer: () -> Unit,
+    onSkipActivePlayer: () -> Unit,
     onTapGroupForMerge: (String) -> Unit,
     onClearMergeSelection: () -> Unit,
     onSplitMember: (String, String) -> Unit,
@@ -100,6 +104,7 @@ fun HerdMentalityPlayScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mooPlayer = remember { PinkCowMooPlayer() }
+    val stingPlayer = remember { RoomChimePlayer() }
     var mooEnabled by remember { mutableStateOf(PinkCowSoundPreferences.isMooEnabled(context)) }
     val hapticsEnabled = remember { RoomChimePreferences.isHapticsEnabled(context) }
     var isMooing by remember { mutableStateOf(false) }
@@ -118,7 +123,10 @@ fun HerdMentalityPlayScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { mooPlayer.release() }
+        onDispose {
+            mooPlayer.release()
+            stingPlayer.release()
+        }
     }
 
     // Loud Pink Cow pickup moo when a new recipient takes the Pink Cow on results/game over
@@ -360,6 +368,20 @@ fun HerdMentalityPlayScreen(
                                         Spacer(Modifier.width(8.dp))
                                         Text("I'm ${active?.name.orEmpty()} — Enter Answer")
                                     }
+                                    TextButton(
+                                        onClick = onSkipActivePlayer,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("herd_pass_skip_player_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Skip Player (This Round)")
+                                    }
                                 }
                             }
                         }
@@ -418,6 +440,21 @@ fun HerdMentalityPlayScreen(
                                             }
                                         )
                                     }
+                                    TextButton(
+                                        onClick = onSkipActivePlayer,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterHorizontally)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("herd_pass_input_skip_player_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Skip Player (This Round)")
+                                    }
                                 }
                             }
                         }
@@ -447,15 +484,33 @@ fun HerdMentalityPlayScreen(
                                             }
                                         }
                                     }
-                                    Text(
-                                        text = if (roundState.selectedMergeGroupId != null) {
-                                            "Now tap a SECOND group card to merge them together."
-                                        } else {
-                                            "Close answers were auto-grouped. Tap any two groups to merge matching answers, or tap × on a name to split it out."
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            PastelPill(
+                                                text = if (roundState.selectedMergeGroupId != null) "TAP 2ND CARD TO MERGE" else "HOST ACTION REQUIRED",
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                            Text(
+                                                text = if (roundState.selectedMergeGroupId != null) {
+                                                    "Now tap a SECOND group card to merge matching answers together."
+                                                } else {
+                                                    "1. Tap any 2 cards to merge matching answers\n2. Tap the split icon on a name to separate it\n3. Tap \"Confirm & Award Cows\" below to submit results"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
 
                                     roundState.answerGroups.forEach { group ->
                                         val isMergeSource = group.groupId == roundState.selectedMergeGroupId
@@ -621,7 +676,7 @@ fun HerdMentalityPlayScreen(
                                     ) {
                                         Icon(Icons.Rounded.Check, contentDescription = null)
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Lock In & Award Cows")
+                                        Text("Confirm & Award Cows")
                                     }
                                 }
                             }
@@ -632,6 +687,14 @@ fun HerdMentalityPlayScreen(
                         item {
                             val record = roundState.lastRoundRecord
                             val eval = roundState.lastEvaluation
+                            LaunchedEffect(roundState.roundNumber, roundState.phase) {
+                                if (eval?.pinkCowChanged != true &&
+                                    record?.cowWinnerNames?.isNotEmpty() == true &&
+                                    RoomChimePreferences.isEnabled(context)
+                                ) {
+                                    stingPlayer.playGameSting(GameStingKind.HERD_WIN_ROUND)
+                                }
+                            }
                             PastelCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
                                     modifier = Modifier.padding(18.dp),
@@ -712,6 +775,13 @@ fun HerdMentalityPlayScreen(
                     HerdMentalityPhase.GAME_OVER -> {
                         item {
                             val winner = roundState.winnerPlayer
+                            LaunchedEffect(roundState.phase, roundState.roundNumber) {
+                                if (roundState.lastEvaluation?.pinkCowChanged != true &&
+                                    RoomChimePreferences.isEnabled(context)
+                                ) {
+                                    stingPlayer.playGameSting(GameStingKind.GAME_OVER_FANFARE)
+                                }
+                            }
                             PastelCard(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                                 borderColor = MaterialTheme.colorScheme.secondary,

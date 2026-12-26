@@ -1,9 +1,93 @@
 // Synthesized Web Audio chimes & transition detector for Own-Device QR Room Mode.
-// Pass & Play does not use this module.
+// Pass & Play does not use chimes, though both modes share the loud PCM SFX & Pink Cow engines.
+import {
+  GAME_STING_KINDS,
+  SILENT_WAV_DATA_URI,
+  encodeMonoPcmToWavBytes,
+  synthesizeGameStingSamples
+} from "./game-stings.js";
+
+export { GAME_STING_KINDS, encodeMonoPcmToWavBytes, synthesizeGameStingSamples };
 
 let sharedAudioCtx = null;
+let sharedFallbackAudioEl = null;
+let lastFallbackBlobUrl = null;
 let audioUnlockedByGesture = false;
 let audioStateListener = null;
+
+function trySetPlaybackAudioSession() {
+  try {
+    if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {
+      navigator.audioSession.type = "playback";
+    }
+  } catch {
+    // Unsupported or read-only on older browsers
+  }
+}
+
+function getFallbackAudioEl() {
+  if (typeof Audio === "undefined") return null;
+  if (!sharedFallbackAudioEl) {
+    try {
+      const el = new Audio();
+      el.setAttribute?.("playsinline", "");
+      el.setAttribute?.("webkit-playsinline", "");
+      el.preload = "auto";
+      el.volume = 1.0;
+      sharedFallbackAudioEl = el;
+    } catch {
+      return null;
+    }
+  }
+  return sharedFallbackAudioEl;
+}
+
+function primeFallbackAudioFromTap() {
+  const el = getFallbackAudioEl();
+  if (!el) return;
+  try {
+    if (!el.src || el.src === SILENT_WAV_DATA_URI) {
+      el.src = SILENT_WAV_DATA_URI;
+      const p = el.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+  } catch {
+    // Ignore on restricted environments
+  }
+}
+
+function playPcmViaFallbackAudioElement(pcm, sampleRate = 24000) {
+  const el = getFallbackAudioEl();
+  if (!el || typeof Blob === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+    return false;
+  }
+  try {
+    trySetPlaybackAudioSession();
+    const wavBytes = encodeMonoPcmToWavBytes(pcm, sampleRate);
+    const blob = new Blob([wavBytes], { type: "audio/wav" });
+    const nextUrl = URL.createObjectURL(blob);
+    const prevUrl = lastFallbackBlobUrl;
+    lastFallbackBlobUrl = nextUrl;
+    el.pause?.();
+    el.src = nextUrl;
+    el.currentTime = 0;
+    el.volume = 1.0;
+    const p = el.play();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+    if (prevUrl) {
+      setTimeout(() => {
+        try {
+          URL.revokeObjectURL(prevUrl);
+        } catch {
+          // Ignore
+        }
+      }, 4000);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function getAudioContext() {
   if (typeof window === "undefined") return null;
@@ -29,6 +113,8 @@ export function setRoomAudioStateListener(listener) {
 }
 
 export function unlockRoomAudioFromTap() {
+  trySetPlaybackAudioSession();
+  primeFallbackAudioFromTap();
   const ctx = getAudioContext();
   if (!ctx) return false;
   const wasUnlocked = audioUnlockedByGesture && ctx.state === "running";
@@ -44,7 +130,7 @@ export function unlockRoomAudioFromTap() {
     // Ignore on restricted environments
   }
   audioUnlockedByGesture = true;
-  if (ctx.state === "suspended") {
+  if (ctx.state === "suspended" || ctx.state === "interrupted") {
     ctx
       .resume()
       .then(() => {
@@ -220,56 +306,68 @@ const CHIME_PATTERNS = {
 const STING_PATTERNS = {
   // Imposter SFX stings ONLY (zero music)
   imposter_caught: [
-    { freq: 523.25, offset: 0, duration: 0.11, gain: 0.15, wave: "triangle" }, // C5
-    { freq: 659.25, offset: 0.09, duration: 0.11, gain: 0.15, wave: "triangle" }, // E5
-    { freq: 783.99, offset: 0.18, duration: 0.13, gain: 0.16, wave: "triangle" }, // G5
-    { freq: 1046.5, offset: 0.29, duration: 0.34, gain: 0.18, wave: "triangle" } // C6
+    { freq: 523.25, offset: 0, duration: 0.12, gain: 0.62, wave: "triangle" }, // C5
+    { freq: 659.25, offset: 0.09, duration: 0.12, gain: 0.64, wave: "triangle" }, // E5
+    { freq: 783.99, offset: 0.18, duration: 0.14, gain: 0.68, wave: "triangle" }, // G5
+    { freq: 1046.5, offset: 0.29, duration: 0.36, gain: 0.78, wave: "triangle" } // C6
   ],
   imposter_escaped: [
-    { freq: 311.13, freqEnd: 293.66, offset: 0, duration: 0.22, gain: 0.14, wave: "sawtooth" }, // Eb4 -> D4
-    { freq: 277.18, freqEnd: 261.63, offset: 0.23, duration: 0.22, gain: 0.14, wave: "sawtooth" }, // C#4 -> C4
-    { freq: 246.94, freqEnd: 185.0, offset: 0.46, duration: 0.48, gain: 0.15, wave: "sawtooth" } // Wah-wah-waaaah
+    { freq: 311.13, freqEnd: 293.66, offset: 0, duration: 0.22, gain: 0.54, wave: "sawtooth" }, // Eb4 -> D4
+    { freq: 277.18, freqEnd: 261.63, offset: 0.23, duration: 0.22, gain: 0.56, wave: "sawtooth" }, // C#4 -> C4
+    { freq: 246.94, freqEnd: 185.0, offset: 0.46, duration: 0.48, gain: 0.62, wave: "sawtooth" } // Wah-wah-waaaah
   ],
   just_one_cancel: [
-    { freq: 215, freqEnd: 155, offset: 0, duration: 0.18, gain: 0.14, wave: "sawtooth" }
+    { freq: 215, freqEnd: 155, offset: 0, duration: 0.20, gain: 0.62, wave: "sawtooth" }
   ],
   just_one_sparkle: [
-    { freq: 659.25, offset: 0, duration: 0.09, gain: 0.12, wave: "sine" },
-    { freq: 783.99, offset: 0.07, duration: 0.09, gain: 0.12, wave: "sine" },
-    { freq: 987.77, offset: 0.14, duration: 0.11, gain: 0.13, wave: "sine" },
-    { freq: 1318.5, offset: 0.22, duration: 0.26, gain: 0.14, wave: "sine" }
+    { freq: 659.25, offset: 0, duration: 0.10, gain: 0.56, wave: "sine" },
+    { freq: 783.99, offset: 0.07, duration: 0.10, gain: 0.60, wave: "sine" },
+    { freq: 987.77, offset: 0.14, duration: 0.12, gain: 0.64, wave: "sine" },
+    { freq: 1318.5, offset: 0.22, duration: 0.28, gain: 0.72, wave: "sine" }
   ],
   age_child: [
-    { freq: 783.99, offset: 0, duration: 0.09, gain: 0.12, wave: "sine" },
-    { freq: 1046.5, offset: 0.08, duration: 0.12, gain: 0.13, wave: "sine" },
-    { freq: 1318.5, offset: 0.16, duration: 0.18, gain: 0.12, wave: "sine" }
+    { freq: 783.99, offset: 0, duration: 0.10, gain: 0.58, wave: "sine" },
+    { freq: 1046.5, offset: 0.08, duration: 0.13, gain: 0.64, wave: "sine" },
+    { freq: 1318.5, offset: 0.16, duration: 0.20, gain: 0.66, wave: "sine" }
   ],
   age_teen: [
-    { freq: 440, offset: 0, duration: 0.08, gain: 0.12, wave: "triangle" },
-    { freq: 587.33, offset: 0.08, duration: 0.1, gain: 0.13, wave: "triangle" },
-    { freq: 783.99, offset: 0.16, duration: 0.18, gain: 0.14, wave: "triangle" }
+    { freq: 440, offset: 0, duration: 0.09, gain: 0.58, wave: "triangle" },
+    { freq: 587.33, offset: 0.08, duration: 0.11, gain: 0.64, wave: "triangle" },
+    { freq: 783.99, offset: 0.16, duration: 0.20, gain: 0.70, wave: "triangle" }
   ],
   age_adult: [
-    { freq: 392, offset: 0, duration: 0.1, gain: 0.12, wave: "triangle" },
-    { freq: 493.88, offset: 0.09, duration: 0.18, gain: 0.13, wave: "triangle" }
+    { freq: 392, offset: 0, duration: 0.11, gain: 0.60, wave: "triangle" },
+    { freq: 493.88, offset: 0.09, duration: 0.20, gain: 0.68, wave: "triangle" }
   ],
   age_senior: [
-    { freq: 293.66, offset: 0, duration: 0.14, gain: 0.13, wave: "sine" },
-    { freq: 261.63, offset: 0.13, duration: 0.14, gain: 0.13, wave: "sine" },
-    { freq: 329.63, offset: 0.26, duration: 0.24, gain: 0.14, wave: "sine" }
+    { freq: 293.66, offset: 0, duration: 0.15, gain: 0.62, wave: "sine" },
+    { freq: 261.63, offset: 0.13, duration: 0.15, gain: 0.62, wave: "sine" },
+    { freq: 329.63, offset: 0.26, duration: 0.26, gain: 0.70, wave: "sine" }
   ],
   blank_slate_pair: [
-    { freq: 987.77, offset: 0, duration: 0.13, gain: 0.14, wave: "sine" }, // B5 ding
-    { freq: 1318.51, offset: 0.12, duration: 0.28, gain: 0.15, wave: "sine" } // E6 ding!
+    { freq: 987.77, offset: 0, duration: 0.14, gain: 0.66, wave: "sine" }, // B5 ding
+    { freq: 1318.51, offset: 0.12, duration: 0.30, gain: 0.74, wave: "sine" } // E6 ding!
   ]
 };
 
-function scheduleSynthNotes(pattern) {
+function scheduleSynthNotes(pattern, { isSting = false } = {}) {
   const ctx = getAudioContext();
   if (!ctx || !pattern) return;
 
   const trigger = () => {
     const startAt = ctx.currentTime + 0.015;
+    let outputNode = ctx.destination;
+    if (isSting && typeof ctx.createDynamicsCompressor === "function") {
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.setValueAtTime(-1.5, ctx.currentTime);
+      limiter.knee.setValueAtTime(3, ctx.currentTime);
+      limiter.ratio.setValueAtTime(16, ctx.currentTime);
+      limiter.attack.setValueAtTime(0.002, ctx.currentTime);
+      limiter.release.setValueAtTime(0.12, ctx.currentTime);
+      limiter.connect(ctx.destination);
+      outputNode = limiter;
+    }
+
     for (const note of pattern) {
       const osc = ctx.createOscillator();
       const env = ctx.createGain();
@@ -286,17 +384,77 @@ function scheduleSynthNotes(pattern) {
       env.gain.exponentialRampToValueAtTime(0.0001, tEnd);
 
       osc.connect(env);
-      env.connect(ctx.destination);
+      env.connect(outputNode);
       osc.start(t0);
       osc.stop(tEnd + 0.025);
     }
   };
 
-  if (ctx.state === "suspended") {
+  if (ctx.state === "suspended" || ctx.state === "interrupted") {
     ctx.resume().then(trigger).catch(() => {});
   } else {
     trigger();
   }
+}
+
+function playPcmSamplesLoud(pcm, sampleRate = 24000, preGainValue = 1.35) {
+  if (!pcm || pcm.length === 0) return false;
+  trySetPlaybackAudioSession();
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return playPcmViaFallbackAudioElement(pcm, sampleRate);
+  }
+
+  const fire = () => {
+    try {
+      const preGain = ctx.createGain();
+      preGain.gain.setValueAtTime(preGainValue, ctx.currentTime);
+
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.setValueAtTime(-1.5, ctx.currentTime);
+      limiter.knee.setValueAtTime(3, ctx.currentTime);
+      limiter.ratio.setValueAtTime(16, ctx.currentTime);
+      limiter.attack.setValueAtTime(0.002, ctx.currentTime);
+      limiter.release.setValueAtTime(0.12, ctx.currentTime);
+
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(1.0, ctx.currentTime);
+      preGain.connect(limiter);
+      limiter.connect(masterGain);
+      masterGain.connect(ctx.destination);
+
+      const audioBuffer = ctx.createBuffer(1, pcm.length, sampleRate);
+      if (typeof audioBuffer.copyToChannel === "function") {
+        audioBuffer.copyToChannel(pcm, 0);
+      } else {
+        audioBuffer.getChannelData(0).set(pcm);
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(preGain);
+      source.start(ctx.currentTime + 0.015);
+      return true;
+    } catch {
+      return playPcmViaFallbackAudioElement(pcm, sampleRate);
+    }
+  };
+
+  if (ctx.state === "suspended" || ctx.state === "interrupted") {
+    ctx
+      .resume()
+      .then(() => {
+        if (ctx.state === "running") {
+          fire();
+        } else {
+          playPcmViaFallbackAudioElement(pcm, sampleRate);
+        }
+      })
+      .catch(() => {
+        playPcmViaFallbackAudioElement(pcm, sampleRate);
+      });
+    return true;
+  }
+  return fire();
 }
 
 export function playRoomChime(kind) {
@@ -304,7 +462,12 @@ export function playRoomChime(kind) {
 }
 
 export function playGameSting(kind) {
-  scheduleSynthNotes(STING_PATTERNS[kind]);
+  const pcm = synthesizeGameStingSamples(kind, 24000);
+  if (pcm) {
+    return playPcmSamplesLoud(pcm, 24000, 1.35);
+  }
+  scheduleSynthNotes(STING_PATTERNS[kind], { isSting: true });
+  return Boolean(STING_PATTERNS[kind]);
 }
 
 export function ageBracketStingKey(age) {
@@ -621,11 +784,11 @@ function renderOrganicSegmentSamples(params, sr) {
     chestLp += chestAlpha * (sourceExcitation - chestLp);
 
     const tractMix =
-      0.40 * chestLp +
-      0.052 * f1Out +
-      0.022 * mouthOpen * f2Out +
-      0.008 * mouthOpen * f3Out +
-      0.18 * breathSignal;
+      0.32 * chestLp +
+      0.085 * f1Out +
+      0.044 * mouthOpen * f2Out +
+      0.018 * mouthOpen * f3Out +
+      0.16 * breathSignal;
 
     const attack = clamp01(u / 0.09);
     const release = clamp01((1 - u) / 0.18);
@@ -653,8 +816,8 @@ function renderOrganicSegmentSamples(params, sr) {
 
   const out = new Float32Array(wet.length);
   for (let i = 0; i < wet.length; i++) {
-    const norm = (wet[i] / peak) * 1.75;
-    out[i] = Math.tanh(norm) * 0.95;
+    const norm = (wet[i] / peak) * 3.1;
+    out[i] = Math.tanh(norm) * 0.99;
   }
   return out;
 }
@@ -725,45 +888,6 @@ export function playRandomPinkCowMoo({ forceVariant = null, haptics = true } = {
     triggerRoomHaptic("pink_cow_moo");
   }
 
-  const ctx = getAudioContext();
-  if (!ctx) {
-    return { played: false, variant, durationMs };
-  }
-
-  const fire = () => {
-    try {
-      const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-12, ctx.currentTime);
-      compressor.knee.setValueAtTime(16, ctx.currentTime);
-      compressor.ratio.setValueAtTime(4, ctx.currentTime);
-      compressor.attack.setValueAtTime(0.004, ctx.currentTime);
-      compressor.release.setValueAtTime(0.15, ctx.currentTime);
-
-      const masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.92, ctx.currentTime);
-      compressor.connect(masterGain);
-      masterGain.connect(ctx.destination);
-
-      const audioBuffer = ctx.createBuffer(1, pcm.length, bufferSr);
-      if (typeof audioBuffer.copyToChannel === "function") {
-        audioBuffer.copyToChannel(pcm, 0);
-      } else {
-        audioBuffer.getChannelData(0).set(pcm);
-      }
-      const source = ctx.createBufferSource();
-      source.buffer = audioBuffer;
-      source.connect(compressor);
-      source.start(ctx.currentTime + 0.02);
-    } catch {
-      // Ignore Web Audio graph error on restricted environments
-    }
-  };
-
-  if (ctx.state === "suspended") {
-    ctx.resume().then(fire).catch(() => {});
-  } else {
-    fire();
-  }
-
-  return { played: ctx.state !== "suspended", variant, durationMs };
+  const played = playPcmSamplesLoud(pcm, bufferSr, 1.55);
+  return { played, variant, durationMs };
 }

@@ -149,6 +149,7 @@ export function renderEmpireScreen(state) {
   const markedOffEntries = displayed.filter(({ entry }) => entry.isMarkedOff);
   const renderEntryButton = ({ entry, readOrder }) => {
     const showFake = entry.isFake && emp.showFakeHighlight;
+    const isSkipped = !entry.isMarkedOff && Boolean(emp.skippedIds?.has?.(entry.id));
     return `
       <button type="button" class="empire-entry ${showFake ? "fake" : ""} ${entry.isMarkedOff ? "marked" : ""}" data-emp-toggle="${escapeHtml(entry.id)}">
         <span style="color:${entry.isMarkedOff ? (showFake ? "var(--tertiary)" : "var(--secondary)") : showFake ? "var(--tertiary)" : "var(--muted)"}; display:inline-flex;">
@@ -156,7 +157,7 @@ export function renderEmpireScreen(state) {
         </span>
         <span style="width:26px; font-weight:700; font-size:13px; opacity:0.7;">${readOrder}.</span>
         <span class="empire-entry-name">${escapeHtml(entry.name)}</span>
-        ${showFake ? `<span class="pill tertiary-solid">FAKE</span>` : entry.isMarkedOff ? `<span class="pill">Out</span>` : ""}
+        ${showFake ? `<span class="pill tertiary-solid">FAKE</span>` : isSkipped ? `<span class="pill">Skipped</span>` : entry.isMarkedOff ? `<span class="pill">Out</span>` : ""}
       </button>
     `;
   };
@@ -187,6 +188,11 @@ export function renderEmpireScreen(state) {
             <button type="button" class="chip ${emp.showFakeHighlight ? "selected-tertiary" : ""}" id="emp-toggle-fake-color">
               ${emp.showFakeHighlight ? svg.eye : svg.eyeOff} <span>${emp.showFakeHighlight ? "Fake Color On" : "Fake Hidden"}</span>
             </button>
+            ${
+              remainingEntries.length >= 2
+                ? `<button type="button" class="chip" id="emp-skip-current">${svg.skipNext} <span>Skip Current</span></button>`
+                : ""
+            }
           </div>
         </div>
 
@@ -288,6 +294,7 @@ export function bindEmpireEvents(container, state, actions) {
     document.getElementById("emp-filter-all")?.addEventListener("click", () => actions.empireSetFilter("ALL"));
     document.getElementById("emp-filter-rem")?.addEventListener("click", () => actions.empireSetFilter("REMAINING"));
     document.getElementById("emp-toggle-fake-color")?.addEventListener("click", () => actions.empireToggleFakeHighlight());
+    document.getElementById("emp-skip-current")?.addEventListener("click", () => actions.empireSkipNextEntry());
     container.querySelectorAll("[data-emp-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => actions.empireToggleMarked(btn.getAttribute("data-emp-toggle")));
     });

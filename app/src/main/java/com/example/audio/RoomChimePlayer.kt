@@ -15,6 +15,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tanh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,11 +34,17 @@ enum class GameStingKind {
     IMPOSTER_ESCAPED,
     JUST_ONE_CANCEL,
     JUST_ONE_SPARKLE,
+    JUST_ONE_WRONG,
+    JUST_ONE_SKIP,
     AGE_CHILD,
     AGE_TEEN,
     AGE_ADULT,
     AGE_SENIOR,
-    BLANK_SLATE_PAIR
+    BLANK_SLATE_PAIR,
+    BLANK_SLATE_MATCH,
+    BLANK_SLATE_MISS,
+    HERD_WIN_ROUND,
+    GAME_OVER_FANFARE
 }
 
 object RoomChimePreferences {
@@ -177,7 +184,10 @@ class RoomChimePlayer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
-    private var activeTrack: AudioTrack? = null
+    private var activeChimeTrack: AudioTrack? = null
+
+    @Volatile
+    private var activeStingTrack: AudioTrack? = null
 
     fun play(type: RoomChimeType) {
         scope.launch {
@@ -201,59 +211,14 @@ class RoomChimePlayer {
                 )
             }
             val pcm = synthesizeChimePcm(notes)
-            playPcm(pcm)
+            playPcm(pcm, useMediaUsage = false)
         }
     }
 
     fun playGameSting(kind: GameStingKind) {
         scope.launch {
-            val notes = when (kind) {
-                GameStingKind.IMPOSTER_CAUGHT -> listOf(
-                    ChimeNote(523.25, 0.0, 0.10, 0.24),
-                    ChimeNote(659.25, 0.08, 0.10, 0.24),
-                    ChimeNote(783.99, 0.16, 0.12, 0.25),
-                    ChimeNote(1046.5, 0.25, 0.24, 0.28)
-                )
-                GameStingKind.IMPOSTER_ESCAPED -> listOf(
-                    ChimeNote(392.0, 0.0, 0.16, 0.24),
-                    ChimeNote(369.99, 0.15, 0.16, 0.24),
-                    ChimeNote(349.23, 0.30, 0.16, 0.24),
-                    ChimeNote(311.13, 0.45, 0.34, 0.26)
-                )
-                GameStingKind.JUST_ONE_CANCEL -> listOf(
-                    ChimeNote(210.0, 0.0, 0.12, 0.25),
-                    ChimeNote(155.0, 0.09, 0.20, 0.26)
-                )
-                GameStingKind.JUST_ONE_SPARKLE -> listOf(
-                    ChimeNote(659.25, 0.0, 0.10, 0.20),
-                    ChimeNote(783.99, 0.07, 0.10, 0.22),
-                    ChimeNote(987.77, 0.14, 0.11, 0.22),
-                    ChimeNote(1318.5, 0.21, 0.22, 0.24)
-                )
-                GameStingKind.AGE_CHILD -> listOf(
-                    ChimeNote(659.25, 0.0, 0.09, 0.22),
-                    ChimeNote(880.0, 0.08, 0.10, 0.24),
-                    ChimeNote(1046.5, 0.16, 0.16, 0.24)
-                )
-                GameStingKind.AGE_TEEN -> listOf(
-                    ChimeNote(587.33, 0.0, 0.09, 0.22),
-                    ChimeNote(880.0, 0.08, 0.16, 0.24)
-                )
-                GameStingKind.AGE_ADULT -> listOf(
-                    ChimeNote(440.0, 0.0, 0.11, 0.22),
-                    ChimeNote(554.37, 0.08, 0.18, 0.23)
-                )
-                GameStingKind.AGE_SENIOR -> listOf(
-                    ChimeNote(440.0, 0.0, 0.14, 0.22),
-                    ChimeNote(349.23, 0.12, 0.22, 0.24)
-                )
-                GameStingKind.BLANK_SLATE_PAIR -> listOf(
-                    ChimeNote(987.77, 0.0, 0.11, 0.22),
-                    ChimeNote(1318.5, 0.10, 0.22, 0.25)
-                )
-            }
-            val pcm = synthesizeChimePcm(notes)
-            playPcm(pcm)
+            val pcm = GameStingSynth.synthesize(kind, sampleRate = 24_000)
+            playPcm(pcm, useMediaUsage = true)
         }
     }
 
@@ -286,7 +251,12 @@ class RoomChimePlayer {
         }
     }
 
-    private fun synthesizeChimePcm(notes: List<ChimeNote>): ShortArray {
+    private fun synthesizeChimePcm(
+        notes: List<ChimeNote>,
+        gainScale: Double = 1.0,
+        decayRate: Double = 6.5,
+        softLimit: Boolean = false
+    ): ShortArray {
         val sampleRate = 24_000
         val totalSec = (notes.maxOfOrNull { it.startOffsetSec + it.durationSec } ?: 0.2) + 0.03
         val totalSamples = (totalSec * sampleRate).roundToInt().coerceAtLeast(1)
@@ -305,25 +275,34 @@ class RoomChimePlayer {
                 val softFundamental = sin(2.0 * PI * note.freqHz * t)
                 val wave = 0.65 * softFundamental + 0.35 * triangle
                 val attack = if (i < attackSamples) i.toDouble() / attackSamples else 1.0
-                val decay = exp(-6.5 * (i.toDouble() / noteSamples))
+                val decay = exp(-decayRate * (i.toDouble() / noteSamples))
                 mix[idx] += wave * note.amplitude * attack * decay
             }
         }
 
         return ShortArray(totalSamples) { i ->
-            val clamped = mix[i].coerceIn(-0.95, 0.95)
-            (clamped * Short.MAX_VALUE).roundToInt().toShort()
+            val shaped = if (softLimit) {
+                tanh(mix[i] * gainScale) * 0.98
+            } else {
+                (mix[i] * gainScale).coerceIn(-0.95, 0.95)
+            }
+            (shaped * Short.MAX_VALUE).roundToInt().toShort()
         }
     }
 
-    private fun playPcm(samples: ShortArray) {
-        stopActiveTrack()
+    private fun playPcm(samples: ShortArray, useMediaUsage: Boolean = false) {
+        stopTrack(isSting = useMediaUsage)
         val byteCount = samples.size * 2
+        val usage = if (useMediaUsage) {
+            AudioAttributes.USAGE_MEDIA
+        } else {
+            AudioAttributes.USAGE_ASSISTANCE_SONIFICATION
+        }
         val track = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setUsage(usage)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
                 )
@@ -344,13 +323,22 @@ class RoomChimePlayer {
             runCatching { track.release() }
             return
         }
-        activeTrack = track
+        if (useMediaUsage) {
+            runCatching { track.setVolume(AudioTrack.getMaxVolume()) }
+            activeStingTrack = track
+        } else {
+            activeChimeTrack = track
+        }
         runCatching { track.play() }
     }
 
-    private fun stopActiveTrack() {
-        val current = activeTrack
-        activeTrack = null
+    private fun stopTrack(isSting: Boolean) {
+        val current = if (isSting) activeStingTrack else activeChimeTrack
+        if (isSting) {
+            activeStingTrack = null
+        } else {
+            activeChimeTrack = null
+        }
         if (current != null) {
             runCatching {
                 if (current.playState == AudioTrack.PLAYSTATE_PLAYING) {
@@ -362,7 +350,8 @@ class RoomChimePlayer {
     }
 
     fun release() {
-        stopActiveTrack()
+        stopTrack(isSting = false)
+        stopTrack(isSting = true)
         scope.cancel()
     }
 }

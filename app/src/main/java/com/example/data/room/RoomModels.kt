@@ -88,6 +88,7 @@ data class JustOneRoomProjection(
     val chosenSlotNumber: Int?,
     val mysteryWord: String?,
     val mysteryCategory: String?,
+    val mysteryWordId: String? = null,
     val writerStatuses: List<JustOneRoomWriterStatus>,
     val myCluesSubmitted: Boolean,
     val myClues: List<String>,
@@ -102,7 +103,8 @@ data class JustOneRoomProjection(
 data class ActYourAgeRoomQuestionProgress(
     val playerId: String,
     val playerName: String,
-    val submitted: Boolean
+    val submitted: Boolean,
+    val skipped: Boolean = false
 )
 
 data class ActYourAgeRoomAskedQuestion(
@@ -111,7 +113,8 @@ data class ActYourAgeRoomAskedQuestion(
     val question: String,
     val category: String,
     val isMine: Boolean,
-    val isRead: Boolean
+    val isRead: Boolean,
+    val cardId: String? = null
 )
 
 data class ActYourAgeRoomGuessOutcome(
@@ -185,7 +188,8 @@ data class HerdMentalityRoomPlayer(
 data class HerdMentalityRoomSubmissionStatus(
     val playerId: String,
     val name: String,
-    val submitted: Boolean
+    val submitted: Boolean,
+    val skipped: Boolean = false
 )
 
 data class HerdMentalityRoomAnswerMember(
@@ -270,7 +274,8 @@ data class BlankSlateRoomPlayer(
 data class BlankSlateRoomSubmissionStatus(
     val playerId: String,
     val name: String,
-    val submitted: Boolean
+    val submitted: Boolean,
+    val skipped: Boolean = false
 )
 
 data class BlankSlateRoomAnswerMember(
@@ -348,7 +353,8 @@ data class ImposterRoomPlayerStatus(
     val isImposter: Boolean?,
     val wasAccused: Boolean,
     val voteCount: Int,
-    val voters: List<String>
+    val voters: List<String>,
+    val skipped: Boolean = false
 )
 
 data class ImposterRoomResult(
@@ -368,6 +374,7 @@ data class ImposterRoomProjection(
     val discussionSeconds: Int,
     val discussionEndsAtMs: Long?,
     val category: String,
+    val promptId: String? = null,
     val isMeImposter: Boolean?,
     val myWord: String?,
     val myQuestion: String?,

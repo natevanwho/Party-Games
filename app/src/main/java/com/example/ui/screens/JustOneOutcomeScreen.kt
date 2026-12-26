@@ -355,8 +355,13 @@ private fun RoundOutcomeContent(
     val chosenWord = activeState.currentCard?.chosenWord
 
     LaunchedEffect(activeState.cardNumberInGame, outcome) {
-        if (outcome == JustOneOutcome.CORRECT && RoomChimePreferences.isEnabled(context)) {
-            stingPlayer.playGameSting(GameStingKind.JUST_ONE_SPARKLE)
+        if (RoomChimePreferences.isEnabled(context)) {
+            val sting = when (outcome) {
+                JustOneOutcome.CORRECT -> GameStingKind.JUST_ONE_SPARKLE
+                JustOneOutcome.SKIPPED -> GameStingKind.JUST_ONE_SKIP
+                JustOneOutcome.WRONG -> GameStingKind.JUST_ONE_WRONG
+            }
+            stingPlayer.playGameSting(sting)
         }
     }
 
@@ -585,6 +590,16 @@ private fun GameOverContent(
         wonCount = activeState.wonCount,
         deckTotalCards = activeState.deckTotalCards
     )
+    val context = LocalContext.current
+    val stingPlayer = remember { RoomChimePlayer() }
+    DisposableEffect(Unit) {
+        onDispose { stingPlayer.release() }
+    }
+    LaunchedEffect(Unit) {
+        if (RoomChimePreferences.isEnabled(context)) {
+            stingPlayer.playGameSting(GameStingKind.GAME_OVER_FANFARE)
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         LazyColumn(

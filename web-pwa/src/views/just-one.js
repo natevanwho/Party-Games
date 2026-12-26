@@ -194,11 +194,20 @@ export function renderJustOneScreen(state) {
             }
             <div style="font-weight:750; font-size:17px;">Deck Length</div>
             <div class="flow-row">
-              <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS ? "selected-secondary" : ""}" data-jo-deck-mode="AUTO_13_OR_TWO_TURNS">Auto (13 · 2× if 8+)</button>
+              <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS ? "selected-secondary" : ""}" data-jo-deck-mode="AUTO_13_OR_TWO_TURNS">Auto (13 min · 1× if 14+)</button>
               <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.CLASSIC_13 ? "selected-secondary" : ""}" data-jo-deck-mode="CLASSIC_13">Classic 13</button>
+              <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.ONE_TURN_EACH ? "selected-secondary" : ""}" data-jo-deck-mode="ONE_TURN_EACH">1 Turn Each</button>
               <button type="button" class="chip ${jo.deckLengthMode === JustOneDeckLengthMode.TWO_TURNS_EACH ? "selected-secondary" : ""}" data-jo-deck-mode="TWO_TURNS_EACH">2 Turns Each</button>
             </div>
-            <div class="muted-text">${isOwnDevice ? "Deck adjusts automatically when all guests join." : `Active deck for ${jo.circlePlayers.length || 3} players: <strong>${deckSize} cards</strong>`}</div>
+            <div class="muted-text">${
+              isOwnDevice
+                ? "Deck adjusts automatically when all guests join (13-card minimum on Auto)."
+                : jo.deckLengthMode === JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS && (jo.circlePlayers.length || 3) >= 14
+                ? `${jo.circlePlayers.length} players seated → <strong>${deckSize} cards</strong> (1 turn each).`
+                : jo.deckLengthMode === JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS && (jo.circlePlayers.length || 3) > 7
+                ? `${jo.circlePlayers.length} players seated → <strong>${deckSize} cards</strong> (13-card minimum so everyone gets a turn).`
+                : `Active deck for ${jo.circlePlayers.length || 3} players: <strong>${deckSize} cards</strong>`
+            }</div>
           </div>
 
           <div class="card">
@@ -278,7 +287,10 @@ export function renderJustOneScreen(state) {
         <div class="screen-scroll">
           ${hud}
           <div class="card secondary-tint">
-            <span class="pill secondary">Guesser Picks Without Looking</span>
+            <div class="row-between">
+              <span class="pill secondary">Guesser Picks Without Looking</span>
+              <button type="button" class="btn btn-outline btn-sm" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
+            </div>
             <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)}, pick a number 1–5!</div>
             <div class="muted-text">Another player should hold the phone and tap the number chosen.</div>
           </div>
@@ -377,7 +389,10 @@ export function renderJustOneScreen(state) {
         <div class="screen-scroll with-sticky-footer">
           ${hud}
           <div class="card secondary-tint">
-            <span class="pill secondary">Guesser This Turn</span>
+            <div class="row-between">
+              <span class="pill secondary">Guesser This Turn</span>
+              <button type="button" class="btn btn-outline btn-sm" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
+            </div>
             <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)} is guessing this turn!</div>
             <div class="muted-text">A mystery word was assigned automatically—keep the screen hidden from ${escapeHtml(guesserName)} while each writer taps their name to enter ${jo.players.length === 3 ? "2 legal 1-word clues (official 3-player rule)" : "1 legal 1-word clue"} (no spaces, acronyms, or unnatural hyphenated words).</div>
           </div>
@@ -385,11 +400,18 @@ export function renderJustOneScreen(state) {
             ${jo.writerStatuses
               .map(
                 (w, idx) => `
-              <button type="button" class="list-row card clickable ${w.cluesSubmitted ? "low" : ""}" style="flex-direction:row; padding:12px 14px;" data-jo-writer="${w.seatIndex}">
-                <span class="order-badge secondary">${idx + 1}</span>
-                <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(w.name)}</span>
-                <span class="pill ${w.cluesSubmitted ? "secondary" : "primary"}">${w.cluesSubmitted ? "Submitted" : "Write Clue"}</span>
-              </button>
+              <div class="list-row card ${w.cluesSubmitted ? "low" : ""}" style="flex-direction:row; padding:10px 12px; gap:8px;">
+                <button type="button" style="display:flex; align-items:center; gap:10px; flex:1; background:none; border:none; padding:4px 0; cursor:pointer; color:inherit;" data-jo-writer="${w.seatIndex}">
+                  <span class="order-badge secondary">${idx + 1}</span>
+                  <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(w.name)}</span>
+                  <span class="pill ${w.cluesSubmitted ? "secondary" : "primary"}">${w.skipped ? "Skipped" : w.cluesSubmitted ? "Submitted" : "Write Clue"}</span>
+                </button>
+                ${
+                  !w.cluesSubmitted
+                    ? `<button type="button" class="btn btn-outline btn-sm" data-jo-skip-writer="${w.seatIndex}" style="min-height:40px; padding:4px 10px;">Skip</button>`
+                    : ""
+                }
+              </div>
             `
               )
               .join("")}
@@ -421,6 +443,7 @@ export function renderJustOneScreen(state) {
             <span class="pill secondary">Mystery Word</span>
             <div style="font-size:34px; font-weight:850; color:var(--secondary);">${escapeHtml(chosenWord?.word ?? "")}</div>
             <div class="muted-text">${escapeHtml(guesserName)} is guessing this turn! Keep hidden while writers write clues on paper${jo.players.length === 3 ? " (2 clues each for 3 players)" : ""}, cancel any matching ones, then tap Ready.</div>
+            <button type="button" class="btn btn-outline btn-sm" id="jo-skip-guesser" style="margin-top:8px;">${svg.skipNext} <span>Skip Guesser</span></button>
           </div>
         </div>
         <div class="sticky-footer">
@@ -446,8 +469,13 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
-          <div class="card low">
-            <div class="muted-text">Identical, plural, slight-misspelling, invalid, and hyphenated clues are auto-canceled. Tap any clue to cancel or restore it manually.</div>
+          <div class="card primary-tint" style="border:1.5px solid var(--primary); gap:6px;">
+            <span class="pill primary-solid" style="align-self:flex-start;">HOST ACTION REQUIRED</span>
+            <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
+              1. Tap any matching or invalid clue below to cancel or restore it<br>
+              2. Double-check auto-canceled duplicates &amp; spelling<br>
+              3. Tap <strong>&ldquo;Confirm &amp; Submit Clues to ${escapeHtml(guesserName)}&rdquo;</strong> below
+            </div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${jo.submittedClues
@@ -478,7 +506,7 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="jo-confirm-clues">
-            <span>Show ${surviving} Valid Clues to ${escapeHtml(guesserName)}</span> ${svg.forward}
+            <span>Confirm &amp; Submit ${surviving} Clues to ${escapeHtml(guesserName)}</span> ${svg.forward}
           </button>
         </div>
       </div>
@@ -741,14 +769,22 @@ export function bindJustOneEvents(container, state, actions) {
   }
 
   if (jo.phase === "PICK_NUMBER") {
+    document.getElementById("jo-skip-guesser")?.addEventListener("click", () => actions.joSkipGuesser());
     container.querySelectorAll("[data-jo-slot]").forEach((btn) => {
       btn.addEventListener("click", () => actions.joSelectSlot(Number(btn.getAttribute("data-jo-slot"))));
     });
   }
 
   if (jo.phase === "WRITE_CLUES") {
+    document.getElementById("jo-skip-guesser")?.addEventListener("click", () => actions.joSkipGuesser());
     container.querySelectorAll("[data-jo-writer]").forEach((btn) => {
       btn.addEventListener("click", () => actions.joOpenWriterClue(Number(btn.getAttribute("data-jo-writer"))));
+    });
+    container.querySelectorAll("[data-jo-skip-writer]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        actions.joSkipWriter(Number(btn.getAttribute("data-jo-skip-writer")));
+      });
     });
     document.getElementById("jo-to-review")?.addEventListener("click", () => actions.joProceedToReview());
   }
@@ -765,6 +801,7 @@ export function bindJustOneEvents(container, state, actions) {
   }
 
   if (jo.phase === "PAPER_REVEAL") {
+    document.getElementById("jo-skip-guesser")?.addEventListener("click", () => actions.joSkipGuesser());
     document.getElementById("jo-paper-to-guess")?.addEventListener("click", () => actions.joPaperToGuess());
   }
 

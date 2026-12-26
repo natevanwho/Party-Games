@@ -72,6 +72,7 @@ import {
   GROUPING_REMAINDER_MODES,
   SCORECARD_WIN_MODES,
   computeGroupSizePreview,
+  advanceScorecardToNextRound,
   evaluateScorecard,
   formatGroupsForSharing,
   generateShuffledGroups,
@@ -93,10 +94,13 @@ import {
   relayHttpToWsUrl
 } from "../src/room-client.js";
 import {
+  GAME_STING_KINDS,
   MOO_VOICE_VARIANTS,
   determineRoomChimeType,
+  encodeMonoPcmToWavBytes,
   isWebHapticsSupported,
   selectNextMooVariant,
+  synthesizeGameStingSamples,
   synthesizeOrganicMooSamples,
   triggerRoomHaptic
 } from "../src/room-chime.js";
@@ -195,11 +199,13 @@ test("imposter speaking order preserves exact seating from starter", () => {
   );
 });
 
-test("just one deck scales to 2 turns each for 8+ players and counts without penalty", () => {
+test("just one deck uses 1 turn each for large groups (min 13) and counts without penalty", () => {
   assert.equal(resolveJustOneDeckSize(7, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS), 13);
-  assert.equal(resolveJustOneDeckSize(8, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS), 16);
-  assert.equal(resolveJustOneDeckSize(10, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS), 20);
+  assert.equal(resolveJustOneDeckSize(8, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS), 13);
+  assert.equal(resolveJustOneDeckSize(10, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS), 13);
+  assert.equal(resolveJustOneDeckSize(14, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS), 14);
   assert.equal(resolveJustOneDeckSize(9, JustOneDeckLengthMode.CLASSIC_13), 13);
+  assert.equal(resolveJustOneDeckSize(9, JustOneDeckLengthMode.ONE_TURN_EACH), 9);
   assert.equal(resolveJustOneDeckSize(5, JustOneDeckLengthMode.TWO_TURNS_EACH), 10);
 
   const wrongStep = applyJustOneScoreStep(5, 8, JustOneOutcome.WRONG);
@@ -1113,7 +1119,8 @@ test("scorecard handles negative scores, highest/lowest target win rules, ties, 
     roundCount: 1,
     scores: {},
     targetScore: null,
-    winMode: SCORECARD_WIN_MODES.HIGHEST
+    winMode: SCORECARD_WIN_MODES.HIGHEST,
+    fillZerosOnNextRound: false
   });
 
   assert.equal(parseSignedScoreInput(" -15 "), -15);
@@ -1152,6 +1159,19 @@ test("scorecard handles negative scores, highest/lowest target win rules, ties, 
   assert.equal(evalOpen.gameOver, false);
   assert.deepEqual(evalOpen.winners, []);
   assert.deepEqual(evalOpen.leaders.map((l) => l.player.id), ["c"]);
+
+  const blankAdvance = advanceScorecardToNextRound(highState, false);
+  assert.equal(blankAdvance.state.roundCount, 4);
+  assert.equal(blankAdvance.filledCount, 0);
+  assert.equal(blankAdvance.state.scores.b[2], undefined);
+
+  const fillAdvance = advanceScorecardToNextRound(highState, true);
+  assert.equal(fillAdvance.state.roundCount, 4);
+  assert.equal(fillAdvance.filledCount, 2);
+  assert.equal(fillAdvance.state.scores.a[2], 20);
+  assert.equal(fillAdvance.state.scores.b[2], 0);
+  assert.equal(fillAdvance.state.scores.c[2], 0);
+  assert.equal(fillAdvance.state.scores.c[0], 15);
 });
 
 test("grouping tool parses names, handles size/count and balance/remainder splits, and persists defaults", async () => {
@@ -1191,6 +1211,42 @@ test("grouping tool parses names, handles size/count and balance/remainder split
   assert.deepEqual(new Set(groups.flat()), new Set(names));
   assert.ok(formatGroupsForSharing(groups).startsWith("Group 1:"));
 });
+
+test("procedural PCM game stings synthesize bounded audible audio and valid WAV bytes for iOS fallback", () => {
+  assert.ok(GAME_STING_KINDS.includes("imposter_caught"));
+  assert.ok(GAME_STING_KINDS.includes("imposter_escaped"));
+  assert.ok(GAME_STING_KINDS.includes("just_one_sparkle"));
+  assert.ok(GAME_STING_KINDS.includes("just_one_wrong"));
+  assert.ok(GAME_STING_KINDS.includes("just_one_skip"));
+  assert.ok(GAME_STING_KINDS.includes("herd_win_round"));
+  assert.ok(GAME_STING_KINDS.includes("blank_slate_pair"));
+  assert.ok(GAME_STING_KINDS.includes("game_over_fanfare"));
+
+  for (const kind of GAME_STING_KINDS) {
+    const pcm = synthesizeGameStingSamples(kind, 24000);
+    assert.ok(pcm instanceof Float32Array, `Expected Float32Array for ${kind}`);
+    assert.ok(pcm.length > 8000, `Expected audible duration for ${kind}`);
+    let sumSq = 0;
+    let peak = 0;
+    for (let i = 0; i < pcm.length; i++) {
+      const v = pcm[i];
+      assert.ok(Number.isFinite(v) && v >= -1 && v <= 1, `Out-of-range sample for ${kind}`);
+      sumSq += v * v;
+      if (Math.abs(v) > peak) peak = Math.abs(v);
+    }
+    const rms = Math.sqrt(sumSq / pcm.length);
+    assert.ok(peak > 0.85, `Expected punchy peak for ${kind}, got ${peak}`);
+    assert.ok(rms > 0.12, `Expected strong RMS for ${kind}, got ${rms}`);
+  }
+
+  const sample = synthesizeGameStingSamples("imposter_caught", 24000);
+  const wav = encodeMonoPcmToWavBytes(sample, 24000);
+  assert.equal(wav.length, 44 + sample.length * 2);
+  assert.equal(String.fromCharCode(wav[0], wav[1], wav[2], wav[3]), "RIFF");
+  assert.equal(String.fromCharCode(wav[8], wav[9], wav[10], wav[11]), "WAVE");
+  assert.equal(String.fromCharCode(wav[36], wav[37], wav[38], wav[39]), "data");
+});
+
 
 
 

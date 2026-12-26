@@ -553,7 +553,7 @@ fun JustOneSetupScreen(
                                 FilterChip(
                                     selected = setupState.deckLengthMode == JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS,
                                     onClick = { onSelectDeckLengthMode(JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS) },
-                                    label = { Text("Auto (13 / 2× if 8+)") },
+                                    label = { Text("Auto (13 min · 1× if 14+)") },
                                     modifier = Modifier.testTag("just_one_deck_auto")
                                 )
                                 FilterChip(
@@ -561,6 +561,12 @@ fun JustOneSetupScreen(
                                     onClick = { onSelectDeckLengthMode(JustOneDeckLengthMode.CLASSIC_13) },
                                     label = { Text("Classic 13") },
                                     modifier = Modifier.testTag("just_one_deck_classic")
+                                )
+                                FilterChip(
+                                    selected = setupState.deckLengthMode == JustOneDeckLengthMode.ONE_TURN_EACH,
+                                    onClick = { onSelectDeckLengthMode(JustOneDeckLengthMode.ONE_TURN_EACH) },
+                                    label = { Text("1 Turn Each") },
+                                    modifier = Modifier.testTag("just_one_deck_one_turn")
                                 )
                                 FilterChip(
                                     selected = setupState.deckLengthMode == JustOneDeckLengthMode.TWO_TURNS_EACH,
@@ -571,10 +577,15 @@ fun JustOneSetupScreen(
                             }
                             val deckNote = when {
                                 setupState.circlePlayers.size < 3 ->
-                                    "Uses 13 cards for 3–7 players, or 2 turns per player once 8+ are seated."
+                                    "Uses a 13-card minimum, scaling to 1 turn per player at 14+ seated."
+                                setupState.deckLengthMode == JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS &&
+                                    setupState.circlePlayers.size >= 14 ->
+                                    "${setupState.circlePlayers.size} players seated → $resolvedDeckSize cards (1 turn each)."
                                 setupState.deckLengthMode == JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS &&
                                     setupState.circlePlayers.size > 7 ->
-                                    "${setupState.circlePlayers.size} players seated → scaled to $resolvedDeckSize cards so everyone gets 2 turns."
+                                    "${setupState.circlePlayers.size} players seated → 13-card minimum so everyone gets a turn."
+                                setupState.deckLengthMode == JustOneDeckLengthMode.ONE_TURN_EACH ->
+                                    "${setupState.circlePlayers.size} players × 1 = $resolvedDeckSize cards (1 turn per person)."
                                 setupState.deckLengthMode == JustOneDeckLengthMode.TWO_TURNS_EACH ->
                                     "${setupState.circlePlayers.size} players × 2 = $resolvedDeckSize cards (2 turns per person)."
                                 else ->

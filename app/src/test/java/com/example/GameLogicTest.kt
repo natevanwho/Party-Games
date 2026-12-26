@@ -85,6 +85,7 @@ import com.example.data.model.GroupingToolState
 import com.example.data.model.ScorecardPlayer
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
+import com.example.data.model.advanceScorecardToNextRound
 import com.example.data.model.computeGroupSizePreview
 import com.example.data.model.evaluateScorecard
 import com.example.data.model.formatGroupsForSharing
@@ -406,13 +407,15 @@ class GameLogicTest {
     }
 
     @Test
-    fun `just one deck length scales to 2 turns per player for 8 plus players`() {
+    fun `just one deck length uses 1 turn per player for large groups with 13 minimum`() {
         assertEquals(13, resolveJustOneDeckSize(5, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
         assertEquals(13, resolveJustOneDeckSize(7, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
-        assertEquals(16, resolveJustOneDeckSize(8, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
-        assertEquals(20, resolveJustOneDeckSize(10, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
+        assertEquals(13, resolveJustOneDeckSize(8, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
+        assertEquals(13, resolveJustOneDeckSize(10, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
+        assertEquals(14, resolveJustOneDeckSize(14, JustOneDeckLengthMode.AUTO_13_OR_TWO_TURNS))
 
         assertEquals(13, resolveJustOneDeckSize(9, JustOneDeckLengthMode.CLASSIC_13))
+        assertEquals(9, resolveJustOneDeckSize(9, JustOneDeckLengthMode.ONE_TURN_EACH))
         assertEquals(6, resolveJustOneDeckSize(3, JustOneDeckLengthMode.TWO_TURNS_EACH))
         assertEquals(14, resolveJustOneDeckSize(7, JustOneDeckLengthMode.TWO_TURNS_EACH))
         assertEquals(18, resolveJustOneDeckSize(9, JustOneDeckLengthMode.TWO_TURNS_EACH))
@@ -1577,6 +1580,18 @@ class GameLogicTest {
         assertFalse(evalOpen.gameOver)
         assertTrue(evalOpen.winners.isEmpty())
         assertEquals(listOf("c"), evalOpen.leaders.map { it.player.id })
+
+        val (blankNext, blankFilled) = advanceScorecardToNextRound(stateHigh, fillBlanksWithZero = false)
+        assertEquals(4, blankNext.roundCount)
+        assertEquals(0, blankFilled)
+        assertNull(blankNext.scores["b"]?.get(2))
+
+        val (filledNext, filledCount) = advanceScorecardToNextRound(stateHigh, fillBlanksWithZero = true)
+        assertEquals(4, filledNext.roundCount)
+        assertEquals(2, filledCount)
+        assertEquals(20, filledNext.scores["a"]?.get(2))
+        assertEquals(0, filledNext.scores["b"]?.get(2))
+        assertEquals(0, filledNext.scores["c"]?.get(2))
     }
 
     @Test

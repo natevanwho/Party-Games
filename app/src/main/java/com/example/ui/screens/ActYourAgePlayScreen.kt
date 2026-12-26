@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
@@ -100,9 +101,11 @@ private const val AYA_HOLD_TO_REVEAL_MS = 260
 fun ActYourAgePlayScreen(
     roundState: ActYourAgeRoundState,
     onReadyForQuestions: () -> Unit,
+    onSkipActor: () -> Unit,
     onOpenGuesserHand: () -> Unit,
     onSelectQuestionCard: (String) -> Unit,
     onConfirmQuestionAsked: () -> Unit,
+    onSkipActiveGuesser: () -> Unit,
     onToggleReadoutChecked: (String) -> Unit,
     onStartGuessing: () -> Unit,
     onOpenGuesserInput: () -> Unit,
@@ -208,7 +211,8 @@ fun ActYourAgePlayScreen(
                         turnKey = roundState.currentTurnIndex,
                         actorName = roundState.actorPlayer?.name.orEmpty(),
                         secretAge = roundState.currentSecretAge,
-                        onReadyForQuestions = onReadyForQuestions
+                        onReadyForQuestions = onReadyForQuestions,
+                        onSkipActor = onSkipActor
                     )
                     ActYourAgePhase.QUESTION_HANDOFF -> GuesserHandoffView(
                         badgeText = "Secret Pick ${roundState.questionQueueIndex + 1} of ${roundState.questionQueueIds.size}",
@@ -218,6 +222,7 @@ fun ActYourAgePlayScreen(
                         buttonText = "View My 5 Question Cards",
                         askedQuestions = emptyList(),
                         onContinue = onOpenGuesserHand,
+                        onSkipPlayer = onSkipActiveGuesser,
                         buttonTag = "aya_open_hand_button"
                     )
                     ActYourAgePhase.QUESTION_PICK -> QuestionHandPickerView(
@@ -228,7 +233,8 @@ fun ActYourAgePlayScreen(
                         selectedCardId = roundState.selectedQuestionCardId,
                         drawPileRemaining = roundState.drawPile.size,
                         onSelectCard = onSelectQuestionCard,
-                        onConfirmAsked = onConfirmQuestionAsked
+                        onConfirmAsked = onConfirmQuestionAsked,
+                        onSkipPlayer = onSkipActiveGuesser
                     )
                     ActYourAgePhase.QUESTION_READOUT -> QuestionReadoutView(
                         actorName = roundState.actorPlayer?.name.orEmpty(),
@@ -245,6 +251,7 @@ fun ActYourAgePlayScreen(
                         buttonText = "Enter Secret Age Guess",
                         askedQuestions = roundState.askedQuestionsThisTurn,
                         onContinue = onOpenGuesserInput,
+                        onSkipPlayer = onSkipActiveGuesser,
                         buttonTag = "aya_open_guess_button"
                     )
                     ActYourAgePhase.GUESS_INPUT -> SecretAgeGuessView(
@@ -256,7 +263,8 @@ fun ActYourAgePlayScreen(
                         onBackspace = onBackspaceDigit,
                         onClear = onClearGuess,
                         onNudge = onNudgeGuess,
-                        onSubmit = onSubmitGuess
+                        onSubmit = onSubmitGuess,
+                        onSkipPlayer = onSkipActiveGuesser
                     )
                     else -> Unit
                 }
@@ -270,7 +278,8 @@ private fun ActorAgeRevealView(
     turnKey: Int,
     actorName: String,
     secretAge: Int,
-    onReadyForQuestions: () -> Unit
+    onReadyForQuestions: () -> Unit,
+    onSkipActor: () -> Unit
 ) {
     var isPressing by remember(turnKey) { mutableStateOf(false) }
     var isRevealed by remember(turnKey) { mutableStateOf(false) }
@@ -505,7 +514,21 @@ private fun ActorAgeRevealView(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        TextButton(
+            onClick = onSkipActor,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("aya_skip_actor_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Skip Actor (This Round)")
+        }
+        Spacer(modifier = Modifier.height(6.dp))
     }
 }
 
@@ -518,6 +541,7 @@ private fun GuesserHandoffView(
     buttonText: String,
     askedQuestions: List<ActYourAgeAskedLog>,
     onContinue: () -> Unit,
+    onSkipPlayer: () -> Unit,
     buttonTag: String
 ) {
     var showRecap by remember(targetPlayerName, askedQuestions.size) { mutableStateOf(false) }
@@ -640,7 +664,21 @@ private fun GuesserHandoffView(
             testTag = buttonTag,
             compact = true
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        TextButton(
+            onClick = onSkipPlayer,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("aya_skip_player_handoff_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Skip Player (This Round)")
+        }
+        Spacer(modifier = Modifier.height(6.dp))
     }
 }
 
@@ -653,7 +691,8 @@ private fun QuestionHandPickerView(
     selectedCardId: String?,
     drawPileRemaining: Int,
     onSelectCard: (String) -> Unit,
-    onConfirmAsked: () -> Unit
+    onConfirmAsked: () -> Unit,
+    onSkipPlayer: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -800,6 +839,21 @@ private fun QuestionHandPickerView(
                         },
                         style = MaterialTheme.typography.titleMedium
                     )
+                }
+                TextButton(
+                    onClick = onSkipPlayer,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .minimumInteractiveComponentSize()
+                        .testTag("aya_skip_player_question_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Skip Player (This Round)")
                 }
             }
         }
@@ -969,7 +1023,8 @@ private fun SecretAgeGuessView(
     onBackspace: () -> Unit,
     onClear: () -> Unit,
     onNudge: (Int) -> Unit,
-    onSubmit: () -> Unit
+    onSubmit: () -> Unit,
+    onSkipPlayer: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -1150,7 +1205,21 @@ private fun SecretAgeGuessView(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        TextButton(
+            onClick = onSkipPlayer,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("aya_skip_player_guess_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Skip Player (This Round)")
+        }
+        Spacer(modifier = Modifier.height(6.dp))
     }
 }
 

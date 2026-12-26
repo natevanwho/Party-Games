@@ -75,7 +75,8 @@ data class PlayerRole(
     val circleIndex: Int,
     val isImposter: Boolean,
     val hasViewedRole: Boolean = false,
-    val submittedAnswer: String = ""
+    val submittedAnswer: String = "",
+    val skippedThisRound: Boolean = false
 )
 
 sealed interface SelectedPrompt {

@@ -23,7 +23,8 @@ data class EmpireUiState(
     val inputError: String? = null,
     val shuffledEntries: List<EmpireEntry> = emptyList(),
     val boardFilter: EmpireBoardFilter = EmpireBoardFilter.ALL,
-    val showFakeHighlight: Boolean = true
+    val showFakeHighlight: Boolean = true,
+    val skippedEntryIds: Set<String> = emptySet()
 ) {
     val canProceedToFakeNames: Boolean
         get() = realNames.size >= MIN_EMPIRE_PLAYER_NAMES
@@ -166,22 +167,40 @@ class EmpireViewModel : ViewModel() {
                 shuffledEntries = entries,
                 boardFilter = EmpireBoardFilter.ALL,
                 showFakeHighlight = true,
+                skippedEntryIds = emptySet(),
                 inputError = null
             )
         }
         return true
     }
 
+    fun skipCurrentEntry() {
+        _uiState.update { state ->
+            val remaining = state.shuffledEntries.filter { !it.isMarkedOff }
+            if (remaining.size < 2) return@update state
+            val current = remaining.first()
+            val rotatedRemaining = remaining.drop(1) + current
+            val markedOff = state.shuffledEntries.filter { it.isMarkedOff }
+            state.copy(
+                shuffledEntries = rotatedRemaining + markedOff,
+                skippedEntryIds = state.skippedEntryIds + current.id
+            )
+        }
+    }
+
     fun toggleEntryMarkedOff(entryId: String) {
         _uiState.update { state ->
-            state.copy(
-                shuffledEntries = state.shuffledEntries.map { entry ->
-                    if (entry.id == entryId) {
-                        entry.copy(isMarkedOff = !entry.isMarkedOff)
-                    } else {
-                        entry
-                    }
+            val nextEntries = state.shuffledEntries.map { entry ->
+                if (entry.id == entryId) {
+                    entry.copy(isMarkedOff = !entry.isMarkedOff)
+                } else {
+                    entry
                 }
+            }
+            val nowMarkedOff = nextEntries.firstOrNull { it.id == entryId }?.isMarkedOff == true
+            state.copy(
+                shuffledEntries = nextEntries,
+                skippedEntryIds = if (nowMarkedOff) state.skippedEntryIds - entryId else state.skippedEntryIds
             )
         }
     }

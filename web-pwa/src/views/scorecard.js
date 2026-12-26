@@ -321,16 +321,44 @@ export function renderScorecardScreen(state) {
             Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores.
           </div>
 
-          <div class="row-gap">
-            <button type="button" class="btn btn-primary flex-1" id="sc-add-round-btn">
-              ${svg.add} <span>Add Round ${sc.roundCount + 1}</span>
-            </button>
-            ${
-              sc.roundCount > 1
-                ? `<button type="button" class="btn btn-outline" id="sc-remove-round-btn">${svg.minus} <span>R${sc.roundCount}</span></button>`
-                : ""
-            }
-          </div>
+          ${(() => {
+            const currentRoundIdx = Math.max(0, (sc.roundCount || 1) - 1);
+            const blanksInCurrent = sc.players.filter(
+              (p) => typeof sc.scores?.[p.id]?.[currentRoundIdx] !== "number"
+            ).length;
+            const fillZeros = Boolean(sc.fillZerosOnNextRound);
+            const nextBtnLabel =
+              fillZeros && blanksInCurrent > 0
+                ? `Next Round (Fill ${blanksInCurrent} with 0)`
+                : fillZeros
+                  ? `Next Round (R${sc.roundCount + 1})`
+                  : `Add Round ${sc.roundCount + 1}`;
+            return `
+              <label class="card low row-between" for="sc-fill-zeros-toggle" style="padding:10px 14px; cursor:pointer; gap:12px;">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-size:14px; font-weight:700;">Fill blanks with 0 on Next Round</div>
+                  <div class="muted-text" style="font-size:12px;">Blank cells in R${sc.roundCount} become 0 when advancing</div>
+                </div>
+                <input
+                  type="checkbox"
+                  id="sc-fill-zeros-toggle"
+                  class="sc-switch-input"
+                  ${fillZeros ? "checked" : ""}
+                />
+              </label>
+
+              <div class="row-gap">
+                <button type="button" class="btn btn-primary flex-1" id="sc-add-round-btn">
+                  ${svg.add} <span>${nextBtnLabel}</span>
+                </button>
+                ${
+                  sc.roundCount > 1
+                    ? `<button type="button" class="btn btn-outline" id="sc-remove-round-btn">${svg.minus} <span>R${sc.roundCount}</span></button>`
+                    : ""
+                }
+              </div>
+            `;
+          })()}
         `
         }
       </div>
@@ -338,15 +366,24 @@ export function renderScorecardScreen(state) {
   `;
 }
 
-function openScoreEntryModal(state, actions, playerIdx, roundIdx) {
-  const sc = state.persisted.scorecardState;
-  const player = sc?.players?.[playerIdx];
-  if (!player) return;
-  const initialVal = typeof sc.scores?.[player.id]?.[roundIdx] === "number" ? sc.scores[player.id][roundIdx] : null;
-  const hasNext = playerIdx < sc.players.length - 1;
+function openScoreEntryModal(state, actions, initialPlayerIdx, roundIdx) {
+  let activePlayerIdx = initialPlayerIdx;
+  const sc0 = state.persisted.scorecardState;
+  const firstPlayer = sc0?.players?.[activePlayerIdx];
+  if (!firstPlayer) return;
+
+  const getPlayer = () => state.persisted.scorecardState?.players?.[activePlayerIdx] ?? null;
+  const getInitialVal = (player) => {
+    const sc = state.persisted.scorecardState;
+    return player && typeof sc?.scores?.[player.id]?.[roundIdx] === "number"
+      ? sc.scores[player.id][roundIdx]
+      : null;
+  };
+  const firstVal = getInitialVal(firstPlayer);
+  const firstHasNext = activePlayerIdx < (sc0.players.length - 1);
 
   showModal({
-    title: player.name,
+    title: firstPlayer.name,
     badgeHtml: `<span class="pill">Round ${roundIdx + 1}</span>`,
     bodyHtml: `
       <div style="display:flex; flex-direction:column; gap:12px;">
@@ -354,43 +391,81 @@ function openScoreEntryModal(state, actions, playerIdx, roundIdx) {
           <input
             type="text"
             inputmode="numeric"
+            enterkeyhint="${firstHasNext ? "next" : "done"}"
+            autofocus
             class="text-input"
             id="sc-entry-input"
             placeholder="0 (or -5)"
-            value="${initialVal !== null ? escapeHtml(initialVal) : ""}"
+            value="${firstVal !== null ? escapeHtml(firstVal) : ""}"
             style="font-size:20px; font-weight:750; font-variant-numeric:tabular-nums;"
           />
           <button type="button" class="btn btn-outline" id="sc-entry-sign-btn" style="min-width:64px; font-weight:800;">+/−</button>
         </div>
 
-        ${
-          hasNext
-            ? `<button type="button" class="btn btn-outline full" id="sc-entry-next-btn">Save &amp; Next Player ${svg.forward}</button>`
-            : ""
-        }
+        <button type="button" class="btn btn-outline full" id="sc-entry-next-btn" style="${firstHasNext ? "" : "display:none;"}">Save &amp; Next Player ${svg.forward}</button>
       </div>
     `,
     actionsHtml: `
-      ${
-        initialVal !== null
-          ? `<button type="button" class="btn btn-outline" id="sc-entry-clear-btn" style="color:var(--danger);">Clear</button>`
-          : ""
-      }
+      <button type="button" class="btn btn-outline" id="sc-entry-clear-btn" style="color:var(--danger); ${firstVal !== null ? "" : "display:none;"}">Clear</button>
       <button type="button" class="btn btn-outline flex-1" id="sc-entry-cancel-btn">Cancel</button>
       <button type="button" class="btn btn-primary flex-1" id="sc-entry-save-btn">Save</button>
     `,
     onMount: (root) => {
       const input = root.querySelector("#sc-entry-input");
-      setTimeout(() => {
-        input?.focus();
-        input?.select?.();
-      }, 40);
+      const titleEl = root.querySelector("h2");
+      const nextBtn = root.querySelector("#sc-entry-next-btn");
+      const clearBtn = root.querySelector("#sc-entry-clear-btn");
+
+      const focusInputNow = () => {
+        if (!input) return;
+        try {
+          input.focus({ preventScroll: true });
+        } catch {
+          input.focus();
+        }
+        try {
+          input.setSelectionRange(0, input.value.length);
+        } catch {
+          input.select?.();
+        }
+      };
+
+      // Focus synchronously inside the tap handler so iOS Safari / Android Chrome open the keyboard right away.
+      focusInputNow();
+
+      const syncModalForPlayer = () => {
+        const sc = state.persisted.scorecardState;
+        const player = getPlayer();
+        if (!player) {
+          closeModal();
+          return;
+        }
+        const val = getInitialVal(player);
+        const hasNext = activePlayerIdx < sc.players.length - 1;
+        if (titleEl) titleEl.textContent = player.name;
+        if (input) {
+          input.value = val !== null ? String(val) : "";
+          input.setAttribute("enterkeyhint", hasNext ? "next" : "done");
+        }
+        if (nextBtn) nextBtn.style.display = hasNext ? "" : "none";
+        if (clearBtn) clearBtn.style.display = val !== null ? "" : "none";
+        // Keep focus on the existing input so the keyboard stays open across players.
+        focusInputNow();
+      };
 
       const commit = (goNext) => {
+        const sc = state.persisted.scorecardState;
+        const player = getPlayer();
+        if (!player) {
+          closeModal();
+          return;
+        }
+        const hasNext = activePlayerIdx < sc.players.length - 1;
         const parsed = parseSignedScoreInput(input?.value ?? "");
         actions.scorecardSetScore(player.id, roundIdx, parsed);
         if (goNext && hasNext) {
-          openScoreEntryModal(state, actions, playerIdx + 1, roundIdx);
+          activePlayerIdx += 1;
+          syncModalForPlayer();
         } else {
           closeModal();
         }
@@ -403,22 +478,25 @@ function openScoreEntryModal(state, actions, playerIdx, roundIdx) {
         else if (t.startsWith("+")) input.value = `-${t.slice(1)}`;
         else if (!t) input.value = "-";
         else input.value = `-${t}`;
-        input.focus();
+        focusInputNow();
       });
 
       input?.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          commit(false);
+          const sc = state.persisted.scorecardState;
+          const hasNext = activePlayerIdx < (sc?.players?.length ?? 0) - 1;
+          commit(hasNext);
         }
       });
-      root.querySelector("#sc-entry-clear-btn")?.addEventListener("click", () => {
-        actions.scorecardSetScore(player.id, roundIdx, null);
+      clearBtn?.addEventListener("click", () => {
+        const player = getPlayer();
+        if (player) actions.scorecardSetScore(player.id, roundIdx, null);
         closeModal();
       });
       root.querySelector("#sc-entry-cancel-btn")?.addEventListener("click", closeModal);
       root.querySelector("#sc-entry-save-btn")?.addEventListener("click", () => commit(false));
-      root.querySelector("#sc-entry-next-btn")?.addEventListener("click", () => commit(true));
+      nextBtn?.addEventListener("click", () => commit(true));
     }
   });
 }
@@ -640,9 +718,19 @@ export function bindScorecardEvents(container, state, actions) {
     actions.scorecardSetTargetFromText("", true);
   });
 
+  container.querySelector("#sc-fill-zeros-toggle")?.addEventListener("change", (e) => {
+    actions.scorecardSetFillZerosOnNextRound(Boolean(e.target.checked));
+  });
+
   container.querySelector("#sc-add-round-btn")?.addEventListener("click", () => {
-    const newCount = actions.scorecardAddRound();
-    showToast(`Added Round ${newCount}`);
+    const result = actions.scorecardAddRound();
+    const roundNum = typeof result === "object" ? result.roundCount : result;
+    const filled = typeof result === "object" ? result.filledCount : 0;
+    if (filled > 0) {
+      showToast(`Filled ${filled} ${filled === 1 ? "blank" : "blanks"} with 0 · Round ${roundNum}`);
+    } else {
+      showToast(`Added Round ${roundNum}`);
+    }
     setTimeout(() => {
       const wrap = document.getElementById("sc-table-wrap");
       if (wrap) wrap.scrollLeft = wrap.scrollWidth;

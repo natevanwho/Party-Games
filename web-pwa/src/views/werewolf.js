@@ -771,6 +771,9 @@ export function renderWerewolfScreen(state) {
             <div class="night-muted">Confirm you are ${escapeHtml(player?.name ?? "")} so nobody else peeks</div>
             <div class="hold-progress-bar" id="onuw-night-hold-bar" style="width:0%;"></div>
           </div>
+          <button type="button" class="night-btn" id="onuw-skip-night-player" style="width:100%; min-height:48px; color:#B3AEBF;">
+            ${svg.skipNext} <span>Skip ${escapeHtml(player?.name ?? "Player")} (This Turn)</span>
+          </button>
         </div>
       `;
     } else if (onuw.phase === "NIGHT_PASS_TURN") {
@@ -837,15 +840,20 @@ export function renderWerewolfScreen(state) {
 
         stickyFooterHtml = `
           <div style="padding:12px 20px calc(16px + var(--safe-bottom)); border-top:1px solid #3C3849; background:#23212C; width:100%;">
-            <button
-              type="button"
-              class="btn full"
-              id="onuw-night-confirm-pass"
-              style="background:#BDB5F4; color:#191820;"
-              ${completed ? "" : "disabled"}
-            >
-              ${svg.eyeOff} <span>${escapeHtml(footerLabel)}</span>
-            </button>
+            <div class="sticky-footer-row">
+              <button type="button" class="night-btn" id="onuw-skip-night-player" style="min-height:48px; color:#B3AEBF;">
+                ${svg.skipNext} <span>Skip Turn</span>
+              </button>
+              <button
+                type="button"
+                class="btn flex-1"
+                id="onuw-night-confirm-pass"
+                style="background:#BDB5F4; color:#191820;"
+                ${completed ? "" : "disabled"}
+              >
+                ${svg.eyeOff} <span>${escapeHtml(footerLabel)}</span>
+              </button>
+            </div>
           </div>
         `;
       }
@@ -914,6 +922,9 @@ export function renderWerewolfScreen(state) {
                 <div class="muted-text" style="font-size:12px;">Keep holding for a moment so nobody else sees</div>
                 <div class="hold-progress-bar" id="onuw-tap-reveal-bar" style="width:0%;"></div>
               </div>
+              <button type="button" class="btn btn-outline full" id="onuw-skip-reveal-player">
+                ${svg.skipNext} <span>Skip ${escapeHtml(player.name)} (Keep in Game)</span>
+              </button>
             </div>
           </div>
         `;
@@ -933,6 +944,9 @@ export function renderWerewolfScreen(state) {
               <div style="font-size:15px; line-height:1.45;">${escapeHtml(role.summary)}</div>
               <button type="button" class="btn btn-primary full" id="onuw-confirm-reveal" style="margin-top:6px;">
                 ${svg.eyeOff} <span>${escapeHtml(nextLabel)}</span>
+              </button>
+              <button type="button" class="btn btn-outline full" id="onuw-skip-reveal-player">
+                ${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span>
               </button>
             </div>
           </div>
@@ -1017,6 +1031,9 @@ export function renderWerewolfScreen(state) {
             <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(voter?.name ?? "")} before voting</div>
             <div class="hold-progress-bar" id="onuw-open-ballot-bar" style="width:0%;"></div>
           </div>
+          <button type="button" class="btn btn-outline full" id="onuw-skip-voter">
+            ${svg.skipNext} <span>Skip ${escapeHtml(voter?.name ?? "Voter")}</span>
+          </button>
         </div>
       </div>
     `;
@@ -1046,9 +1063,12 @@ export function renderWerewolfScreen(state) {
           .join("")}
       </div>
       <div class="sticky-footer">
-        <button type="button" class="btn btn-tertiary full" id="onuw-lock-vote" ${onuw.selectedVoteTargetId ? "" : "disabled"}>
-          ${escapeHtml(nextLabel)}
-        </button>
+        <div class="sticky-footer-row">
+          <button type="button" class="btn btn-outline" id="onuw-skip-voter">${svg.skipNext} <span>Skip</span></button>
+          <button type="button" class="btn btn-tertiary flex-1" id="onuw-lock-vote" ${onuw.selectedVoteTargetId ? "" : "disabled"}>
+            ${escapeHtml(nextLabel)}
+          </button>
+        </div>
       </div>
     `;
   } else if (onuw.phase === "RESULTS" && onuw.resultSummary) {
@@ -1272,8 +1292,10 @@ export function bindWerewolfEvents(container, state, actions) {
       document.getElementById("onuw-tap-reveal-bar"),
       actions.onuwRevealActiveRole
     );
+    document.getElementById("onuw-skip-reveal-player")?.addEventListener("click", actions.onuwSkipRevealPlayer);
   } else if (onuw.phase === "ROLE_REVEAL_CARD") {
     document.getElementById("onuw-confirm-reveal")?.addEventListener("click", actions.onuwConfirmRoleAndPass);
+    document.getElementById("onuw-skip-reveal-player")?.addEventListener("click", actions.onuwSkipRevealPlayer);
   } else if (onuw.phase === "NIGHT_READY") {
     document.getElementById("onuw-begin-night")?.addEventListener("click", actions.onuwBeginNight);
   } else if (
@@ -1288,6 +1310,7 @@ export function bindWerewolfEvents(container, state, actions) {
       document.getElementById("onuw-night-hold-bar"),
       actions.onuwOpenNightTurn
     );
+    document.getElementById("onuw-skip-night-player")?.addEventListener("click", actions.onuwSkipNightTurnPlayer);
   } else if (onuw.phase === "NIGHT_PASS_TURN") {
     container.querySelectorAll("[data-onuw-wolf-center]").forEach((btn) => {
       btn.addEventListener("click", () =>
@@ -1330,6 +1353,7 @@ export function bindWerewolfEvents(container, state, actions) {
     document
       .getElementById("onuw-night-confirm-pass")
       ?.addEventListener("click", actions.onuwConfirmNightTurnAndPass);
+    document.getElementById("onuw-skip-night-player")?.addEventListener("click", actions.onuwSkipNightTurnPlayer);
   } else if (onuw.phase === "DAY_DISCUSSION") {
     document.getElementById("onuw-day-timer-toggle")?.addEventListener("click", actions.onuwToggleDayTimer);
     document.getElementById("onuw-day-timer-reset")?.addEventListener("click", actions.onuwResetDayTimer);
@@ -1341,12 +1365,14 @@ export function bindWerewolfEvents(container, state, actions) {
       document.getElementById("onuw-open-ballot-bar"),
       actions.onuwOpenBallot
     );
+    document.getElementById("onuw-skip-voter")?.addEventListener("click", actions.onuwSkipVoter);
   } else if (onuw.phase === "VOTE_PICK") {
     container.querySelectorAll("[data-onuw-vote-target]").forEach((btn) => {
       btn.addEventListener("click", () =>
         actions.onuwSelectVoteTarget(btn.getAttribute("data-onuw-vote-target"))
       );
     });
+    document.getElementById("onuw-skip-voter")?.addEventListener("click", actions.onuwSkipVoter);
     document.getElementById("onuw-lock-vote")?.addEventListener("click", actions.onuwLockVote);
   } else if (onuw.phase === "RESULTS") {
     document.getElementById("onuw-play-again")?.addEventListener("click", actions.onuwStartGame);

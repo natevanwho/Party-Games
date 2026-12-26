@@ -29,18 +29,14 @@ import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.HowToVote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,12 +66,12 @@ import com.example.ui.theme.DarkButtercreamContainer
 import com.example.ui.theme.DarkInkText
 import com.example.ui.theme.OnButtercreamContainer
 import com.example.ui.viewmodel.ActiveRoundState
-import java.util.Locale
 
 @Composable
 fun SpeakingOrderScreen(
     roundState: ActiveRoundState,
     onRerollStarter: () -> Unit,
+    onToggleSkipPlayer: (String) -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onToggleRevealQuestion: () -> Unit,
@@ -217,7 +214,7 @@ fun SpeakingOrderScreen(
                                     color = starterFg
                                 )
                                 val modeHint = if (roundState.selectedPrompt is SelectedPrompt.Word) {
-                                    "Gives the first clue about \"${roundState.selectedPrompt.category}\", then continue around the circle."
+                                    "Gives the first clue, then continue around the circle."
                                 } else {
                                     "Start reading answers aloud with ${starter.name}, then go around the circle!"
                                 }
@@ -226,69 +223,30 @@ fun SpeakingOrderScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = starterFg.copy(alpha = 0.88f)
                                 )
-                            }
-                        }
-                    }
-                }
-
-                // Optional Discussion Timer
-                if (roundState.timerTotalSeconds > 0) {
-                    item {
-                        PastelCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Timer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = formatSeconds(roundState.timerRemainingSeconds),
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = if (roundState.timerRemainingSeconds == 0) {
-                                                "Time's up!"
-                                            } else {
-                                                "Discussion timer"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
-                                        onClick = onToggleTimer,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.testTag("timer_toggle_button")
+                                if (roundState.selectedPrompt is SelectedPrompt.Word) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(
-                                            imageVector = if (roundState.isTimerRunning) {
-                                                Icons.Rounded.Pause
-                                            } else {
-                                                Icons.Rounded.PlayArrow
-                                            },
-                                            contentDescription = if (roundState.isTimerRunning) "Pause" else "Start"
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = onResetTimer,
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Refresh,
-                                            contentDescription = "Reset timer"
-                                        )
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "CATEGORY",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = roundState.selectedPrompt.category,
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -379,24 +337,30 @@ fun SpeakingOrderScreen(
 
                 items(circlePlayers, key = { it.id }) { player ->
                     val isStarter = player.circleIndex == roundState.starterIndex
+                    val isSkipped = player.skippedThisRound
                     val turnNumber = roundState.turnPositionFor(player)
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isStarter) starterBg else MaterialTheme.colorScheme.surface,
+                        color = when {
+                            isSkipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            isStarter -> starterBg
+                            else -> MaterialTheme.colorScheme.surface
+                        },
                         border = BorderStroke(
-                            width = if (isStarter) 2.dp else 1.dp,
-                            color = if (isStarter) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
+                            width = if (isStarter && !isSkipped) 2.dp else 1.dp,
+                            color = when {
+                                isSkipped -> MaterialTheme.colorScheme.outlineVariant
+                                isStarter -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.outlineVariant
                             }
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .alpha(if (isSkipped) 0.72f else 1f)
                             .testTag("circle_player_${player.circleIndex}")
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -405,36 +369,52 @@ fun SpeakingOrderScreen(
                             ) {
                                 CircleOrderBadge(
                                     number = player.circleIndex + 1,
-                                    containerColor = if (isStarter) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
+                                    containerColor = when {
+                                        isSkipped -> MaterialTheme.colorScheme.surfaceVariant
+                                        isStarter -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
                                     },
-                                    contentColor = if (isStarter) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    contentColor = when {
+                                        isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        isStarter -> MaterialTheme.colorScheme.onPrimary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     }
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = player.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (isStarter && !isSkipped) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (isStarter && !isSkipped) starterFg else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isSkipped) {
+                                            PastelPill(
+                                                text = "Skipped",
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        text = player.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = if (isStarter) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (isStarter) starterFg else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isStarter) "Turn 1 · Starts circle" else "Turn $turnNumber",
+                                        text = when {
+                                            isSkipped -> "Sitting out this round"
+                                            isStarter -> "Turn 1 · Starts circle"
+                                            else -> "Turn $turnNumber"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (isStarter) {
+                                        color = if (isStarter && !isSkipped) {
                                             starterFg.copy(alpha = 0.8f)
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                     )
                                 }
-                                if (isStarter) {
+                                if (isStarter && !isSkipped) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
                                         color = MaterialTheme.colorScheme.primary
@@ -457,6 +437,25 @@ fun SpeakingOrderScreen(
                                                 color = MaterialTheme.colorScheme.onPrimary
                                             )
                                         }
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                TextButton(
+                                    onClick = { onToggleSkipPlayer(player.id) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("order_skip_player_${player.circleIndex}")
+                                ) {
+                                    if (!isSkipped) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = "Skip ${player.name} this round",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text("Skip")
+                                    } else {
+                                        Text("Return")
                                     }
                                 }
                             }
@@ -529,10 +528,4 @@ fun SpeakingOrderScreen(
             }
         }
     }
-}
-
-private fun formatSeconds(totalSeconds: Int): String {
-    val mins = totalSeconds / 60
-    val secs = totalSeconds % 60
-    return String.format(Locale.US, "%02d:%02d", mins, secs)
 }

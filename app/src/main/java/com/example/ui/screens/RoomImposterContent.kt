@@ -23,8 +23,8 @@ import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -40,7 +40,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +60,6 @@ import com.example.ui.components.HoldToUnlockCard
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
 import com.example.ui.components.SusSpyMascot
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,6 +78,8 @@ fun RoomImposterContent(
     onCastVote: (Boolean, List<String>) -> Unit,
     onLockResults: () -> Unit,
     onNextRound: () -> Unit,
+    onSkipPrompt: () -> Unit = {},
+    onSkipPlayer: (String) -> Unit = {},
     onPlayAgain: () -> Unit,
     onSwitchGame: () -> Unit,
     onEndRoom: () -> Unit,
@@ -96,32 +96,77 @@ fun RoomImposterContent(
             borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Imposter · Round ${imp.roundNumber}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (imp.mode == "QUESTIONS") "Questions Mode" else "Words Mode",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Imposter · Round ${imp.roundNumber}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (imp.mode == "QUESTIONS") "Questions Mode" else "Words Mode",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     PastelPill(
-                        text = imp.category.ifBlank { "Mixed" },
+                        text = "Round ${imp.roundNumber}",
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "CATEGORY",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = imp.category.ifBlank { "Mixed" },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        if (room.isHost && imp.phase in listOf("ROLE_VIEW", "DISCUSSION", "VOTING")) {
+            OutlinedButton(
+                onClick = onSkipPrompt,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("room_imp_skip_prompt_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (imp.mode == "QUESTIONS") "Skip to Next Question" else "Skip to Next Word")
             }
         }
 
@@ -282,18 +327,52 @@ fun RoomImposterContent(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
-                                    Text(
-                                        text = "Category Hint: ${imp.category}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "CATEGORY HINT",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.tertiary
+                                            )
+                                            Text(
+                                                text = imp.category.ifBlank { "Mixed" },
+                                                style = MaterialTheme.typography.displaySmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = "Listen closely to everyone's clues and blend in without knowing the exact word.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                                     )
                                 } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
+                                    ) {
+                                        Text(
+                                            text = "Category: ${imp.category.ifBlank { "Mixed" }}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        )
+                                    }
                                     Text(
                                         text = imp.myWord.orEmpty(),
                                         style = MaterialTheme.typography.displaySmall,
@@ -301,7 +380,7 @@ fun RoomImposterContent(
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                     Text(
-                                        text = "Category: ${imp.category} · Give a clever clue without making it too obvious!",
+                                        text = "Give a clever clue without making it too obvious!",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                     )
@@ -365,7 +444,8 @@ fun RoomImposterContent(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     CircleOrderBadge(number = st.seatIndex + 1)
                                     Text(
@@ -374,23 +454,37 @@ fun RoomImposterContent(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                PastelPill(
-                                    text = if (done) {
-                                        if (imp.mode == "QUESTIONS") "Answered" else "Ready"
-                                    } else {
-                                        "Peeking…"
-                                    },
-                                    containerColor = if (done) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = if (done) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    PastelPill(
+                                        text = when {
+                                            st.skipped -> "Skipped"
+                                            done && imp.mode == "QUESTIONS" -> "Answered"
+                                            done -> "Ready"
+                                            else -> "Peeking…"
+                                        },
+                                        containerColor = if (done && !st.skipped) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        contentColor = if (done && !st.skipped) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    if (room.isHost && !done && !st.skipped) {
+                                        TextButton(
+                                            onClick = { onSkipPlayer(st.playerId) },
+                                            modifier = Modifier.testTag("room_imp_skip_player_${st.playerId}")
+                                        ) {
+                                            Text("Skip")
+                                        }
                                     }
-                                )
+                                }
                             }
                         }
                         Button(
@@ -410,20 +504,6 @@ fun RoomImposterContent(
             }
 
             "DISCUSSION" -> {
-                var nowMs by remember(imp.roundNumber, imp.discussionEndsAtMs) {
-                    mutableLongStateOf(System.currentTimeMillis())
-                }
-                LaunchedEffect(imp.phase, imp.discussionEndsAtMs) {
-                    val endMs = imp.discussionEndsAtMs ?: return@LaunchedEffect
-                    while (System.currentTimeMillis() < endMs + 500L) {
-                        nowMs = System.currentTimeMillis()
-                        delay(250L)
-                    }
-                }
-                val remainingSec = imp.discussionEndsAtMs?.let { endMs ->
-                    ((endMs - nowMs).coerceAtLeast(0L) / 1000L).toInt()
-                }
-
                 PastelCard(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                     borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
@@ -470,50 +550,109 @@ fun RoomImposterContent(
                                 }
                             }
                         }
+                    }
+                }
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                // Order of Play (visible to Host and Guests alike)
+                val sortedStatuses = remember(imp.playerStatuses) {
+                    imp.playerStatuses.sortedBy { it.seatIndex }
+                }
+                val startIdx = remember(sortedStatuses, imp.startingPlayerId) {
+                    sortedStatuses.indexOfFirst { it.playerId == imp.startingPlayerId }.coerceAtLeast(0)
+                }
+                val orderedPlayers = remember(sortedStatuses, startIdx) {
+                    if (sortedStatuses.isEmpty()) emptyList()
+                    else sortedStatuses.drop(startIdx) + sortedStatuses.take(startIdx)
+                }
+                if (orderedPlayers.isNotEmpty()) {
+                    PastelCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Timer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "Discussion Clock",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
                                 Text(
-                                    text = if (remainingSec != null) {
-                                        val m = remainingSec / 60
-                                        val s = remainingSec % 60
-                                        "%d:%02d".format(m, s)
-                                    } else {
-                                        "Untimed"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (remainingSec == 0) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    }
+                                    text = "Order of Play",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                PastelPill(text = "${orderedPlayers.size} players")
+                            }
+                            orderedPlayers.forEachIndexed { turnIdx, st ->
+                                val isFirst = turnIdx == 0
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isFirst) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isFirst) 1.5.dp else 1.dp,
+                                        color = if (isFirst) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CircleOrderBadge(number = turnIdx + 1)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = st.playerName + if (st.playerId == room.myPlayerId) " (You)" else "",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (imp.mode == "QUESTIONS" && imp.mainQuestionRevealed && !st.submittedAnswer.isNullOrBlank()) {
+                                                Text(
+                                                    text = "Answer: “${st.submittedAnswer}”",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        if (st.skipped) {
+                                            PastelPill(
+                                                text = "Skipped",
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        } else if (isFirst) {
+                                            PastelPill(
+                                                text = "First",
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Turn ${turnIdx + 1}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (room.isHost && !st.skipped) {
+                                            TextButton(
+                                                onClick = { onSkipPlayer(st.playerId) },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("room_imp_disc_skip_${st.playerId}")
+                                            ) {
+                                                Text("Skip")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -789,13 +928,17 @@ fun RoomImposterContent(
                         ) {
                             imp.playerStatuses.forEach { st ->
                                 PastelPill(
-                                    text = st.playerName + if (st.hasVoted) " ✓" else " …",
-                                    containerColor = if (st.hasVoted) {
+                                    text = st.playerName + when {
+                                        st.skipped -> " (Skip)"
+                                        st.hasVoted -> " ✓"
+                                        else -> " …"
+                                    },
+                                    containerColor = if (st.hasVoted && !st.skipped) {
                                         MaterialTheme.colorScheme.secondaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.surfaceVariant
                                     },
-                                    contentColor = if (st.hasVoted) {
+                                    contentColor = if (st.hasVoted && !st.skipped) {
                                         MaterialTheme.colorScheme.onSecondaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant

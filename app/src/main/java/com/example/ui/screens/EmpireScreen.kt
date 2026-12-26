@@ -84,6 +84,7 @@ fun EmpireScreen(
     onFakeNameChange: (Int, String) -> Unit,
     onSubmitFakeNamesAndShuffle: () -> Unit,
     onToggleEntryMarkedOff: (String) -> Unit,
+    onSkipCurrentEntry: () -> Unit,
     onSetBoardFilter: (EmpireBoardFilter) -> Unit,
     onToggleFakeHighlight: () -> Unit,
     onResetNewGame: () -> Unit,
@@ -187,6 +188,7 @@ fun EmpireScreen(
                     EmpirePlayBoard(
                         uiState = uiState,
                         onToggleEntryMarkedOff = onToggleEntryMarkedOff,
+                        onSkipCurrentEntry = onSkipCurrentEntry,
                         onSetBoardFilter = onSetBoardFilter,
                         onToggleFakeHighlight = onToggleFakeHighlight,
                         onRequestNewGame = { showNewGameConfirm = true },

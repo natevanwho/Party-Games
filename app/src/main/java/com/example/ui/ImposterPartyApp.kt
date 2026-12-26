@@ -403,6 +403,7 @@ fun ImposterPartyApp(
                     onSelectPlayer = { playerId ->
                         navController.navigate(AppRoutes.holdReveal(playerId))
                     },
+                    onSkipPlayer = gameViewModel::skipPlayerRoleReveal,
                     onProceedToOrder = {
                         gameViewModel.proceedToDiscussionOrder()
                         navController.navigate(AppRoutes.SPEAKING_ORDER)
@@ -429,6 +430,10 @@ fun ImposterPartyApp(
                             gameViewModel.markPlayerViewed(player.id, submittedAnswer)
                             navController.popBackStack()
                         },
+                        onSkipPlayer = {
+                            gameViewModel.skipPlayerRoleReveal(player.id)
+                            navController.popBackStack()
+                        },
                         onBackWithoutDone = {
                             navController.popBackStack()
                         }
@@ -440,6 +445,7 @@ fun ImposterPartyApp(
                 SpeakingOrderScreen(
                     roundState = roundState,
                     onRerollStarter = gameViewModel::rerollRandomStarter,
+                    onToggleSkipPlayer = gameViewModel::togglePlayerSkippedThisRound,
                     onToggleTimer = gameViewModel::toggleTimerRunning,
                     onResetTimer = gameViewModel::resetTimer,
                     onToggleRevealQuestion = gameViewModel::toggleMainQuestionInDiscussion,
@@ -550,6 +556,8 @@ fun ImposterPartyApp(
                     onOpenWriterClueEntry = { seatIndex ->
                         navController.navigate(AppRoutes.justOneClueEntry(seatIndex))
                     },
+                    onSkipWriter = justOneViewModel::skipWriter,
+                    onSkipGuesser = justOneViewModel::skipGuesser,
                     onProceedToReview = justOneViewModel::proceedToClueReview,
                     onToggleClueCanceled = justOneViewModel::toggleClueCanceled,
                     onConfirmCluesForGuesser = justOneViewModel::confirmCluesForGuesser,
@@ -615,6 +623,7 @@ fun ImposterPartyApp(
                     onFakeNameChange = empireViewModel::updateFakeName,
                     onSubmitFakeNamesAndShuffle = { empireViewModel.submitFakeNamesAndShuffle() },
                     onToggleEntryMarkedOff = empireViewModel::toggleEntryMarkedOff,
+                    onSkipCurrentEntry = empireViewModel::skipCurrentEntry,
                     onSetBoardFilter = empireViewModel::setBoardFilter,
                     onToggleFakeHighlight = empireViewModel::toggleFakeHighlight,
                     onResetNewGame = empireViewModel::resetNewGame,
@@ -666,6 +675,7 @@ fun ImposterPartyApp(
                     onSelectPlayer = { playerId ->
                         navController.navigate(AppRoutes.mafiaHoldReveal(playerId))
                     },
+                    onSkipPlayer = mafiaViewModel::skipRevealPlayer,
                     onProceedToModeratorHandoff = {
                         mafiaViewModel.proceedToModeratorHandoff()
                         navController.navigate(AppRoutes.MAFIA_HANDOFF)
@@ -689,6 +699,10 @@ fun ImposterPartyApp(
                         teammates = mafiaViewModel.getMafiaTeammatesFor(player),
                         onDoneAndPass = {
                             mafiaViewModel.markPlayerViewed(player.id)
+                            navController.popBackStack()
+                        },
+                        onSkipPlayer = {
+                            mafiaViewModel.skipRevealPlayer(player.id)
                             navController.popBackStack()
                         },
                         onBackWithoutDone = {
@@ -718,7 +732,9 @@ fun ImposterPartyApp(
                     onToggleRoster = mafiaViewModel::toggleModeratorRoster,
                     onConfirmMafiaTarget = mafiaViewModel::selectMafiaTarget,
                     onConfirmDoctorSave = mafiaViewModel::selectDoctorSave,
+                    onSkipDoctorSave = mafiaViewModel::skipDoctorSave,
                     onSelectDetectiveTarget = mafiaViewModel::selectDetectiveTarget,
+                    onSkipDetectiveCheck = mafiaViewModel::skipDetectiveCheck,
                     onFinishDetectiveNight = mafiaViewModel::finishDetectiveAndOpenMorning,
                     onProceedFromMorning = {
                         val ended = mafiaRoundState.winner != null
@@ -849,9 +865,11 @@ fun ImposterPartyApp(
                         ActYourAgePlayScreen(
                             roundState = actYourAgeRoundState,
                             onReadyForQuestions = actYourAgeViewModel::proceedFromActorRevealToQuestions,
+                            onSkipActor = actYourAgeViewModel::skipActor,
                             onOpenGuesserHand = actYourAgeViewModel::openActiveGuesserHand,
                             onSelectQuestionCard = actYourAgeViewModel::selectQuestionCard,
                             onConfirmQuestionAsked = actYourAgeViewModel::confirmQuestionAskedAndDrawReplacement,
+                            onSkipActiveGuesser = actYourAgeViewModel::skipActiveGuesser,
                             onToggleReadoutChecked = actYourAgeViewModel::toggleQuestionReadoutChecked,
                             onStartGuessing = actYourAgeViewModel::proceedFromReadoutToGuessing,
                             onOpenGuesserInput = actYourAgeViewModel::openActiveGuesserInput,
@@ -907,11 +925,13 @@ fun ImposterPartyApp(
                     roundState = werewolfRoundState,
                     onRevealActivePlayerRole = oneNightWerewolfViewModel::openActivePlayerRoleCard,
                     onConfirmRoleAndPass = oneNightWerewolfViewModel::confirmRoleViewedAndPass,
+                    onSkipRevealPlayer = oneNightWerewolfViewModel::skipRevealPlayer,
                     onBeginNightPhase = oneNightWerewolfViewModel::beginPassAroundNightPhase,
                     onToggleMute = oneNightWerewolfViewModel::toggleMute,
                     onSkipCuePause = oneNightWerewolfViewModel::skipCurrentCuePause,
                     onOpenNightTurn = oneNightWerewolfViewModel::openActiveNightTurn,
                     onConfirmNightTurnAndPass = oneNightWerewolfViewModel::confirmNightTurnAndPass,
+                    onSkipNightTurnPlayer = oneNightWerewolfViewModel::skipNightTurnPlayer,
                     onToggleDecoySeal = oneNightWerewolfViewModel::toggleDecoySeal,
                     onLoneWolfPeekCenter = oneNightWerewolfViewModel::loneWolfPeekCenter,
                     onSeerInspectPlayer = oneNightWerewolfViewModel::seerInspectPlayer,
@@ -929,6 +949,7 @@ fun ImposterPartyApp(
                     onOpenVotePicker = oneNightWerewolfViewModel::openVotePicker,
                     onSelectVoteTarget = oneNightWerewolfViewModel::selectVoteTarget,
                     onLockInVote = oneNightWerewolfViewModel::lockInCurrentPlayerVote,
+                    onSkipVoter = oneNightWerewolfViewModel::skipVoter,
                     onPlayAgainSamePlayers = {
                         oneNightWerewolfViewModel.playAgainSamePlayers()
                     },
@@ -1003,6 +1024,7 @@ fun ImposterPartyApp(
                     onOpenAnswerInput = herdMentalityViewModel::openActivePlayerAnswerInput,
                     onDraftAnswerChange = herdMentalityViewModel::updateDraftAnswerInput,
                     onSubmitAnswer = herdMentalityViewModel::submitActivePlayerAnswer,
+                    onSkipActivePlayer = herdMentalityViewModel::skipActivePlayer,
                     onTapGroupForMerge = herdMentalityViewModel::tapGroupForMerge,
                     onClearMergeSelection = herdMentalityViewModel::clearMergeSelection,
                     onSplitMember = herdMentalityViewModel::splitMemberFromGroup,
@@ -1082,6 +1104,7 @@ fun ImposterPartyApp(
                     onOpenAnswerInput = blankSlateViewModel::openActivePlayerAnswerInput,
                     onDraftAnswerChange = blankSlateViewModel::updateDraftAnswerInput,
                     onSubmitAnswer = blankSlateViewModel::submitActivePlayerAnswer,
+                    onSkipActivePlayer = blankSlateViewModel::skipActivePlayer,
                     onTapGroupForMerge = blankSlateViewModel::tapGroupForMerge,
                     onClearMergeSelection = blankSlateViewModel::clearMergeSelection,
                     onSplitMember = blankSlateViewModel::splitMemberFromGroup,
@@ -1113,7 +1136,8 @@ fun ImposterPartyApp(
                     onSetTargetScoreFromText = scorecardViewModel::setTargetScoreFromText,
                     onClearTargetScore = scorecardViewModel::clearTargetScore,
                     onSetWinMode = scorecardViewModel::setWinMode,
-                    onAddRound = scorecardViewModel::addRound,
+                    onSetFillZerosOnNextRound = scorecardViewModel::setFillZerosOnNextRound,
+                    onNextRound = scorecardViewModel::advanceToNextRound,
                     onRemoveLastRound = scorecardViewModel::removeLastRound,
                     onSetScore = scorecardViewModel::setScore,
                     onResetScoresWithPlayers = scorecardViewModel::resetScoresWithPlayers,

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -33,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +58,7 @@ import com.example.ui.viewmodel.ActiveRoundState
 fun PassAndPlayScreen(
     roundState: ActiveRoundState,
     onSelectPlayer: (String) -> Unit,
+    onSkipPlayer: (String) -> Unit,
     onProceedToOrder: () -> Unit,
     onConfirmExitRound: () -> Unit,
     modifier: Modifier = Modifier
@@ -81,7 +84,7 @@ fun PassAndPlayScreen(
         )
     }
 
-    val checkedCount = roundState.players.count { it.hasViewedRole }
+    val checkedCount = roundState.players.count { it.hasViewedRole || it.skippedThisRound }
     val totalCount = roundState.players.size
 
     Box(
@@ -178,19 +181,20 @@ fun PassAndPlayScreen(
             ) {
                 items(roundState.players, key = { it.id }) { player ->
                     val isChecked = player.hasViewedRole
+                    val isSkipped = player.skippedThisRound && !isChecked
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (isChecked) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
+                        color = when {
+                            isSkipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            isChecked -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.surface
                         },
                         border = BorderStroke(
                             width = 1.dp,
-                            color = if (isChecked) {
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
+                            color = when {
+                                isSkipped -> MaterialTheme.colorScheme.outlineVariant
+                                isChecked -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+                                else -> MaterialTheme.colorScheme.outlineVariant
                             }
                         ),
                         modifier = Modifier
@@ -200,30 +204,43 @@ fun PassAndPlayScreen(
                             .testTag("pass_player_${player.circleIndex}")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircleOrderBadge(
                                 number = player.circleIndex + 1,
-                                containerColor = if (isChecked) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                containerColor = when {
+                                    isSkipped -> MaterialTheme.colorScheme.surfaceVariant
+                                    isChecked -> MaterialTheme.colorScheme.secondary
+                                    else -> MaterialTheme.colorScheme.primaryContainer
                                 },
-                                contentColor = if (isChecked) {
-                                    MaterialTheme.colorScheme.onSecondary
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                contentColor = when {
+                                    isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    isChecked -> MaterialTheme.colorScheme.onSecondary
+                                    else -> MaterialTheme.colorScheme.onPrimaryContainer
                                 }
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = player.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = player.name,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isSkipped) {
+                                        PastelPill(
+                                            text = "Skipped",
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    }
+                                }
                                 val statusHint = when {
+                                    isSkipped -> "Skipped this round · tap to reveal instead"
                                     roundState.mode.name == "QUESTIONS" && isChecked ->
                                         "Answer saved · tap to peek or edit"
                                     roundState.mode.name == "QUESTIONS" ->
@@ -242,15 +259,34 @@ fun PassAndPlayScreen(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = stringResource(R.string.pass_checked),
                                     tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(26.dp)
+                                )
+                            } else if (isSkipped) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = "Skipped this round",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(24.dp)
                                 )
                             } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Visibility,
-                                    contentDescription = stringResource(R.string.pass_ready),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                TextButton(
+                                    onClick = { onSkipPlayer(player.id) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("pass_skip_player_${player.circleIndex}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = "Skip ${player.name} this round",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text("Skip")
+                                }
                             }
                         }
                     }

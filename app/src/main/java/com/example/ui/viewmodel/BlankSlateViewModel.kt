@@ -51,6 +51,7 @@ data class BlankSlateRoundState(
     val draftAnswerInput: String = "",
     val draftAnswerError: String? = null,
     val submissions: List<BlankSlateAnswerEntry> = emptyList(),
+    val skippedPlayerIds: Set<String> = emptySet(),
     val answerGroups: List<BlankSlateAnswerGroup> = emptyList(),
     val selectedMergeGroupId: String? = null,
     val liveEvaluation: BlankSlateRoundEvaluation? = null,
@@ -343,6 +344,7 @@ class BlankSlateViewModel(
                     playerName = player.name,
                     rawAnswer = cleanAnswer
                 )
+            val updatedSkipped = state.skippedPlayerIds - player.id
 
             val nextIdx = state.activeInputIndex + 1
             if (nextIdx < state.players.size) {
@@ -351,7 +353,8 @@ class BlankSlateViewModel(
                     activeInputIndex = nextIdx,
                     draftAnswerInput = "",
                     draftAnswerError = null,
-                    submissions = updatedSubmissions
+                    submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped
                 )
             } else {
                 val groups = buildInitialBlankSlateGroups(updatedSubmissions)
@@ -365,6 +368,43 @@ class BlankSlateViewModel(
                     draftAnswerInput = "",
                     draftAnswerError = null,
                     submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped,
+                    answerGroups = groups,
+                    selectedMergeGroupId = null,
+                    liveEvaluation = liveEval
+                )
+            }
+        }
+    }
+
+    fun skipActivePlayer() {
+        _roundState.update { state ->
+            val player = state.activeInputPlayer ?: return@update state
+            val updatedSubmissions = state.submissions.filterNot { it.playerId == player.id }
+            val updatedSkipped = state.skippedPlayerIds + player.id
+            val nextIdx = state.activeInputIndex + 1
+            if (nextIdx < state.players.size) {
+                state.copy(
+                    phase = BlankSlatePhase.PASS_HANDOFF,
+                    activeInputIndex = nextIdx,
+                    draftAnswerInput = "",
+                    draftAnswerError = null,
+                    submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped
+                )
+            } else {
+                val groups = buildInitialBlankSlateGroups(updatedSubmissions)
+                val liveEval = evaluateBlankSlateRound(
+                    groups = groups,
+                    players = state.players,
+                    winTargetPoints = state.winTargetPoints
+                )
+                state.copy(
+                    phase = BlankSlatePhase.REVIEW_ANSWERS,
+                    draftAnswerInput = "",
+                    draftAnswerError = null,
+                    submissions = updatedSubmissions,
+                    skippedPlayerIds = updatedSkipped,
                     answerGroups = groups,
                     selectedMergeGroupId = null,
                     liveEvaluation = liveEval
@@ -487,6 +527,7 @@ class BlankSlateViewModel(
                 draftAnswerInput = "",
                 draftAnswerError = null,
                 submissions = emptyList(),
+                skippedPlayerIds = emptySet(),
                 answerGroups = emptyList(),
                 selectedMergeGroupId = null,
                 liveEvaluation = null,
