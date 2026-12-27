@@ -84,6 +84,51 @@ export function showConfirmModal({ title, body, confirmLabel = "Confirm", cancel
   });
 }
 
+export function showAyaOverrideModal({ playerName, initialAge = null, minAge = 1, maxAge = 100, onSave }) {
+  const startVal = Number.isInteger(initialAge) ? String(initialAge) : "";
+  showModal({
+    title: startVal ? `Edit ${playerName}'s Guess` : `Enter ${playerName}'s Guess`,
+    badgeHtml: `<span class="pill secondary">Host Override</span>`,
+    bodyHtml: `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <p class="muted-text" style="margin:0; font-size:14px;">Enter an age from ${minAge} to ${maxAge}. Turn results and scores recalculate immediately.</p>
+        <input id="aya-override-age-input" class="field secondary" type="number" inputmode="numeric" min="${minAge}" max="${maxAge}" placeholder="${minAge}–${maxAge}" value="${escapeHtml(startVal)}" style="font-size:22px; font-weight:800; text-align:center;" />
+        <div id="aya-override-age-error" class="error-text" style="display:none;"></div>
+      </div>
+    `,
+    actionsHtml: `
+      <button type="button" class="btn btn-outline flex-1" id="aya-override-cancel">Cancel</button>
+      <button type="button" class="btn btn-secondary flex-1" id="aya-override-save">Save &amp; Recalculate</button>
+    `,
+    onMount: () => {
+      const input = document.getElementById("aya-override-age-input");
+      const errEl = document.getElementById("aya-override-age-error");
+      input?.focus();
+      input?.select?.();
+      const submit = () => {
+        const parsed = Number.parseInt((input?.value ?? "").trim(), 10);
+        if (!Number.isInteger(parsed) || parsed < minAge || parsed > maxAge) {
+          if (errEl) {
+            errEl.textContent = `Enter a whole number from ${minAge} to ${maxAge}.`;
+            errEl.style.display = "block";
+          }
+          return;
+        }
+        closeModal();
+        onSave?.(parsed);
+      };
+      document.getElementById("aya-override-cancel")?.addEventListener("click", closeModal);
+      document.getElementById("aya-override-save")?.addEventListener("click", submit);
+      input?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submit();
+        }
+      });
+    }
+  });
+}
+
 export function showGuideModal(game) {
   const guides = {
     imposter: {
@@ -237,12 +282,12 @@ export function showGuideModal(game) {
         [
           svg.forum,
           "3. Group Read-Out & Secret Guesses",
-          "All chosen questions appear in a shared list—read them aloud while the Actor answers in character! Next, pass the phone around for private 1–100 guesses via the keypad."
+          "Questions always read in circle order starting with the player to the Actor's left. Next, everyone locks in a private 1–100 guess."
         ],
         [
           svg.howToVote,
           "4. Official Scoring & Exact Bonus",
-          "Closest guesser(s) to the Actor's secret age earn +1 point (if tied for closest, every tied player scores +1!). If any player nails the exact age, the Actor ALSO receives +1 bonus point!"
+          "Closest non-exact guesser(s) earn +1 pt (ties each get +1). An exact guess earns +2 pts, and the Actor gets +1 pt per exact guess! If nobody is within 10 years, the Actor loses 1 pt."
         ]
       ]
     },

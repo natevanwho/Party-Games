@@ -84,6 +84,8 @@ data class JustOneRoomProjection(
     val guesserSeatIndex: Int,
     val guesserName: String,
     val isGuesser: Boolean,
+    val hostIsGuesser: Boolean = false,
+    val canReviewClues: Boolean = false,
     val cluesPerWriter: Int,
     val chosenSlotNumber: Int?,
     val mysteryWord: String?,
@@ -136,7 +138,10 @@ data class ActYourAgeRoomTurnResult(
     val minDistance: Int,
     val exactMatchAwardedToActor: Boolean,
     val guessOutcomes: List<ActYourAgeRoomGuessOutcome>,
-    val askedQuestions: List<ActYourAgeRoomAskedQuestion>
+    val askedQuestions: List<ActYourAgeRoomAskedQuestion>,
+    val exactMatchCount: Int = 0,
+    val actorMissedPenalty: Boolean = false,
+    val actorPointsDelta: Int = 0
 )
 
 data class ActYourAgeRoomLeaderboardEntry(

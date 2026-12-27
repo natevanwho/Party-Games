@@ -309,6 +309,7 @@ function prepareActYourAgeTurn(base, turnIndex, actorIndexOverride = null) {
     askedQuestionsThisTurn: [],
     readoutCheckedGuesserIds: [],
     submittedGuesses: {},
+    turnStartPlayersSnapshot: players.map((p) => ({ ...p })),
     lastTurnResult: null
   };
 }
@@ -347,15 +348,21 @@ function finalizeQuestionsToReadout(aya, randomFn = Math.random) {
   aya.phase = "QUESTION_READOUT";
 }
 
-function finalizeActYourAgeTurnScoring(aya) {
-  const actor = aya.players[aya.actorIndex];
+function finalizeActYourAgeTurnScoring(aya, { recalculate = false } = {}) {
+  const basePlayers =
+    recalculate && Array.isArray(aya.turnStartPlayersSnapshot) && aya.turnStartPlayersSnapshot.length === aya.players.length
+      ? aya.turnStartPlayersSnapshot.map((p) => ({ ...p }))
+      : aya.players;
+  const actor = basePlayers[aya.actorIndex];
+  const skippedSet = new Set(aya.skippedPlayerIds ?? []);
   const guessers = aya.guesserOrderIds
-    .map((id) => aya.players.find((p) => p.id === id))
+    .filter((id) => !skippedSet.has(id) || Number.isInteger(aya.submittedGuesses[id]))
+    .map((id) => basePlayers.find((p) => p.id === id))
     .filter(Boolean);
 
   const result = scoreActYourAgeTurn({
     turnNumber: aya.turnIndex + 1,
-    rotationNumber: Math.floor(aya.turnIndex / aya.players.length) + 1,
+    rotationNumber: Math.floor(aya.turnIndex / basePlayers.length) + 1,
     actor,
     secretAge: aya.currentSecretAge,
     guessers,
@@ -363,13 +370,17 @@ function finalizeActYourAgeTurnScoring(aya) {
     askedQuestions: aya.askedQuestionsThisTurn
   });
 
-  aya.players = aya.players.map((player) => {
+  if (!recalculate) {
+    aya.turnStartPlayersSnapshot = basePlayers.map((p) => ({ ...p }));
+  }
+
+  aya.players = basePlayers.map((player) => {
     const outcome = result.guessOutcomes.find((o) => o.playerId === player.id);
-    if (player.id === actor.id && result.exactMatchAwardedToActor) {
+    if (player.id === actor.id && result.actorPointsDelta !== 0) {
       return {
         ...player,
-        score: player.score + 1,
-        exactBonusesAsActor: player.exactBonusesAsActor + 1
+        score: player.score + result.actorPointsDelta,
+        exactBonusesAsActor: player.exactBonusesAsActor + (result.exactMatchCount ?? 0)
       };
     }
     if (outcome) {
@@ -384,7 +395,18 @@ function finalizeActYourAgeTurnScoring(aya) {
   });
 
   aya.lastTurnResult = result;
-  aya.turnHistory = [...aya.turnHistory, result];
+  if (recalculate) {
+    const idx = aya.turnHistory.findIndex((h) => h.turnNumber === result.turnNumber);
+    if (idx >= 0) {
+      const nextHistory = [...aya.turnHistory];
+      nextHistory[idx] = result;
+      aya.turnHistory = nextHistory;
+    } else {
+      aya.turnHistory = [...aya.turnHistory, result];
+    }
+  } else {
+    aya.turnHistory = [...aya.turnHistory, result];
+  }
   aya.phase = "TURN_RESULTS";
 }
 
@@ -1015,11 +1037,15 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_TOGGLE_CLUE": {
-      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "REVIEW_CLUES") return;
       if (seat.seatIndex === jo.guesserSeatIndex) {
         throw new Error("The active Guesser cannot review or toggle clues.");
+      }
+      const hostSeat = room.seats.find((s) => s.playerId === room.hostPlayerId) ?? null;
+      const hostIsGuesser = hostSeat?.seatIndex === jo.guesserSeatIndex;
+      if (!hostIsGuesser && token !== room.hostToken) {
+        throw new Error("Only the room Host can perform this action.");
       }
       const clueId = String(message.clueId ?? "");
       jo.submittedClues = jo.submittedClues.map((c) =>
@@ -1029,9 +1055,14 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
     }
 
     case "JO_CONFIRM_CLUES": {
-      assertHost(room, token);
       const jo = room.justOne;
       if (!jo || jo.phase !== "REVIEW_CLUES") return;
+      const hostSeat = room.seats.find((s) => s.playerId === room.hostPlayerId) ?? null;
+      const hostIsGuesser = hostSeat?.seatIndex === jo.guesserSeatIndex;
+      const isNonGuesserWriter = seat.seatIndex !== jo.guesserSeatIndex;
+      if (token !== room.hostToken && !(hostIsGuesser && isNonGuesserWriter)) {
+        throw new Error("Only the room Host can perform this action.");
+      }
       jo.phase = "GUESS_WORD";
       return;
     }
@@ -1211,6 +1242,33 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         throw new Error("Wait for at least 1 guess before scoring the turn.");
       }
       finalizeActYourAgeTurnScoring(aya);
+      return;
+    }
+
+    case "AYA_OVERRIDE_GUESS": {
+      assertHost(room, token);
+      const aya = room.actYourAge;
+      if (!aya || (aya.phase !== "SUBMIT_GUESSES" && aya.phase !== "TURN_RESULTS")) {
+        throw new Error("Can only override guesses during guessing or turn results.");
+      }
+      const targetPlayerId = String(message.playerId ?? "");
+      if (!targetPlayerId || targetPlayerId === aya.actorId || !aya.guesserOrderIds.includes(targetPlayerId)) {
+        throw new Error("Select a valid guesser to override.");
+      }
+      const age = Number(message.age);
+      if (!Number.isInteger(age) || age < MIN_ACT_YOUR_AGE || age > MAX_ACT_YOUR_AGE) {
+        throw new Error(`Age guess must be a whole number between ${MIN_ACT_YOUR_AGE} and ${MAX_ACT_YOUR_AGE}.`);
+      }
+      aya.submittedGuesses[targetPlayerId] = age;
+      aya.skippedPlayerIds = (aya.skippedPlayerIds ?? []).filter((id) => id !== targetPlayerId);
+      if (aya.phase === "TURN_RESULTS") {
+        finalizeActYourAgeTurnScoring(aya, { recalculate: true });
+      } else {
+        const skippedSet = new Set(aya.skippedPlayerIds ?? []);
+        if (aya.guesserOrderIds.every((id) => skippedSet.has(id) || Number.isInteger(aya.submittedGuesses[id]))) {
+          finalizeActYourAgeTurnScoring(aya);
+        }
+      }
       return;
     }
 
@@ -1934,6 +1992,10 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       ? jo.writerStatuses.find((w) => w.playerId === viewerSeat.playerId) ?? null
       : null;
 
+    const hostSeat = room.seats.find((s) => s.playerId === room.hostPlayerId) ?? null;
+    const hostIsGuesser = hostSeat?.seatIndex === jo.guesserSeatIndex;
+    const canReviewClues = !isGuesser && (Boolean(viewerSeat?.isHost) || hostIsGuesser);
+
     base.justOne = {
       phase: jo.phase,
       deckLengthMode: jo.deckLengthMode,
@@ -1944,6 +2006,8 @@ export function projectRoomForSeat(room, viewerPlayerId) {
       guesserSeatIndex: jo.guesserSeatIndex,
       guesserName,
       isGuesser,
+      hostIsGuesser,
+      canReviewClues,
       cluesPerWriter: room.seats.length === 3 ? 2 : 1,
       chosenSlotNumber:
         jo.currentCard?.chosenIndex !== null && jo.currentCard?.chosenIndex !== undefined

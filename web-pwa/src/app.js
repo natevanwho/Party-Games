@@ -52,6 +52,7 @@ import {
   resolveItemAddedAtMs,
   resolveJustOneDeckSize,
   resolveMafiaNight,
+  getOrderedActYourAgeGuessers,
   scoreActYourAgeTurn,
   shuffleArray,
   splitBlankSlateMemberFromGroup,
@@ -2508,7 +2509,7 @@ const actions = {
   ayaSkipActiveGuesser() {
     const aya = state.actYourAge;
     const actor = aya.players[aya.actorIndex];
-    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const guessers = getOrderedActYourAgeGuessers(aya.players, aya.actorIndex);
     const guesser = guessers[aya.guesserProgressIndex];
     if (!actor || !guesser) return;
     if (!aya.skippedPlayerIds) aya.skippedPlayerIds = new Set();
@@ -2541,37 +2542,9 @@ const actions = {
         render();
         return;
       }
-      const activeGuessers = guessers.filter((p) => !aya.skippedPlayerIds.has(p.id));
-      const result = scoreActYourAgeTurn({
-        turnNumber: aya.turnIndexInGame + 1,
-        rotationNumber: aya.currentRotation,
-        actor,
-        secretAge: aya.currentSecretAge,
-        guessers: activeGuessers,
-        guesses: aya.guessesThisTurn,
-        askedQuestions: aya.askedQuestionsThisTurn
-      });
-      aya.players = aya.players.map((p) => {
-        if (p.id === actor.id) {
-          return result.exactMatchAwardedToActor
-            ? { ...p, score: p.score + 1, exactBonusesAsActor: p.exactBonusesAsActor + 1 }
-            : p;
-        }
-        if (result.closestPlayerIds.has(p.id)) {
-          const isExact = aya.guessesThisTurn[p.id] === result.secretAge;
-          return {
-            ...p,
-            score: p.score + 1,
-            closestWins: p.closestWins + 1,
-            exactHitsAsGuesser: isExact ? p.exactHitsAsGuesser + 1 : p.exactHitsAsGuesser
-          };
-        }
-        return p;
-      });
-      aya.lastTurnResult = result;
-      aya.phase = "TURN_RESULTS";
-      if (state.persisted.roomConfig?.soundEnabled !== false) {
-        playGameSting(ageBracketStingKey(result.secretAge));
+      this.ayaFinalizeTurnResults({ recalculate: false });
+      if (state.persisted.roomConfig?.soundEnabled !== false && aya.lastTurnResult) {
+        playGameSting(ageBracketStingKey(aya.lastTurnResult.secretAge));
       }
       render();
     }
@@ -2605,7 +2578,7 @@ const actions = {
   ayaLockQuestionCard() {
     const aya = state.actYourAge;
     const actor = aya.players[aya.actorIndex];
-    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const guessers = getOrderedActYourAgeGuessers(aya.players, aya.actorIndex);
     const guesser = guessers[aya.guesserProgressIndex];
     const hand = guesser ? aya.handsByPlayerId[guesser.id] ?? [] : [];
     const chosenCard = hand.find((c) => c.id === aya.selectedCardIdForTurn);
@@ -2706,7 +2679,7 @@ const actions = {
     const parsed = parseInt(aya.guessDraft, 10);
     if (!Number.isInteger(parsed) || parsed < MIN_ACT_YOUR_AGE || parsed > MAX_ACT_YOUR_AGE) return;
     const actor = aya.players[aya.actorIndex];
-    const guessers = aya.players.filter((p) => p.id !== actor?.id);
+    const guessers = getOrderedActYourAgeGuessers(aya.players, aya.actorIndex);
     const guesser = guessers[aya.guesserProgressIndex];
     if (!actor || !guesser) return;
 
@@ -2723,7 +2696,26 @@ const actions = {
       return;
     }
 
-    const activeGuessers = guessers.filter((p) => !aya.skippedPlayerIds?.has?.(p.id));
+    this.ayaFinalizeTurnResults({ recalculate: false });
+    if (state.persisted.roomConfig?.soundEnabled !== false && aya.lastTurnResult) {
+      playGameSting(ageBracketStingKey(aya.lastTurnResult.secretAge));
+    }
+    render();
+  },
+  ayaFinalizeTurnResults({ recalculate = false } = {}) {
+    const aya = state.actYourAge;
+    const basePlayers =
+      recalculate && Array.isArray(aya.playersBeforeTurnSnapshot) && aya.playersBeforeTurnSnapshot.length === aya.players.length
+        ? aya.playersBeforeTurnSnapshot.map((p) => ({ ...p }))
+        : aya.players.map((p) => ({ ...p }));
+    if (!recalculate) {
+      aya.playersBeforeTurnSnapshot = basePlayers.map((p) => ({ ...p }));
+    }
+    const actor = basePlayers[aya.actorIndex];
+    const guessers = getOrderedActYourAgeGuessers(basePlayers, aya.actorIndex);
+    const activeGuessers = guessers.filter(
+      (p) => !aya.skippedPlayerIds?.has?.(p.id) || Number.isFinite(aya.guessesThisTurn[p.id])
+    );
     const result = scoreActYourAgeTurn({
       turnNumber: aya.turnIndexInGame + 1,
       rotationNumber: aya.currentRotation,
@@ -2733,34 +2725,39 @@ const actions = {
       guesses: aya.guessesThisTurn,
       askedQuestions: aya.askedQuestionsThisTurn
     });
-
-    aya.players = aya.players.map((p) => {
-      if (p.id === actor.id) {
-        return result.exactMatchAwardedToActor
-          ? {
-              ...p,
-              score: p.score + 1,
-              exactBonusesAsActor: p.exactBonusesAsActor + 1
-            }
-          : p;
-      }
-      if (result.closestPlayerIds.has(p.id)) {
-        const isExact = aya.guessesThisTurn[p.id] === result.secretAge;
+    aya.players = basePlayers.map((p) => {
+      if (p.id === actor.id && result.actorPointsDelta !== 0) {
         return {
           ...p,
-          score: p.score + 1,
-          closestWins: p.closestWins + 1,
-          exactHitsAsGuesser: isExact ? p.exactHitsAsGuesser + 1 : p.exactHitsAsGuesser
+          score: p.score + result.actorPointsDelta,
+          exactBonusesAsActor: p.exactBonusesAsActor + (result.exactMatchCount ?? 0)
+        };
+      }
+      const outcome = result.guessOutcomes.find((o) => o.playerId === p.id);
+      if (outcome) {
+        return {
+          ...p,
+          score: p.score + outcome.pointsAwarded,
+          closestWins: p.closestWins + (outcome.isClosestWinner ? 1 : 0),
+          exactHitsAsGuesser: p.exactHitsAsGuesser + (outcome.isExactHit ? 1 : 0)
         };
       }
       return p;
     });
-
     aya.lastTurnResult = result;
     aya.phase = "TURN_RESULTS";
-    if (state.persisted.roomConfig?.soundEnabled !== false) {
-      playGameSting(ageBracketStingKey(result.secretAge));
-    }
+  },
+  ayaOverrideTurnGuess(playerId, age) {
+    const aya = state.actYourAge;
+    if (aya.phase !== "TURN_RESULTS") return;
+    const num = Number(age);
+    if (!Number.isInteger(num) || num < MIN_ACT_YOUR_AGE || num > MAX_ACT_YOUR_AGE) return;
+    const actor = aya.players[aya.actorIndex];
+    if (!actor || playerId === actor.id) return;
+    aya.guessesThisTurn = { ...aya.guessesThisTurn, [playerId]: num };
+    aya.skippedPlayerIds?.delete?.(playerId);
+    this.ayaFinalizeTurnResults({ recalculate: true });
+    showToast("Guess updated & points recalculated!");
     render();
   },
   ayaAdvanceAfterTurn() {

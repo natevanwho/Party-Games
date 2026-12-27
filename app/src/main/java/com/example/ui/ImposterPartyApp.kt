@@ -839,6 +839,7 @@ fun ImposterPartyApp(
                         ActYourAgeTurnResultsScreen(
                             roundState = actYourAgeRoundState,
                             onAdvanceNextTurn = actYourAgeViewModel::advanceAfterTurnResults,
+                            onOverrideTurnGuess = actYourAgeViewModel::overrideTurnGuess,
                             onConfirmExitGame = {
                                 actYourAgeViewModel.resetToSetup()
                                 navController.popBackStack(AppRoutes.ACT_YOUR_AGE_SETUP, inclusive = false)

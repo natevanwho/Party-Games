@@ -45,6 +45,7 @@ import {
   closeModal,
   escapeHtml,
   renderQuickAddRecentSection,
+  showAyaOverrideModal,
   showConfirmModal,
   showModal,
   showToast
@@ -225,8 +226,16 @@ export function showRoomHostControlsModal(state, actions) {
     } else if (jo.phase === "REVIEW_CLUES") {
       overrideHtml += `
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
-          <div class="muted-text" style="font-size:13px;">Only the Host can cancel clues and submit them to ${escapeHtml(jo.guesserName)}. Tap below to confirm &amp; submit now.</div>
-          <button type="button" class="btn btn-secondary full" id="host-force-confirm-clues">Confirm &amp; Submit Clues to ${escapeHtml(jo.guesserName)}</button>
+          <div class="muted-text" style="font-size:13px;">${
+            jo.isGuesser
+              ? `Since you're guessing, your teammates can filter duplicates and submit clues to you. Use this only as an emergency override if everyone's phone sleeps.`
+              : `Only the Host can cancel clues and submit them to ${escapeHtml(jo.guesserName)}. Tap below to confirm &amp; submit now.`
+          }</div>
+          <button type="button" class="btn btn-outline full" id="host-force-confirm-clues">${
+            jo.isGuesser
+              ? `Emergency: Send Auto-Checked Clues`
+              : `Confirm &amp; Submit Clues to ${escapeHtml(jo.guesserName)}`
+          }</button>
         </div>
       `;
     }
@@ -966,7 +975,7 @@ function renderLobbyScreen(state) {
             <div class="flow-row" style="margin-top:4px;">
               ${[1, 2, 3]
                 .map(
-                  (r) => `<button type="button" class="chip ${state.actYourAge.rotationsCount === r ? "selected-secondary" : ""}" data-lobby-aya-rot="${r}">${r} ${r === 1 ? "Rotation" : "Rotations"}</button>`
+                  (r) => `<button type="button" class="chip ${state.actYourAge.rotationsCount === r ? "selected-secondary" : ""}" data-lobby-aya-rot="${r}">${r} ${r === 1 ? "Round" : "Rounds"}</button>`
                 )
                 .join("")}
             </div>
@@ -1215,18 +1224,20 @@ function renderJustOneRoomPlaying(state) {
     `;
   } else if (jo.phase === "REVIEW_CLUES") {
     const survivingCount = jo.reviewClues.filter((c) => !c.isCanceled).length;
+    const canReview = Boolean(jo.canReviewClues);
+    const isTeamReview = canReview && Boolean(jo.hostIsGuesser);
     bodyHtml = `
       ${hud}
       ${
         jo.isGuesser
           ? `
-        <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px 18px; ${rs.isHost ? "border:1.5px solid var(--primary);" : ""}">
+        <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px 18px;">
           <div class="hero-circle secondary">${svg.lock}</div>
-          <span class="pill ${rs.isHost ? "primary-solid" : "secondary"}">${rs.isHost ? "HOST ACTION REQUIRED" : "Clues Under Review"}</span>
-          <div style="font-size:21px; font-weight:800;">${rs.isHost ? "Host Action: Send Auto-Checked Clues" : "Waiting for the Host…"}</div>
+          <span class="pill secondary">${rs.isHost ? "TEAM IS REVIEWING" : "Clues Under Review"}</span>
+          <div style="font-size:21px; font-weight:800;">${rs.isHost ? "Your Team Is Filtering Clues" : "Waiting for the Host…"}</div>
           <div class="muted-text">${
             rs.isHost
-              ? "You're guessing this round! Duplicates and invalid clues are already checked in secret.<br>1. Ask the room if everyone is done.<br>2. Tap below to submit the valid clues without peeking."
+              ? "You're guessing this round! Your teammates can filter duplicates and submit the valid clues to you — discuss who's doing it. Your screen will update automatically."
               : `Get ready, ${escapeHtml(jo.guesserName)}—the Host is checking matches and will submit the valid clues to your screen shortly.`
           }</div>
         </div>
@@ -1234,10 +1245,18 @@ function renderJustOneRoomPlaying(state) {
           : !isHostPrivacyUnlocked
           ? `
         <div class="hold-card secondary" id="room-host-hold-unlock">
-          ${rs.isHost ? `<span class="pill primary-solid" style="margin-bottom:6px;">HOST ACTION REQUIRED</span>` : ""}
-          <div style="font-size:21px; font-weight:800;">${rs.isHost ? "Host Action: Hold to Check Clues" : "Hold to Review Clues &amp; Duplicates"}</div>
+          ${canReview ? `<span class="pill primary-solid" style="margin-bottom:6px;">${isTeamReview ? "TEAM ACTION — PICK 1 REVIEWER" : "HOST ACTION REQUIRED"}</span>` : ""}
+          <div style="font-size:21px; font-weight:800;">${
+            isTeamReview
+              ? "Team Action: Hold to Filter Clues"
+              : canReview
+              ? "Host Action: Hold to Check Clues"
+              : "Hold to Review Clues &amp; Duplicates"
+          }</div>
           <div class="muted-text">${
-            rs.isHost
+            isTeamReview
+              ? `${escapeHtml(jo.guesserName)} (Host) is guessing — pick 1 teammate to cancel duplicates &amp; submit.`
+              : canReview
               ? `Check matches &amp; cancel duplicates, then submit to ${escapeHtml(jo.guesserName)}.`
               : `Make sure ${escapeHtml(jo.guesserName)} cannot see your screen first.`
           }</div>
@@ -1245,18 +1264,18 @@ function renderJustOneRoomPlaying(state) {
         </div>
       `
           : `
-        <div class="card ${rs.isHost ? "primary-tint" : "secondary-tint"}" style="${rs.isHost ? "border:1.5px solid var(--primary);" : ""}">
+        <div class="card ${canReview ? "primary-tint" : "secondary-tint"}" style="${canReview ? "border:1.5px solid var(--primary);" : ""}">
           <div class="row-between">
             <span class="pill secondary">Mystery Word: ${escapeHtml(jo.mysteryWord ?? "")}</span>
             <span class="pill">${survivingCount} surviving</span>
           </div>
           ${
-            rs.isHost
+            canReview
               ? `
             <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;">
-              <span class="pill primary-solid" style="align-self:flex-start;">HOST ACTION REQUIRED</span>
+              <span class="pill primary-solid" style="align-self:flex-start;">${isTeamReview ? "TEAM ACTION — PICK 1 REVIEWER" : "HOST ACTION REQUIRED"}</span>
               <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
-                1. Tap any matching or invalid clue below to cancel or restore it<br>
+                ${isTeamReview ? `${escapeHtml(jo.guesserName)} (Host) is guessing! Decide who on the team is filtering:<br>` : ""}1. Tap any matching or invalid clue below to cancel or restore it<br>
                 2. Double-check duplicates, plurals &amp; spelling<br>
                 3. Tap <strong>&ldquo;Confirm &amp; Submit Clues to ${escapeHtml(jo.guesserName)}&rdquo;</strong> below
               </div>
@@ -1279,7 +1298,7 @@ function renderJustOneRoomPlaying(state) {
                   : c.isCanceled
                   ? "Canceled"
                   : "Valid";
-              if (rs.isHost) {
+              if (canReview) {
                 return `
               <button type="button" data-room-jo-toggle="${escapeHtml(c.id)}" class="empire-entry ${c.isCanceled ? "fake marked" : ""}">
                 <span class="empire-entry-name" style="font-size:18px;">${escapeHtml(c.rawText)}</span>
@@ -1303,13 +1322,7 @@ function renderJustOneRoomPlaying(state) {
       `
       }
     `;
-    if (rs.isHost && jo.isGuesser) {
-      footerHtml = `
-        <button type="button" class="btn btn-secondary full" id="room-jo-confirm-clues">
-          <span>Confirm &amp; Submit Clues (Don't Peek)</span> ${svg.forward}
-        </button>
-      `;
-    } else if (rs.isHost && isHostPrivacyUnlocked) {
+    if (canReview && isHostPrivacyUnlocked) {
       footerHtml = `
         <button type="button" class="btn btn-secondary full" id="room-jo-confirm-clues">
           <span>Confirm &amp; Submit ${survivingCount} Clues to ${escapeHtml(jo.guesserName)}</span> ${svg.forward}
@@ -1596,10 +1609,6 @@ function renderActYourAgeRoomPlaying(state) {
       `;
     }
   } else if (aya.phase === "QUESTION_READOUT") {
-    const mine = aya.askedQuestionsThisTurn.find((q) => q.isMine);
-    const others = aya.askedQuestionsThisTurn.filter((q) => !q.isMine);
-    const orderedDisplay = mine ? [mine, ...others] : aya.askedQuestionsThisTurn;
-
     bodyHtml = `
       <div class="card secondary-tint">
         <span class="pill secondary">Circle Q&amp;A · All Questions Ready!</span>
@@ -1607,15 +1616,15 @@ function renderActYourAgeRoomPlaying(state) {
           ${
             aya.isActor
               ? `Stay in character (Age ${aya.secretAge}) &amp; answer aloud!`
-              : `Go clockwise around the circle reading your question aloud to ${escapeHtml(aya.actorName)}`
+              : `Start with the player to ${escapeHtml(aya.actorName)}'s left and go around the circle`
           }
         </div>
         <div class="muted-text">Listen carefully to every answer before guessing! Tap a question to mark it Answered.</div>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
-        ${orderedDisplay
-          .map((q) => {
-            const circlePos = aya.askedQuestionsThisTurn.findIndex((x) => x.guesserId === q.guesserId) + 1;
+        ${aya.askedQuestionsThisTurn
+          .map((q, idx) => {
+            const circlePos = idx + 1;
             const canToggle = rs.isHost || q.isMine || aya.isActor;
             const tag = canToggle ? "button" : "div";
             return `
@@ -1659,13 +1668,32 @@ function renderActYourAgeRoomPlaying(state) {
           <div class="muted-text">${lockedCount} of ${aya.guessProgress.length} guesses submitted.</div>
         </div>
         <div class="card low">
-          <div style="display:flex; flex-wrap:wrap; gap:8px;">
-            ${aya.guessProgress
-              .map(
-                (g) => `<span class="pill ${g.submitted ? "secondary" : ""}">${escapeHtml(g.playerName)}: ${g.skipped ? "Skipped" : g.submitted ? "Locked" : "Thinking..."}</span>`
-              )
-              .join("")}
-          </div>
+          ${
+            rs.isHost
+              ? `<div style="display:flex; flex-direction:column; gap:8px;">
+                  <div class="muted-text" style="font-size:12px;">Host: enter or override any player's guess if theirs didn't go through.</div>
+                  ${aya.guessProgress
+                    .map(
+                      (g) => `
+                    <div class="list-row">
+                      <div style="flex:1; min-width:0;">
+                        <div style="font-weight:700;">${escapeHtml(g.playerName)}</div>
+                        <div class="muted-text">${g.skipped ? "Skipped" : g.submitted ? "Locked" : "Thinking..."}</div>
+                      </div>
+                      <button type="button" class="btn btn-outline btn-sm" data-room-aya-override="${escapeHtml(g.playerId)}" data-room-aya-override-name="${escapeHtml(g.playerName)}" data-room-aya-existing="">${svg.edit} <span>${g.submitted ? "Edit" : "Set"}</span></button>
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>`
+              : `<div style="display:flex; flex-wrap:wrap; gap:8px;">
+                  ${aya.guessProgress
+                    .map(
+                      (g) => `<span class="pill ${g.submitted ? "secondary" : ""}">${escapeHtml(g.playerName)}: ${g.skipped ? "Skipped" : g.submitted ? "Locked" : "Thinking..."}</span>`
+                    )
+                    .join("")}
+                </div>`
+          }
         </div>
       `;
     } else {
@@ -1714,6 +1742,30 @@ function renderActYourAgeRoomPlaying(state) {
           <button type="button" class="keypad-btn" data-room-aya-key="0">0</button>
           <button type="button" class="keypad-btn muted" data-room-aya-key="BACK" aria-label="Backspace">${svg.backspace}</button>
         </div>
+
+        ${
+          rs.isHost
+            ? `
+          <div class="card low" style="gap:8px; margin-top:4px;">
+            <div style="font-weight:750; font-size:14px;">Host: Guess Status</div>
+            <div class="muted-text" style="font-size:12px;">Enter or override a player's guess if theirs didn't go through.</div>
+            ${aya.guessProgress
+              .map(
+                (g) => `
+              <div class="list-row">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-weight:700;">${escapeHtml(g.playerName)}</div>
+                  <div class="muted-text">${g.skipped ? "Skipped" : g.submitted ? "Locked" : "Thinking..."}</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" data-room-aya-override="${escapeHtml(g.playerId)}" data-room-aya-override-name="${escapeHtml(g.playerName)}" data-room-aya-existing="">${svg.edit} <span>${g.submitted ? "Edit" : "Set"}</span></button>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `
+            : ""
+        }
       `;
       footerHtml = `
         <button type="button" class="btn btn-secondary full" id="room-aya-lock-guess" ${isValid ? "" : "disabled"}>
@@ -1725,6 +1777,14 @@ function renderActYourAgeRoomPlaying(state) {
     const res = aya.lastTurnResult;
     const isTie = (res.closestPlayerIds?.length ?? 0) > 1;
     const isLastTurn = aya.turnNumber >= aya.totalTurns;
+    const exactCount = Number.isInteger(res.exactMatchCount)
+      ? res.exactMatchCount
+      : res.exactMatchAwardedToActor
+      ? 1
+      : 0;
+    const missingGuessers = (aya.guessProgress ?? []).filter(
+      (gp) => !res.guessOutcomes.some((o) => o.playerId === gp.playerId)
+    );
     bodyHtml = `
       <div class="card secondary-tint" style="text-align:center; align-items:center; padding:22px;">
         <span class="pill secondary">${escapeHtml(res.actorName)}'s Secret Age</span>
@@ -1733,37 +1793,68 @@ function renderActYourAgeRoomPlaying(state) {
         <div style="font-weight:750;">${escapeHtml(aya.ageBracketTitle ?? "")}</div>
       </div>
       ${
-        res.exactMatchAwardedToActor
+        exactCount > 0
           ? `
         <div class="card primary-tint">
           <div style="font-weight:800; font-size:16px;">Spot-On Acting! Exact Match Bonus</div>
-          <div class="muted-text">${escapeHtml(res.actorName)} earns <strong>+1 bonus point</strong>!</div>
+          <div class="muted-text">${escapeHtml(res.actorName)} earns <strong>+${exactCount} bonus ${exactCount === 1 ? "point" : "points"}</strong> (${exactCount} exact ${exactCount === 1 ? "guess" : "guesses"})!</div>
+        </div>
+      `
+          : res.actorMissedPenalty
+          ? `
+        <div class="card" style="background:var(--error-container, #fce8e6); border-color:var(--error, #b3261e);">
+          <div style="font-weight:800; font-size:16px; color:var(--on-error-container, #410e0b);">Nobody Within 10 Years (−1 pt)</div>
+          <div class="muted-text" style="color:var(--on-error-container, #410e0b);">The closest guess was off by ${res.minDistance} years. ${escapeHtml(res.actorName)} loses <strong>1 point</strong>!</div>
         </div>
       `
           : ""
       }
       <div class="row-between">
         <div style="font-weight:750; font-size:16px;">Guesses &amp; Distances</div>
-        ${isTie ? `<span class="pill primary">Tie! Both +1 pt</span>` : ""}
+        ${isTie ? `<span class="pill primary">${res.minDistance === 0 ? "Tie! Exact +2 pts" : "Tie! Both +1 pt"}</span>` : ""}
       </div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${res.guessOutcomes
           .map(
             (g) => `
           <div class="list-row ${g.isClosestWinner ? "secondary-tint" : ""}">
-            <div style="flex:1;">
+            <div style="flex:1; min-width:0;">
               <div style="font-weight:700;">${escapeHtml(g.playerName)}</div>
               <div class="muted-text">Guessed <strong>${g.guessedAge}</strong> · off by ${g.distance}</div>
             </div>
             ${
-              g.isClosestWinner
-                ? `<span class="pill secondary">${g.isExactHit ? "Exact +1 pt" : isTie ? "Tied +1 pt" : "Closest +1 pt"}</span>`
+              g.isExactHit
+                ? `<span class="pill secondary">Exact +2 pts</span>`
+                : g.isClosestWinner
+                ? `<span class="pill secondary">${isTie ? "Tied +1 pt" : "Closest +1 pt"}</span>`
                 : `<span class="pill">0 pt</span>`
+            }
+            ${
+              rs.isHost
+                ? `<button type="button" class="btn btn-outline btn-sm" data-room-aya-override="${escapeHtml(g.playerId)}" data-room-aya-override-name="${escapeHtml(g.playerName)}" data-room-aya-existing="${g.guessedAge}" aria-label="Edit ${escapeHtml(g.playerName)}'s guess">${svg.edit} <span>Edit</span></button>`
+                : ""
             }
           </div>
         `
           )
           .join("")}
+        ${
+          rs.isHost
+            ? missingGuessers
+                .map(
+                  (gp) => `
+              <div class="list-row" style="border-style:dashed;">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-weight:700;">${escapeHtml(gp.playerName)}</div>
+                  <div class="muted-text">${gp.skipped ? "Skipped" : "No guess recorded"}</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" data-room-aya-override="${escapeHtml(gp.playerId)}" data-room-aya-override-name="${escapeHtml(gp.playerName)}" data-room-aya-existing="" aria-label="Enter guess for ${escapeHtml(gp.playerName)}">${svg.edit} <span>Enter Guess</span></button>
+              </div>
+            `
+                )
+                .join("")
+            : ""
+        }
       </div>
       <div style="font-weight:750; font-size:16px; margin-top:4px;">Live Scoreboard</div>
       <div style="display:flex; flex-direction:column; gap:8px;">
@@ -1773,7 +1864,7 @@ function renderActYourAgeRoomPlaying(state) {
           <div class="list-row">
             <span class="order-badge secondary">${idx + 1}</span>
             <span style="flex:1; font-weight:700;">${escapeHtml(p.name)}</span>
-            <span class="pill ${p.score > 0 ? "secondary" : ""}">${p.score} ${p.score === 1 ? "pt" : "pts"}</span>
+            <span class="pill ${p.score > 0 ? "secondary" : ""}">${p.score} ${Math.abs(p.score) === 1 ? "pt" : "pts"}</span>
           </div>
         `
           )
@@ -2949,6 +3040,22 @@ export function bindRoomEvents(container, state, actions) {
           actions.roomRecordSkippedPrompt(rs, guesserId);
           actions.roomSend({ type: "AYA_SKIP_QUESTION", guesserId });
         }
+      });
+    });
+    container.querySelectorAll("[data-room-aya-override]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const playerId = btn.getAttribute("data-room-aya-override");
+        const playerName = btn.getAttribute("data-room-aya-override-name") || "Player";
+        const existingRaw = btn.getAttribute("data-room-aya-existing") || "";
+        const existingAge = existingRaw ? Number.parseInt(existingRaw, 10) : null;
+        if (!playerId) return;
+        showAyaOverrideModal({
+          playerName,
+          initialAge: Number.isInteger(existingAge) ? existingAge : null,
+          minAge: MIN_ACT_YOUR_AGE,
+          maxAge: MAX_ACT_YOUR_AGE,
+          onSave: (age) => actions.roomSend({ type: "AYA_OVERRIDE_GUESS", playerId, age })
+        });
       });
     });
   }

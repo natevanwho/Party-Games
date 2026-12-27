@@ -1083,6 +1083,46 @@ fun RoomHostScreen(
                         }
                     }
 
+                    if (roomState.gameType == RoomGameType.ACT_YOUR_AGE && pendingDeck != null) {
+                        item {
+                            PastelCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Act Your Age Rounds",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Choose how many full circle rounds (everyone acts once per round).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(1, 2, 3).forEach { count ->
+                                            val label = when (count) {
+                                                1 -> "1 Round (Quick)"
+                                                2 -> "2 Rounds"
+                                                else -> "3 Rounds (Classic)"
+                                            }
+                                            FilterChip(
+                                                selected = pendingDeck.actYourAgeRotations == count,
+                                                onClick = { viewModel.updatePendingActYourAgeRotations(count) },
+                                                label = { Text(label) },
+                                                modifier = Modifier.testTag("room_lobby_aya_rot_$count")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Switch Game in Lobby
                     item {
                         OutlinedButton(
@@ -1170,6 +1210,7 @@ fun RoomHostScreen(
                                     onStartGuessing = viewModel::ayaStartGuessing,
                                     onSubmitGuess = viewModel::ayaSubmitGuess,
                                     onForceScoreTurn = viewModel::ayaForceScoreTurn,
+                                    onOverrideGuess = viewModel::ayaOverrideGuess,
                                     onNextTurn = viewModel::ayaNextTurn,
                                     onSkipQuestion = viewModel::ayaSkipQuestion,
                                     onSkipActor = viewModel::ayaSkipActor,

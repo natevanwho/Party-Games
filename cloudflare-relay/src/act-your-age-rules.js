@@ -71,6 +71,16 @@ export function playCardAndDrawReplacement(currentHand, playedCardId, drawPile, 
   };
 }
 
+export function getOrderedActYourAgeGuessers(players, actorIndex) {
+  if (!Array.isArray(players) || players.length <= 1) return [];
+  const safeActorIdx = ((Number(actorIndex) || 0) % players.length + players.length) % players.length;
+  const ordered = [];
+  for (let offset = 1; offset < players.length; offset++) {
+    ordered.push(players[(safeActorIdx + offset) % players.length]);
+  }
+  return ordered;
+}
+
 export function scoreActYourAgeTurn({ turnNumber, rotationNumber, actor, secretAge, guessers, guesses, askedQuestions }) {
   const distances = guessers
     .map((player) => {
@@ -83,20 +93,28 @@ export function scoreActYourAgeTurn({ turnNumber, rotationNumber, actor, secretA
   const minDistance = distances.length ? Math.min(...distances.map((d) => d.distance)) : Infinity;
   const closestPlayerIds = distances.filter((d) => d.distance === minDistance).map((d) => d.player.id);
   const closestSet = new Set(closestPlayerIds);
-  const exactMatchAwardedToActor = minDistance === 0;
+  const exactMatchCount = distances.filter((d) => d.distance === 0).length;
+  const exactMatchAwardedToActor = exactMatchCount > 0;
+  const actorMissedPenalty = distances.length > 0 && minDistance > 10;
+  const actorPointsDelta = exactMatchCount > 0 ? exactMatchCount : actorMissedPenalty ? -1 : 0;
 
   const guessOutcomes = distances
     .slice()
     .sort((a, b) => a.distance - b.distance || a.player.circleIndex - b.player.circleIndex)
-    .map(({ player, guessedAge, distance }) => ({
-      playerId: player.id,
-      playerName: player.name,
-      guessedAge,
-      distance,
-      isClosestWinner: closestSet.has(player.id),
-      isExactHit: distance === 0,
-      pointsAwarded: closestSet.has(player.id) ? 1 : 0
-    }));
+    .map(({ player, guessedAge, distance }) => {
+      const isClosestWinner = closestSet.has(player.id);
+      const isExactHit = distance === 0;
+      const pointsAwarded = isExactHit ? 2 : isClosestWinner ? 1 : 0;
+      return {
+        playerId: player.id,
+        playerName: player.name,
+        guessedAge,
+        distance,
+        isClosestWinner,
+        isExactHit,
+        pointsAwarded
+      };
+    });
 
   return {
     turnNumber,
@@ -106,7 +124,10 @@ export function scoreActYourAgeTurn({ turnNumber, rotationNumber, actor, secretA
     secretAge,
     closestPlayerIds,
     minDistance,
+    exactMatchCount,
     exactMatchAwardedToActor,
+    actorMissedPenalty,
+    actorPointsDelta,
     guessOutcomes,
     askedQuestions
   };

@@ -62,7 +62,10 @@ data class ActYourAgeTurnResult(
     val minDistance: Int,
     val exactMatchAwardedToActor: Boolean,
     val guessOutcomes: List<ActYourAgeGuessOutcome>,
-    val askedQuestions: List<ActYourAgeAskedLog>
+    val askedQuestions: List<ActYourAgeAskedLog>,
+    val exactMatchCount: Int = 0,
+    val actorMissedPenalty: Boolean = false,
+    val actorPointsDelta: Int = 0
 )
 
 data class ActYourAgeHandDrawResult(
@@ -128,8 +131,10 @@ fun playCardAndDrawReplacement(
 
 /**
  * Computes Act Your Age turn scoring:
- * - Closest guesser(s) earn +1 point each (ties both get +1 point).
- * - If at least one guesser hits the exact age (distance == 0), the Actor also earns +1 point.
+ * - Closest non-exact guesser(s) earn +1 point each (ties both get +1 point).
+ * - Exact age guess (distance == 0) earns +2 points for the guesser.
+ * - Actor earns +1 point for each exact guesser.
+ * - If nobody guesses within 10 years (minDistance > 10), Actor loses 1 point (-1).
  */
 fun scoreActYourAgeTurn(
     turnNumber: Int,
@@ -149,13 +154,25 @@ fun scoreActYourAgeTurn(
         .filter { it.second == minDistance }
         .map { it.first.id }
         .toSet()
-    val exactHitAwarded = minDistance == 0
+    val exactMatchCount = distances.count { it.second == 0 }
+    val exactHitAwarded = exactMatchCount > 0
+    val actorMissedPenalty = distances.isNotEmpty() && minDistance > 10
+    val actorPointsDelta = when {
+        exactMatchCount > 0 -> exactMatchCount
+        actorMissedPenalty -> -1
+        else -> 0
+    }
 
     val outcomes = distances
         .sortedWith(compareBy<Pair<ActYourAgePlayer, Int>> { it.second }.thenBy { it.first.circleIndex })
         .map { (player, distance) ->
             val isClosest = player.id in closestIds
             val isExact = distance == 0
+            val points = when {
+                isExact -> 2
+                isClosest -> 1
+                else -> 0
+            }
             ActYourAgeGuessOutcome(
                 playerId = player.id,
                 playerName = player.name,
@@ -163,7 +180,7 @@ fun scoreActYourAgeTurn(
                 distance = distance,
                 isClosestWinner = isClosest,
                 isExactHit = isExact,
-                pointsAwarded = if (isClosest) 1 else 0
+                pointsAwarded = points
             )
         }
 
@@ -177,6 +194,9 @@ fun scoreActYourAgeTurn(
         minDistance = minDistance,
         exactMatchAwardedToActor = exactHitAwarded,
         guessOutcomes = outcomes,
-        askedQuestions = askedQuestions
+        askedQuestions = askedQuestions,
+        exactMatchCount = exactMatchCount,
+        actorMissedPenalty = actorMissedPenalty,
+        actorPointsDelta = actorPointsDelta
     )
 }

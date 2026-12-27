@@ -542,6 +542,16 @@ class RoomHostViewModel(
         }
     }
 
+    fun updatePendingActYourAgeRotations(rotations: Int) {
+        val current = _uiState.value.pendingDeck ?: return
+        if (current.gameType != RoomGameType.ACT_YOUR_AGE) return
+        _uiState.update {
+            it.copy(
+                pendingDeck = current.copy(actYourAgeRotations = rotations.coerceIn(1, 3))
+            )
+        }
+    }
+
     // ==================== JUST ONE COMMANDS ====================
 
     fun joPickSlot(slotIndex: Int) {
@@ -632,6 +642,15 @@ class RoomHostViewModel(
 
     fun ayaForceScoreTurn() {
         socketClient.sendCommand(JSONObject().put("type", "AYA_FORCE_SCORE_TURN"))
+    }
+
+    fun ayaOverrideGuess(playerId: String, age: Int) {
+        socketClient.sendCommand(
+            JSONObject()
+                .put("type", "AYA_OVERRIDE_GUESS")
+                .put("playerId", playerId)
+                .put("age", age)
+        )
     }
 
     fun ayaNextTurn() {

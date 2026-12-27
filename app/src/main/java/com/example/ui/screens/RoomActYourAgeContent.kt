@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -25,12 +27,14 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.audio.GameStingKind
 import com.example.data.model.MAX_ACT_YOUR_AGE
@@ -70,6 +75,7 @@ fun RoomActYourAgeContent(
     onStartGuessing: () -> Unit,
     onSubmitGuess: (Int) -> Unit,
     onForceScoreTurn: () -> Unit,
+    onOverrideGuess: (String, Int) -> Unit = { _, _ -> },
     onNextTurn: () -> Unit,
     onSkipQuestion: (String?) -> Unit = {},
     onSkipActor: () -> Unit = {},
@@ -81,6 +87,62 @@ fun RoomActYourAgeContent(
 ) {
     val ageSecretKey = "aya_age_${aya.turnNumber}"
     val isAgeUnlocked = unlockedSecretKey == ageSecretKey
+    var overrideTarget by remember { mutableStateOf<Triple<String, String, Int?>?>(null) }
+    var overrideDraft by remember { mutableStateOf("") }
+
+    overrideTarget?.let { (targetId, targetName, existingAge) ->
+        val parsed = overrideDraft.toIntOrNull()?.takeIf { it in MIN_ACT_YOUR_AGE..MAX_ACT_YOUR_AGE }
+        AlertDialog(
+            onDismissRequest = { overrideTarget = null },
+            title = { Text("Override $targetName's Guess") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (aya.phase == "TURN_RESULTS") {
+                            "Enter the corrected age guess ($MIN_ACT_YOUR_AGE–$MAX_ACT_YOUR_AGE). Results and points will recalculate immediately."
+                        } else {
+                            "Enter $targetName's age guess ($MIN_ACT_YOUR_AGE–$MAX_ACT_YOUR_AGE) if their phone didn't submit it."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = overrideDraft,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(3)
+                            overrideDraft = digits
+                        },
+                        label = { Text("Age guess ($MIN_ACT_YOUR_AGE–$MAX_ACT_YOUR_AGE)") },
+                        placeholder = { Text(existingAge?.toString() ?: "e.g. 34") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("room_aya_override_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        parsed?.let { age ->
+                            onOverrideGuess(targetId, age)
+                            overrideTarget = null
+                        }
+                    },
+                    enabled = parsed != null,
+                    modifier = Modifier.testTag("room_aya_override_confirm")
+                ) {
+                    Text(if (aya.phase == "TURN_RESULTS") "Save & Recalculate" else "Save Guess")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { overrideTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Turn & Actor Status Header
@@ -358,7 +420,7 @@ fun RoomActYourAgeContent(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Go clockwise from ${aya.actorName}. Each person reads their highlighted question aloud while ${aya.actorName} answers in character. Tap each card once answered.",
+                            text = "Start with the player to ${aya.actorName}'s left and go around the circle. Each person reads their highlighted question aloud while ${aya.actorName} answers in character. Tap each card once answered.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -672,12 +734,23 @@ fun RoomActYourAgeContent(
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                     )
-                                    if (room.isHost && !p.submitted && !p.skipped) {
+                                    if (room.isHost) {
                                         TextButton(
-                                            onClick = { onSkipPlayer(p.playerId) },
-                                            modifier = Modifier.testTag("room_aya_skip_g_player_${p.playerId}")
+                                            onClick = {
+                                                overrideTarget = Triple(p.playerId, p.playerName, null)
+                                                overrideDraft = ""
+                                            },
+                                            modifier = Modifier.testTag("room_aya_override_g_${p.playerId}")
                                         ) {
-                                            Text("Skip")
+                                            Text(if (p.submitted) "Edit" else "Set")
+                                        }
+                                        if (!p.submitted && !p.skipped) {
+                                            TextButton(
+                                                onClick = { onSkipPlayer(p.playerId) },
+                                                modifier = Modifier.testTag("room_aya_skip_g_player_${p.playerId}")
+                                            ) {
+                                                Text("Skip")
+                                            }
                                         }
                                     }
                                 }
@@ -738,21 +811,30 @@ fun RoomActYourAgeContent(
                                 AgeBracketBadge(age = revealedAge)
                             }
                         }
-                        if (res?.exactMatchAwardedToActor == true) {
+                        val exactCount = res?.exactMatchCount ?: if (res?.exactMatchAwardedToActor == true) 1 else 0
+                        val actorDelta = res?.actorPointsDelta ?: if (res?.exactMatchAwardedToActor == true) 1 else 0
+                        if (exactCount > 0) {
                             PastelPill(
-                                text = "Exact Hit! Actor ${aya.actorName} +1 Bonus",
+                                text = "Exact Hit${if (exactCount == 1) "" else "s"} (×$exactCount)! ${aya.actorName} +$actorDelta pt${if (actorDelta == 1) "" else "s"}",
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             )
+                        } else if (res?.actorMissedPenalty == true) {
+                            PastelPill(
+                                text = "Nobody within 10 years! ${aya.actorName} −1 pt",
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val outcomeById = res?.guessOutcomes.orEmpty().associateBy { it.playerId }
                         res?.guessOutcomes.orEmpty().forEach { outcome ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "${outcome.playerName} guessed ${outcome.guessedAge}",
                                         style = MaterialTheme.typography.bodyLarge,
@@ -764,16 +846,62 @@ fun RoomActYourAgeContent(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (outcome.isClosestWinner) {
-                                    PastelPill(
-                                        text = if (outcome.isExactHit) "Exact +1" else "Closest +1",
-                                        containerColor = MaterialTheme.colorScheme.secondary,
-                                        contentColor = MaterialTheme.colorScheme.onSecondary
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (outcome.isClosestWinner || outcome.isExactHit) {
+                                        PastelPill(
+                                            text = if (outcome.isExactHit) "Exact +2" else "Closest +1",
+                                            containerColor = MaterialTheme.colorScheme.secondary,
+                                            contentColor = MaterialTheme.colorScheme.onSecondary
+                                        )
+                                    } else {
+                                        PastelPill(
+                                            text = "0 pt",
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (room.isHost) {
+                                        TextButton(
+                                            onClick = {
+                                                overrideTarget = Triple(outcome.playerId, outcome.playerName, outcome.guessedAge)
+                                                overrideDraft = outcome.guessedAge.toString()
+                                            },
+                                            modifier = Modifier.testTag("room_aya_edit_result_${outcome.playerId}")
+                                        ) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = "Edit ${outcome.playerName}'s guess", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
+                        // Allow Host to enter a missing/skipped guesser's answer and recalculate live
                         if (room.isHost) {
+                            aya.guessProgress.filter { it.playerId !in outcomeById }.forEach { missing ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${missing.playerName} (no guess recorded)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            overrideTarget = Triple(missing.playerId, missing.playerName, null)
+                                            overrideDraft = ""
+                                        },
+                                        modifier = Modifier.testTag("room_aya_add_missing_${missing.playerId}")
+                                    ) {
+                                        Text("Enter Guess")
+                                    }
+                                }
+                            }
                             Button(
                                 onClick = onNextTurn,
                                 modifier = Modifier
@@ -897,6 +1025,11 @@ private fun SecretAgeRevealedCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Text(
+                text = "+1 pt for each exact guess · −1 pt if nobody is within 10 years",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+            )
         }
     }
 }

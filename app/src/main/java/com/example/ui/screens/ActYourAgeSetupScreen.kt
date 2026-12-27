@@ -442,7 +442,7 @@ fun ActYourAgeSetupScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Circle Rotations",
+                                        text = "Rounds (Circle Rotations)",
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }
@@ -455,7 +455,7 @@ fun ActYourAgeSetupScreen(
                                 }
                             }
                             Text(
-                                text = "One rotation means every seated player takes one turn acting. Standard game is 3 rotations; pick 1 or 2 for larger circles.",
+                                text = "One round means every seated player takes one turn acting. Pick 1, 2, or 3 rounds for your group.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -465,9 +465,9 @@ fun ActYourAgeSetupScreen(
                             ) {
                                 listOf(1, 2, 3).forEach { count ->
                                     val label = when (count) {
-                                        1 -> "1 Rotation (Quick)"
-                                        2 -> "2 Rotations"
-                                        else -> "3 Rotations (Classic)"
+                                        1 -> "1 Round (Quick)"
+                                        2 -> "2 Rounds"
+                                        else -> "3 Rounds (Classic)"
                                     }
                                     FilterChip(
                                         selected = setupState.rotations == count,

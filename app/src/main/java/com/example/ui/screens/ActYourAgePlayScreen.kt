@@ -480,7 +480,7 @@ private fun ActorAgeRevealView(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Stay in character! If someone guesses $secretAge exactly, you score +1 bonus point too.",
+                                text = "Stay in character! +1 pt for each person who guesses $secretAge exactly, or −1 pt if nobody is within 10 years.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                                 textAlign = TextAlign.Center

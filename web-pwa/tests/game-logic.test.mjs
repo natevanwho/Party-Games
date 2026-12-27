@@ -36,6 +36,7 @@ import {
   getBlankSlateAnswerValidationError,
   getCanonicalWerewolfNightQueue,
   getJustOneClueValidationError,
+  getOrderedActYourAgeGuessers,
   getSpeakingOrder,
   getTurnPositionFor,
   getWerewolfDeckTotal,
@@ -390,7 +391,7 @@ test("act your age deck, discard recycling, tie scoring, and exact actor bonus w
   assert.deepEqual([...tieResult.closestPlayerIds].sort(), ["b", "c"]);
   assert.equal(tieResult.exactMatchAwardedToActor, false);
 
-  // Exact scenario awards actor bonus
+  // Exact scenario awards guesser +2 and actor +1
   const exactResult = scoreActYourAgeTurn({
     turnNumber: 2,
     rotationNumber: 1,
@@ -402,6 +403,47 @@ test("act your age deck, discard recycling, tie scoring, and exact actor bonus w
   });
   assert.deepEqual([...exactResult.closestPlayerIds], ["b"]);
   assert.equal(exactResult.exactMatchAwardedToActor, true);
+  assert.equal(exactResult.exactMatchCount, 1);
+  assert.equal(exactResult.actorPointsDelta, 1);
+  assert.equal(exactResult.actorMissedPenalty, false);
+  assert.equal(exactResult.guessOutcomes.find((o) => o.playerId === "b").pointsAwarded, 2);
+
+  // Two exact hits award both guessers +2 and actor +2
+  const multiExact = scoreActYourAgeTurn({
+    turnNumber: 3,
+    rotationNumber: 1,
+    actor,
+    secretAge: 65,
+    guessers,
+    guesses: { b: 65, c: 65, d: 70 },
+    askedQuestions: []
+  });
+  assert.equal(multiExact.exactMatchCount, 2);
+  assert.equal(multiExact.actorPointsDelta, 2);
+  assert.equal(multiExact.guessOutcomes.find((o) => o.playerId === "b").pointsAwarded, 2);
+  assert.equal(multiExact.guessOutcomes.find((o) => o.playerId === "c").pointsAwarded, 2);
+
+  // Nobody within 10 years penalizes actor -1 while closest guesser gets +1
+  const farMiss = scoreActYourAgeTurn({
+    turnNumber: 4,
+    rotationNumber: 1,
+    actor,
+    secretAge: 65,
+    guessers,
+    guesses: { b: 50, c: 30, d: 90 },
+    askedQuestions: []
+  });
+  assert.equal(farMiss.minDistance, 15);
+  assert.equal(farMiss.actorMissedPenalty, true);
+  assert.equal(farMiss.actorPointsDelta, -1);
+  assert.equal(farMiss.guessOutcomes.find((o) => o.playerId === "b").pointsAwarded, 1);
+
+  // Circle reading order always starts with the player to the Actor's left and wraps clockwise
+  const circle = [actor, ...guessers];
+  assert.deepEqual(
+    getOrderedActYourAgeGuessers(circle, 2).map((p) => p.name),
+    ["Dan", "Alice", "Bob"]
+  );
 });
 
 test("github catalog sync resolves sources and merges non-duplicate words and age prompts", () => {

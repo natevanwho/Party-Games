@@ -5,6 +5,7 @@ import {
   MIN_ACT_YOUR_AGE,
   MIN_ACT_YOUR_AGE_PLAYERS,
   ageBracketLabelAndTip,
+  getOrderedActYourAgeGuessers,
   isPackForActYourAge,
   resolveItemAddedAtMs
 } from "../logic.js";
@@ -14,6 +15,7 @@ import {
   bindQuickAddRecentEvents,
   escapeHtml,
   renderQuickAddRecentSection,
+  showAyaOverrideModal,
   showConfirmModal
 } from "./components.js";
 
@@ -160,16 +162,16 @@ export function renderActYourAgeScreen(state) {
             <div class="row-between">
               <div class="row-gap" style="gap:8px;">
                 <span style="color:var(--secondary); display:inline-flex;">${svg.repeat}</span>
-                <div style="font-weight:750; font-size:17px;">Circle Rotations</div>
+                <div style="font-weight:750; font-size:17px;">Rounds (Circle Rotations)</div>
               </div>
               ${!isOwnDevice && count >= MIN_ACT_YOUR_AGE_PLAYERS ? `<span class="pill secondary">${totalTurns} total turns</span>` : ""}
             </div>
-            <div class="muted-text">Each player becomes the Actor once per rotation.</div>
+            <div class="muted-text">Each player becomes the Actor once per round.</div>
             <div class="flow-row">
               ${[1, 2, 3]
                 .map(
                   (r) =>
-                    `<button type="button" class="chip ${aya.rotationsCount === r ? "selected-secondary" : ""}" data-aya-rot="${r}">${r} ${r === 1 ? "Rotation" : "Rotations"}</button>`
+                    `<button type="button" class="chip ${aya.rotationsCount === r ? "selected-secondary" : ""}" data-aya-rot="${r}">${r} ${r === 1 ? "Round" : "Rounds"}</button>`
                 )
                 .join("")}
             </div>
@@ -227,7 +229,7 @@ export function renderActYourAgeScreen(state) {
   `;
 
   const currentActor = aya.players[aya.actorIndex];
-  const guessers = aya.players.filter((p) => p.id !== currentActor?.id);
+  const guessers = getOrderedActYourAgeGuessers(aya.players, aya.actorIndex);
   const currentGuesser = guessers[aya.guesserProgressIndex];
 
   if (aya.phase === "ACTOR_REVEAL") {
@@ -256,7 +258,7 @@ export function renderActYourAgeScreen(state) {
               <div class="age-hero-num" style="color:var(--secondary);">${aya.currentSecretAge}</div>
               <div style="font-size:19px; font-weight:800;">${escapeHtml(bracketTitle)}</div>
               <div class="muted-text" style="font-size:14px; line-height:1.45;">${escapeHtml(bracketTip)}</div>
-              <div class="pill primary" style="margin-top:6px;">+1 bonus point if someone hits exact!</div>
+              <div class="pill primary" style="margin-top:6px;">+1 pt per exact guess · −1 pt if nobody within 10</div>
             </div>
           `
           }
@@ -358,7 +360,7 @@ export function renderActYourAgeScreen(state) {
               <span class="pill">${checkedCount}/${asked.length} read</span>
             </div>
             <div style="font-size:18px; font-weight:800;">Read Questions Aloud to ${escapeHtml(currentActor?.name ?? "")}</div>
-            <div class="muted-text">Go around the circle reading each question aloud while ${escapeHtml(currentActor?.name ?? "")} answers in character. Tap each card once answered.</div>
+            <div class="muted-text">Start with the player to ${escapeHtml(currentActor?.name ?? "the Actor")}'s left and go around the circle while ${escapeHtml(currentActor?.name ?? "")} answers in character. Tap each card once answered.</div>
           </div>
 
           <div style="display:flex; flex-direction:column; gap:10px;">
@@ -515,34 +517,67 @@ export function renderActYourAgeScreen(state) {
           </div>
 
           ${
-            res.exactMatchAwardedToActor
-              ? `
+            (() => {
+              const exactCount = Number.isInteger(res.exactMatchCount)
+                ? res.exactMatchCount
+                : res.exactMatchAwardedToActor
+                ? 1
+                : 0;
+              if (exactCount > 0) {
+                return `
             <div class="card primary-tint">
               <div style="font-weight:800; font-size:16px;">Spot-On Acting! Exact Match Bonus</div>
-              <div class="muted-text">${escapeHtml(res.actorName)} also earns <strong>+1 bonus point</strong> because someone nailed the exact age!</div>
+              <div class="muted-text">${escapeHtml(res.actorName)} earns <strong>+${exactCount} bonus ${exactCount === 1 ? "point" : "points"}</strong> (${exactCount} exact ${exactCount === 1 ? "guess" : "guesses"})!</div>
             </div>
-          `
-              : ""
+          `;
+              }
+              if (res.actorMissedPenalty) {
+                return `
+            <div class="card" style="background:var(--error-container, #fce8e6); border-color:var(--error, #b3261e);">
+              <div style="font-weight:800; font-size:16px; color:var(--on-error-container, #410e0b);">Nobody Within 10 Years (−1 pt)</div>
+              <div class="muted-text" style="color:var(--on-error-container, #410e0b);">The closest guess was off by ${res.minDistance} years. ${escapeHtml(res.actorName)} loses <strong>1 point</strong>!</div>
+            </div>
+          `;
+              }
+              return "";
+            })()
           }
 
           <div class="row-between">
             <div style="font-weight:750; font-size:16px;">Guesses &amp; Distances</div>
-            ${isTie ? `<span class="pill primary">Tie! Both +1 pt</span>` : ""}
+            ${isTie ? `<span class="pill primary">${res.minDistance === 0 ? "Tie! Exact +2 pts" : "Tie! Both +1 pt"}</span>` : ""}
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
             ${res.guessOutcomes
               .map(
                 (g) => `
               <div class="list-row ${g.isClosestWinner ? "secondary-tint" : ""}">
-                <div style="flex:1;">
+                <div style="flex:1; min-width:0;">
                   <div style="font-weight:700;">${escapeHtml(g.playerName)}</div>
                   <div class="muted-text">Guessed <strong>${g.guessedAge}</strong> · off by ${g.distance}</div>
                 </div>
                 ${
-                  g.isClosestWinner
-                    ? `<span class="pill secondary">${g.isExactHit ? "Exact +1 pt" : isTie ? "Tied +1 pt" : "Closest +1 pt"}</span>`
+                  g.isExactHit
+                    ? `<span class="pill secondary">Exact +2 pts</span>`
+                    : g.isClosestWinner
+                    ? `<span class="pill secondary">${isTie ? "Tied +1 pt" : "Closest +1 pt"}</span>`
                     : `<span class="pill">0 pt</span>`
                 }
+                <button type="button" class="btn btn-outline btn-sm" data-aya-edit-guess="${escapeHtml(g.playerId)}" data-aya-edit-name="${escapeHtml(g.playerName)}" data-aya-existing-age="${g.guessedAge}" aria-label="Edit ${escapeHtml(g.playerName)}'s guess">${svg.edit} <span>Edit</span></button>
+              </div>
+            `
+              )
+              .join("")}
+            ${guessers
+              .filter((p) => !res.guessOutcomes.some((o) => o.playerId === p.id))
+              .map(
+                (p) => `
+              <div class="list-row" style="border-style:dashed;">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-weight:700;">${escapeHtml(p.name)}</div>
+                  <div class="muted-text">No guess recorded</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" data-aya-edit-guess="${escapeHtml(p.id)}" data-aya-edit-name="${escapeHtml(p.name)}" data-aya-existing-age="" aria-label="Enter guess for ${escapeHtml(p.name)}">${svg.edit} <span>Enter Guess</span></button>
               </div>
             `
               )
@@ -557,7 +592,7 @@ export function renderActYourAgeScreen(state) {
               <div class="list-row">
                 <span class="order-badge secondary">${idx + 1}</span>
                 <span style="flex:1; font-weight:700;">${escapeHtml(p.name)}</span>
-                <span class="pill ${p.score > 0 ? "secondary" : ""}">${p.score} ${p.score === 1 ? "pt" : "pts"}</span>
+                <span class="pill ${p.score > 0 ? "secondary" : ""}">${p.score} ${Math.abs(p.score) === 1 ? "pt" : "pts"}</span>
               </div>
             `
               )
@@ -596,14 +631,14 @@ export function renderActYourAgeScreen(state) {
         ${badgeActYourAge(true)}
         <div class="top-header-text">
           <h1>Final Standings</h1>
-          <div class="subtitle">${aya.rotationsCount} rotations · ${aya.totalTurnsInGame} turns</div>
+          <div class="subtitle">${aya.rotationsCount} ${aya.rotationsCount === 1 ? "round" : "rounds"} · ${aya.totalTurnsInGame} turns</div>
         </div>
         <button type="button" class="icon-btn" data-open-guide="act_your_age" aria-label="How to play Act Your Age">${svg.help}</button>
       </div>
       <div class="screen-scroll with-sticky-footer">
         <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px;">
           <div style="color:var(--secondary);">${svg.trophy}</div>
-          <span class="pill secondary">${topScore} ${topScore === 1 ? "point" : "points"}</span>
+          <span class="pill secondary">${topScore} ${Math.abs(topScore) === 1 ? "point" : "points"}</span>
           <div style="font-size:26px; font-weight:900;">${escapeHtml(winnerHeadline)}</div>
         </div>
 
@@ -617,7 +652,7 @@ export function renderActYourAgeScreen(state) {
                 <div style="font-weight:700;">${escapeHtml(p.name)}</div>
                 <div class="muted-text">${p.closestWins} closest · ${p.exactHitsAsGuesser} exact · ${p.exactBonusesAsActor} actor bonus</div>
               </div>
-              <span class="pill ${p.score === topScore ? "secondary" : ""}">${p.score} ${p.score === 1 ? "pt" : "pts"}</span>
+              <span class="pill ${p.score === topScore ? "secondary" : ""}">${p.score} ${Math.abs(p.score) === 1 ? "pt" : "pts"}</span>
             </div>
           `
             )
@@ -746,6 +781,22 @@ export function bindActYourAgeEvents(container, state, actions) {
 
   if (aya.phase === "TURN_RESULTS") {
     document.getElementById("aya-next-turn")?.addEventListener("click", () => actions.ayaAdvanceAfterTurn());
+    container.querySelectorAll("[data-aya-edit-guess]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const playerId = btn.getAttribute("data-aya-edit-guess");
+        const playerName = btn.getAttribute("data-aya-edit-name") || "Player";
+        const existingRaw = btn.getAttribute("data-aya-existing-age") || "";
+        const existingAge = existingRaw ? Number.parseInt(existingRaw, 10) : null;
+        if (!playerId) return;
+        showAyaOverrideModal({
+          playerName,
+          initialAge: Number.isInteger(existingAge) ? existingAge : null,
+          minAge: MIN_ACT_YOUR_AGE,
+          maxAge: MAX_ACT_YOUR_AGE,
+          onSave: (age) => actions.ayaOverrideTurnGuess(playerId, age)
+        });
+      });
+    });
   }
 
   if (aya.phase === "GAME_OVER") {

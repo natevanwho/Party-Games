@@ -996,12 +996,12 @@ fun ActYourAgeHowToPlaySheet(onDismiss: () -> Unit) {
             RuleSection(
                 icon = Icons.Rounded.Forum,
                 title = "3. Group Read-Out & Secret Guesses",
-                body = "All chosen questions appear in a shared list—read them aloud while the Actor answers in character! Next, pass the phone around for private 1–100 guesses via the keypad."
+                body = "Questions always read in circle order starting with the player to the Actor's left. Next, everyone locks in a private 1–100 guess."
             ),
             RuleSection(
                 icon = Icons.Rounded.HowToVote,
                 title = "4. Official Scoring & Exact Bonus",
-                body = "Closest guesser(s) to the Actor's secret age earn +1 point (if tied for closest, every tied player scores +1!). If any player nails the exact age, the Actor ALSO receives +1 bonus point!"
+                body = "Closest non-exact guesser(s) earn +1 pt (ties each get +1). An exact guess earns +2 pts, and the Actor gets +1 pt per exact guess! If nobody is within 10 years, the Actor loses 1 pt."
             )
         ),
         onDismiss = onDismiss

@@ -66,6 +66,7 @@ data class ActYourAgeRoundState(
     val guessQueueIndex: Int = 0,
     val currentGuessInput: String = "",
     val submittedGuesses: Map<String, Int> = emptyMap(),
+    val playersBeforeTurnSnapshot: List<ActYourAgePlayer> = emptyList(),
     val lastTurnResult: ActYourAgeTurnResult? = null,
     val turnHistory: List<ActYourAgeTurnResult> = emptyList()
 ) {
@@ -620,11 +621,39 @@ class ActYourAgeViewModel(
         }
     }
 
-    private fun finalizeTurnResults(state: ActYourAgeRoundState): ActYourAgeRoundState {
-        val actor = state.actorPlayer ?: return state
+    fun overrideTurnGuess(playerId: String, newAge: Int) {
+        if (newAge !in MIN_ACT_YOUR_AGE..MAX_ACT_YOUR_AGE) return
+        _roundState.update { state ->
+            if (state.phase != ActYourAgePhase.TURN_RESULTS) return@update state
+            val actor = state.actorPlayer ?: return@update state
+            if (playerId == actor.id || playerId !in state.guessQueueIds) return@update state
+            val updatedGuesses = state.submittedGuesses.toMutableMap().apply {
+                put(playerId, newAge)
+            }
+            val updatedSkipped = state.skippedPlayerIds - playerId
+            finalizeTurnResults(
+                state.copy(
+                    submittedGuesses = updatedGuesses,
+                    skippedPlayerIds = updatedSkipped
+                ),
+                recalculate = true
+            )
+        }
+    }
+
+    private fun finalizeTurnResults(
+        state: ActYourAgeRoundState,
+        recalculate: Boolean = false
+    ): ActYourAgeRoundState {
+        val basePlayers = if (recalculate && state.playersBeforeTurnSnapshot.size == state.players.size) {
+            state.playersBeforeTurnSnapshot
+        } else {
+            state.players
+        }
+        val actor = basePlayers.getOrNull(state.actorIndex) ?: state.actorPlayer ?: return state
         val guessers = state.guessQueueIds
-            .filterNot { it in state.skippedPlayerIds }
-            .mapNotNull { id -> state.players.firstOrNull { it.id == id } }
+            .filter { it !in state.skippedPlayerIds || it in state.submittedGuesses }
+            .mapNotNull { id -> basePlayers.firstOrNull { it.id == id } }
         val result = scoreActYourAgeTurn(
             turnNumber = state.currentTurnIndex + 1,
             rotationNumber = state.currentRotation,
@@ -634,12 +663,12 @@ class ActYourAgeViewModel(
             guesses = state.submittedGuesses,
             askedQuestions = state.askedQuestionsThisTurn
         )
-        val updatedPlayers = state.players.map { player ->
+        val updatedPlayers = basePlayers.map { player ->
             val outcome = result.guessOutcomes.firstOrNull { it.playerId == player.id }
             when {
-                player.id == actor.id && result.exactMatchAwardedToActor -> player.copy(
-                    score = player.score + 1,
-                    exactBonusesAsActor = player.exactBonusesAsActor + 1
+                player.id == actor.id && result.actorPointsDelta != 0 -> player.copy(
+                    score = player.score + result.actorPointsDelta,
+                    exactBonusesAsActor = player.exactBonusesAsActor + result.exactMatchCount
                 )
                 outcome != null -> player.copy(
                     score = player.score + outcome.pointsAwarded,
@@ -649,12 +678,23 @@ class ActYourAgeViewModel(
                 else -> player
             }
         }
+        val updatedHistory = if (recalculate) {
+            val idx = state.turnHistory.indexOfFirst { it.turnNumber == result.turnNumber }
+            if (idx >= 0) {
+                state.turnHistory.toMutableList().apply { set(idx, result) }
+            } else {
+                state.turnHistory + result
+            }
+        } else {
+            state.turnHistory + result
+        }
         return state.copy(
             phase = ActYourAgePhase.TURN_RESULTS,
             players = updatedPlayers,
+            playersBeforeTurnSnapshot = if (recalculate) basePlayers else basePlayers,
             currentGuessInput = "",
             lastTurnResult = result,
-            turnHistory = state.turnHistory + result
+            turnHistory = updatedHistory
         )
     }
 
@@ -710,6 +750,7 @@ class ActYourAgeViewModel(
             guessQueueIndex = 0,
             currentGuessInput = "",
             submittedGuesses = emptyMap(),
+            playersBeforeTurnSnapshot = players,
             lastTurnResult = null
         )
     }

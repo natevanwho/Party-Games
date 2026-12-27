@@ -765,7 +765,7 @@ class GameLogicTest {
         assertEquals(1, tieResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
         assertEquals(1, tieResult.guessOutcomes.first { it.playerId == cara.id }.pointsAwarded)
 
-        // Exact hit case: Bob guesses 40 -> Bob +1 AND Actor Alice +1
+        // Exact hit case: Bob guesses 40 -> Bob +2 AND Actor Alice +1
         val exactResult = scoreActYourAgeTurn(
             turnNumber = 2,
             rotationNumber = 1,
@@ -777,9 +777,45 @@ class GameLogicTest {
         )
         assertEquals(0, exactResult.minDistance)
         assertTrue(exactResult.exactMatchAwardedToActor)
+        assertEquals(1, exactResult.exactMatchCount)
+        assertFalse(exactResult.actorMissedPenalty)
+        assertEquals(1, exactResult.actorPointsDelta)
         assertEquals(setOf(bob.id), exactResult.closestPlayerIds)
-        assertEquals(1, exactResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
+        assertEquals(2, exactResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
         assertEquals(0, exactResult.guessOutcomes.first { it.playerId == cara.id }.pointsAwarded)
+
+        // Multiple exact hits: Bob & Cara both guess 40 -> both +2, Actor Alice +2
+        val multiExactResult = scoreActYourAgeTurn(
+            turnNumber = 3,
+            rotationNumber = 1,
+            actor = alice,
+            secretAge = 40,
+            guessers = listOf(bob, cara),
+            guesses = mapOf(bob.id to 40, cara.id to 40),
+            askedQuestions = emptyList()
+        )
+        assertEquals(0, multiExactResult.minDistance)
+        assertEquals(2, multiExactResult.exactMatchCount)
+        assertEquals(2, multiExactResult.actorPointsDelta)
+        assertEquals(2, multiExactResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
+        assertEquals(2, multiExactResult.guessOutcomes.first { it.playerId == cara.id }.pointsAwarded)
+
+        // Nobody within 10 years: Actor Alice -1, closest non-exact Bob +1
+        val farResult = scoreActYourAgeTurn(
+            turnNumber = 4,
+            rotationNumber = 1,
+            actor = alice,
+            secretAge = 40,
+            guessers = listOf(bob, cara),
+            guesses = mapOf(bob.id to 25, cara.id to 10),
+            askedQuestions = emptyList()
+        )
+        assertEquals(15, farResult.minDistance)
+        assertTrue(farResult.actorMissedPenalty)
+        assertEquals(-1, farResult.actorPointsDelta)
+        assertEquals(0, farResult.exactMatchCount)
+        assertEquals(1, farResult.guessOutcomes.first { it.playerId == bob.id }.pointsAwarded)
+        assertEquals(0, farResult.guessOutcomes.first { it.playerId == cara.id }.pointsAwarded)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -872,10 +908,20 @@ class GameLogicTest {
 
                 assertEquals(ActYourAgePhase.TURN_RESULTS, vm.roundState.value.phase)
                 if (turnIdx == 0) {
-                    // Turn 0 Actor Alice gets +1 bonus, first guesser Bob gets +1 exact
+                    // Turn 0 Actor Alice gets +1 bonus, first guesser Bob gets +2 exact
                     assertTrue(vm.roundState.value.lastTurnResult!!.exactMatchAwardedToActor)
-                    assertTrue(vm.roundState.value.players[0].score >= 1)
-                    assertTrue(vm.roundState.value.players[1].score >= 1)
+                    assertEquals(1, vm.roundState.value.lastTurnResult!!.exactMatchCount)
+                    assertEquals(1, vm.roundState.value.players[0].score)
+                    assertEquals(2, vm.roundState.value.players[1].score)
+                    assertEquals(0, vm.roundState.value.players[2].score)
+
+                    // Override Cara to also hit exact age -> Alice +2, Bob +2, Cara +2 (no double count!)
+                    val caraId = vm.roundState.value.players[2].id
+                    vm.overrideTurnGuess(caraId, secretAge)
+                    assertEquals(2, vm.roundState.value.lastTurnResult!!.exactMatchCount)
+                    assertEquals(2, vm.roundState.value.players[0].score)
+                    assertEquals(2, vm.roundState.value.players[1].score)
+                    assertEquals(2, vm.roundState.value.players[2].score)
                 }
                 vm.advanceAfterTurnResults()
             }

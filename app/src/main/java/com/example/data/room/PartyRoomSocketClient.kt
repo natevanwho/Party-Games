@@ -293,6 +293,8 @@ class PartyRoomSocketClient(
             guesserSeatIndex = obj.optInt("guesserSeatIndex", 0),
             guesserName = obj.optString("guesserName"),
             isGuesser = obj.optBoolean("isGuesser"),
+            hostIsGuesser = obj.optBoolean("hostIsGuesser"),
+            canReviewClues = obj.optBoolean("canReviewClues"),
             cluesPerWriter = obj.optInt("cluesPerWriter", 1),
             chosenSlotNumber = obj.optNullableInt("chosenSlotNumber"),
             mysteryWord = obj.optNullableString("mysteryWord"),
@@ -405,6 +407,16 @@ class PartyRoomSocketClient(
                     secretAge = tr.optInt("secretAge"),
                     minDistance = tr.optInt("minDistance"),
                     exactMatchAwardedToActor = tr.optBoolean("exactMatchAwardedToActor"),
+                    exactMatchCount = tr.optInt("exactMatchCount", if (tr.optBoolean("exactMatchAwardedToActor")) 1 else 0),
+                    actorMissedPenalty = tr.optBoolean("actorMissedPenalty"),
+                    actorPointsDelta = tr.optInt(
+                        "actorPointsDelta",
+                        when {
+                            tr.optBoolean("exactMatchAwardedToActor") -> 1
+                            tr.optBoolean("actorMissedPenalty") -> -1
+                            else -> 0
+                        }
+                    ),
                     guessOutcomes = tr.optJSONArray("guessOutcomes").toObjectList().map { o ->
                         ActYourAgeRoomGuessOutcome(
                             playerId = o.optString("playerId"),

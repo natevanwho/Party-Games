@@ -77,26 +77,27 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   // Active Guesser (even if Host) MUST NOT be able to toggle clues
   const bobViewInReview = projectRoomForSeat(room, bob.playerId);
   assert.equal(bobViewInReview.justOne.reviewClues.length, 4);
+  assert.equal(guesserInReview.justOne.hostIsGuesser, true);
+  assert.equal(guesserInReview.justOne.canReviewClues, false);
+  assert.equal(bobViewInReview.justOne.hostIsGuesser, true);
+  assert.equal(bobViewInReview.justOne.canReviewClues, true);
   const firstClue = bobViewInReview.justOne.reviewClues[0];
   assert.throws(
     () => applyRoomCommand(room, hostToken, { type: "JO_TOGGLE_CLUE", clueId: firstClue.id }),
     /Guesser cannot review or toggle clues/
   );
 
-  // Non-host writer (Bob) MUST NOT be able to toggle or confirm clues
+  // When Host (Alice) IS the Guesser, teammates (Bob) CAN toggle and confirm clues
   const stringClue = bobViewInReview.justOne.reviewClues.find((c) => c.rawText === "Strings");
   assert.ok(stringClue && stringClue.isCanceled);
-  assert.throws(
-    () => applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id }),
-    /Only the room Host/
+  applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
+  assert.equal(
+    projectRoomForSeat(room, bob.playerId).justOne.reviewClues.find((c) => c.id === stringClue.id).isCanceled,
+    false
   );
-  assert.throws(
-    () => applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" }),
-    /Only the room Host/
-  );
-
-  // Host (even while acting as Guesser) CAN blindly confirm auto-checked clues without peeking
-  applyRoomCommand(room, hostToken, { type: "JO_CONFIRM_CLUES" });
+  // Restore canceled state before confirming
+  applyRoomCommand(room, bob.playerToken, { type: "JO_TOGGLE_CLUE", clueId: stringClue.id });
+  applyRoomCommand(room, bob.playerToken, { type: "JO_CONFIRM_CLUES" });
   const guesserSeeingClues = projectRoomForSeat(room, room.hostPlayerId);
   assert.equal(guesserSeeingClues.justOne.reviewClues.length, 0);
   assert.deepEqual(guesserSeeingClues.justOne.survivingClues, ["Acoustic", "Wood"]);
@@ -147,8 +148,22 @@ test("Just One room enforces guesser secrecy, 3-player 2-clue rule, and duplicat
   applyRoomCommand(room, carol.playerToken, { type: "JO_SUBMIT_CLUES", clues: ["Metals", "Dark"] });
   assert.equal(room.justOne.phase, "REVIEW_CLUES");
   const aliceReview2 = projectRoomForSeat(room, room.hostPlayerId);
+  const carolReview2 = projectRoomForSeat(room, carol.playerId);
+  assert.equal(aliceReview2.justOne.hostIsGuesser, false);
+  assert.equal(aliceReview2.justOne.canReviewClues, true);
+  assert.equal(carolReview2.justOne.hostIsGuesser, false);
+  assert.equal(carolReview2.justOne.canReviewClues, false);
   const metalClue = aliceReview2.justOne.reviewClues.find((c) => c.rawText === "Metal");
   assert.ok(metalClue && metalClue.isCanceled);
+  // Non-host writer (Carol) MUST NOT be able to toggle or confirm when Host is NOT guessing
+  assert.throws(
+    () => applyRoomCommand(room, carol.playerToken, { type: "JO_TOGGLE_CLUE", clueId: metalClue.id }),
+    /Only the room Host/
+  );
+  assert.throws(
+    () => applyRoomCommand(room, carol.playerToken, { type: "JO_CONFIRM_CLUES" }),
+    /Only the room Host/
+  );
   applyRoomCommand(room, hostToken, { type: "JO_TOGGLE_CLUE", clueId: metalClue.id });
   assert.equal(
     projectRoomForSeat(room, room.hostPlayerId).justOne.reviewClues.find((c) => c.id === metalClue.id).isCanceled,
@@ -225,7 +240,7 @@ test("Act Your Age room protects secret age/hands, enforces circle Q&A order, an
   applyRoomCommand(room, hostToken, { type: "AYA_START_GUESSING" });
   assert.equal(room.actYourAge.phase, "SUBMIT_GUESSES");
 
-  // Secret age exact hit by Bob awards Bob +1 AND Actor Alice +1
+  // Secret age exact hit by Bob awards Bob +2 AND Actor Alice +1
   const secretAge = room.actYourAge.currentSecretAge;
   const wrongAge = secretAge === 50 ? 20 : 50;
   applyRoomCommand(room, bob.playerToken, { type: "AYA_SUBMIT_GUESS", age: secretAge });
@@ -235,11 +250,34 @@ test("Act Your Age room protects secret age/hands, enforces circle Q&A order, an
   const resultsView = projectRoomForSeat(room, room.hostPlayerId);
   assert.equal(resultsView.actYourAge.phase, "TURN_RESULTS");
   assert.equal(resultsView.actYourAge.lastTurnResult.exactMatchAwardedToActor, true);
+  assert.equal(resultsView.actYourAge.lastTurnResult.exactMatchCount, 1);
 
   const scores = Object.fromEntries(resultsView.actYourAge.leaderboard.map((p) => [p.name, p.score]));
   assert.equal(scores.Alice, 1);
-  assert.equal(scores.Bob, 1);
+  assert.equal(scores.Bob, 2);
   assert.equal(scores.Carol, 0);
+
+  // Host overrides Carol to also hit exact age -> Alice +2, Bob +2, Carol +2 (no double-counting)
+  applyRoomCommand(room, hostToken, { type: "AYA_OVERRIDE_GUESS", playerId: carol.playerId, age: secretAge });
+  const recalcExact = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(recalcExact.actYourAge.lastTurnResult.exactMatchCount, 2);
+  const scores2 = Object.fromEntries(recalcExact.actYourAge.leaderboard.map((p) => [p.name, p.score]));
+  assert.equal(scores2.Alice, 2);
+  assert.equal(scores2.Bob, 2);
+  assert.equal(scores2.Carol, 2);
+
+  // Host overrides both guesses to be >10 years away -> Actor Alice -1, closest guesser +1
+  const farClosest = secretAge <= 50 ? secretAge + 12 : secretAge - 12;
+  const farOther = secretAge <= 50 ? secretAge + 25 : secretAge - 25;
+  applyRoomCommand(room, hostToken, { type: "AYA_OVERRIDE_GUESS", playerId: bob.playerId, age: farClosest });
+  applyRoomCommand(room, hostToken, { type: "AYA_OVERRIDE_GUESS", playerId: carol.playerId, age: farOther });
+  const recalcPenalty = projectRoomForSeat(room, room.hostPlayerId);
+  assert.equal(recalcPenalty.actYourAge.lastTurnResult.actorMissedPenalty, true);
+  assert.equal(recalcPenalty.actYourAge.lastTurnResult.actorPointsDelta, -1);
+  const scores3 = Object.fromEntries(recalcPenalty.actYourAge.leaderboard.map((p) => [p.name, p.score]));
+  assert.equal(scores3.Alice, -1);
+  assert.equal(scores3.Bob, 1);
+  assert.equal(scores3.Carol, 0);
 });
 
 test("Herd Mentality room handles grouping, host merge/split, Pink Cow transfer, win block, and tiebreaker", () => {

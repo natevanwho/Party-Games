@@ -565,6 +565,8 @@ fun RoomJustOneContent(
             }
 
             "REVIEW_CLUES" -> {
+                val canReview = jo.canReviewClues
+                val isTeamReview = canReview && jo.hostIsGuesser
                 if (jo.isGuesser) {
                     PastelCard(
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
@@ -576,19 +578,19 @@ fun RoomJustOneContent(
                         ) {
                             if (room.isHost) {
                                 PastelPill(
-                                    text = "HOST ACTION REQUIRED",
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                    text = "TEAM IS REVIEWING",
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
                                 )
                             }
                             Text(
-                                text = if (room.isHost) "Host Action: Send Auto-Checked Clues" else "Host Is Reviewing Clues",
+                                text = if (room.isHost) "Your Team Is Filtering Clues" else "Host Is Reviewing Clues",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (room.isHost) {
-                                    "You're guessing this round! Duplicates and invalid clues are already checked in secret.\n1. Ask the room if everyone is done.\n2. Tap below to submit the valid clues to your screen without peeking."
+                                    "You're guessing this round! Your teammates can filter duplicates and submit the valid clues to you — discuss who's doing it. Your screen will update automatically."
                                 } else {
                                     "Waiting for the Host to check matches and submit the valid clues to your screen. It will update automatically!"
                                 },
@@ -596,17 +598,17 @@ fun RoomJustOneContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (room.isHost) {
-                                Button(
+                                OutlinedButton(
                                     onClick = onConfirmClues,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(52.dp)
+                                        .height(48.dp)
                                         .testTag("room_jo_confirm_clues_blind_button"),
                                     shape = RoundedCornerShape(16.dp)
                                 ) {
                                     Icon(imageVector = Icons.Rounded.DoneAll, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Confirm & Submit Clues (Don't Peek)")
+                                    Text("Emergency: Send Auto-Checked Clues (Don't Peek)")
                                 }
                             }
                         }
@@ -614,11 +616,15 @@ fun RoomJustOneContent(
                 } else if (!isSecretUnlocked) {
                     HoldToUnlockCard(
                         resetKey = "${cardSecretKey}_review",
-                        title = if (room.isHost) "Host Action: Hold to Check Clues" else "Hold to Review All Clues",
-                        subtitle = if (room.isHost) {
-                            "Check matches & cancel duplicates, then submit to ${jo.guesserName}"
-                        } else {
-                            "Double-check duplicates without letting ${jo.guesserName} peek"
+                        title = when {
+                            isTeamReview -> "Team Action: Hold to Filter Clues"
+                            canReview -> "Host Action: Hold to Check Clues"
+                            else -> "Hold to Review All Clues"
+                        },
+                        subtitle = when {
+                            isTeamReview -> "${jo.guesserName} (Host) is guessing — pick 1 teammate to cancel duplicates & submit"
+                            canReview -> "Check matches & cancel duplicates, then submit to ${jo.guesserName}"
+                            else -> "Double-check duplicates without letting ${jo.guesserName} peek"
                         },
                         onUnlocked = { onUnlockSecret(cardSecretKey) },
                         testTag = "room_jo_hold_review"
@@ -640,7 +646,7 @@ fun RoomJustOneContent(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    if (!room.isHost) {
+                                    if (!canReview) {
                                         Text(
                                             text = "Only the Host can cancel, restore, or submit clues to ${jo.guesserName}.",
                                             style = MaterialTheme.typography.bodySmall,
@@ -652,7 +658,7 @@ fun RoomJustOneContent(
                                     Text("Hide")
                                 }
                             }
-                            if (room.isHost) {
+                            if (canReview) {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
@@ -664,12 +670,16 @@ fun RoomJustOneContent(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         PastelPill(
-                                            text = "HOST ACTION REQUIRED",
+                                            text = if (isTeamReview) "TEAM ACTION — PICK 1 REVIEWER" else "HOST ACTION REQUIRED",
                                             containerColor = MaterialTheme.colorScheme.primary,
                                             contentColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                         Text(
-                                            text = "1. Tap any matching or invalid clue to cancel or restore it\n2. Double-check duplicates, plurals & spelling\n3. Tap \"Confirm & Submit Clues to ${jo.guesserName}\" below",
+                                            text = if (isTeamReview) {
+                                                "${jo.guesserName} (Host) is guessing! Decide who on the team is filtering:\n1. Tap any matching or invalid clue to cancel or restore it\n2. Double-check duplicates, plurals & spelling\n3. Tap \"Confirm & Submit Clues to ${jo.guesserName}\" below"
+                                            } else {
+                                                "1. Tap any matching or invalid clue to cancel or restore it\n2. Double-check duplicates, plurals & spelling\n3. Tap \"Confirm & Submit Clues to ${jo.guesserName}\" below"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -695,7 +705,7 @@ fun RoomJustOneContent(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
                                             .let { base ->
-                                                if (room.isHost) {
+                                                if (canReview) {
                                                     base.clickable {
                                                         if (!clue.isCanceled) {
                                                             onPlaySting(GameStingKind.JUST_ONE_CANCEL)
@@ -751,7 +761,7 @@ fun RoomJustOneContent(
                                     }
                                 }
                             }
-                            if (room.isHost) {
+                            if (canReview) {
                                 Button(
                                     onClick = onConfirmClues,
                                     modifier = Modifier
