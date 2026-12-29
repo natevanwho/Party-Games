@@ -86,7 +86,7 @@ fun RoomImposterContent(
     onPlaySting: (GameStingKind) -> Unit = {}
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
-    val roleSecretKey = "imp_role_${imp.roundNumber}"
+    val roleSecretKey = "imp_role_${imp.roundNumber}_${imp.promptRevision}"
     val isSecretUnlocked = unlockedSecretKey == roleSecretKey
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -107,11 +107,21 @@ fun RoomImposterContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            text = "Imposter · Round ${imp.roundNumber}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            text = "YOU ARE",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = room.myName,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (imp.mode == "QUESTIONS") "Questions Mode" else "Words Mode",
@@ -187,7 +197,7 @@ fun RoomImposterContent(
                 } else {
                     if (imp.mode == "QUESTIONS") {
                         // In Questions mode, isMeImposter stays hidden until RESULTS
-                        var answerDraft by remember(imp.roundNumber, imp.mySubmittedAnswer) {
+                        var answerDraft by remember(imp.roundNumber, imp.promptRevision, imp.mySubmittedAnswer) {
                             mutableStateOf(imp.mySubmittedAnswer.orEmpty())
                         }
                         PastelCard(
@@ -526,9 +536,16 @@ fun RoomImposterContent(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Starts First: ${imp.startingPlayerName}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
+                                    text = "STARTS FIRST",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Text(
+                                    text = imp.startingPlayerName,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Go around the circle and spot who sounds sus.",
@@ -774,11 +791,37 @@ fun RoomImposterContent(
             }
 
             "VOTING" -> {
-                var selectedIds by remember(imp.roundNumber, imp.myVoteSuspectIds) {
+                var selectedIds by remember(imp.roundNumber, imp.promptRevision, imp.myVoteSuspectIds) {
                     mutableStateOf(imp.myVoteSuspectIds.toSet())
                 }
-                var noImposters by remember(imp.roundNumber, imp.myVoteNoImposters) {
+                var noImposters by remember(imp.roundNumber, imp.promptRevision, imp.myVoteNoImposters) {
                     mutableStateOf(imp.myVoteNoImposters)
+                }
+
+                if (imp.mode == "QUESTIONS" && !imp.mainQuestion.isNullOrBlank()) {
+                    PastelCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "GROUP QUESTION",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = imp.mainQuestion,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
                 }
 
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
@@ -792,13 +835,18 @@ fun RoomImposterContent(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Tap one or more suspects — or choose No Imposters if you think everyone was innocent.",
+                            text = if (imp.mode == "QUESTIONS") {
+                                "Review each player's answer below, then tap one or more suspects — or choose No Imposters."
+                            } else {
+                                "Tap one or more suspects — or choose No Imposters if you think everyone was innocent."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         room.seats.forEach { seat ->
                             val isSelected = !noImposters && seat.playerId in selectedIds
+                            val seatStatus = imp.playerStatuses.firstOrNull { it.playerId == seat.playerId }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (isSelected) {
@@ -832,16 +880,29 @@ fun RoomImposterContent(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         CircleOrderBadge(number = seat.seatIndex + 1)
-                                        Text(
-                                            text = seat.playerName + if (seat.playerId == room.myPlayerId) " (You)" else "",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = seat.playerName + if (seat.playerId == room.myPlayerId) " (You)" else "",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (imp.mode == "QUESTIONS") {
+                                                Text(
+                                                    text = seatStatus?.submittedAnswer?.takeIf { it.isNotBlank() }?.let { "“$it”" }
+                                                        ?: if (seatStatus?.skipped == true) "Skipped" else "No answer",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                     }
                                     if (isSelected) {
+                                        Spacer(Modifier.width(8.dp))
                                         PastelPill(
                                             text = "Suspect",
                                             containerColor = MaterialTheme.colorScheme.tertiary,

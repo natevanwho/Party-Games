@@ -1677,4 +1677,93 @@ class GameLogicTest {
         assertEquals(names.toSet(), groups.flatten().toSet())
         assertTrue(formatGroupsForSharing(groups).startsWith("Group 1:"))
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `skipping prompt word or question clears all entered answers across game viewmodels`() {
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            val stubDao = Proxy.newProxyInstance(
+                ImposterDao::class.java.classLoader,
+                arrayOf(ImposterDao::class.java)
+            ) { _, method, _ ->
+                when (method.name) {
+                    "observeCustomPacksWithItems",
+                    "observeAllPackExpansions",
+                    "observePackOverrideStates",
+                    "observePlayedPromptKeys",
+                    "observePlayedPrompts",
+                    "observePackFreshness",
+                    "observeRecentPlayers" -> flowOf(emptyList<Any>())
+                    "observeSyncPreferences" -> flowOf(null)
+                    else -> Unit
+                }
+            } as ImposterDao
+            val repo = GameRepository(stubDao)
+
+            // 1) Imposter Question Mode: keeps submitted answers through VOTING and clears all answers when prompt is skipped
+            val impVm = com.example.ui.viewmodel.GameViewModel(repo)
+            listOf("Alice", "Bob", "Carol").forEach { impVm.addPlayerName(it) }
+            impVm.selectMode(GameMode.QUESTIONS)
+            assertTrue(impVm.startRound())
+            val firstPromptRevision = impVm.roundState.value.promptRevision
+            val pAlice = impVm.roundState.value.players[0]
+            val pBob = impVm.roundState.value.players[1]
+            val pCarol = impVm.roundState.value.players[2]
+            impVm.markPlayerViewed(pAlice.id, submittedAnswer = "Pepperoni")
+            impVm.markPlayerViewed(pBob.id, submittedAnswer = "Mint Chip")
+            impVm.markPlayerViewed(pCarol.id, submittedAnswer = "Sausage")
+            impVm.proceedToDiscussionOrder()
+            impVm.proceedToVoting()
+            assertEquals("Pepperoni", impVm.roundState.value.players[0].submittedAnswer)
+            assertEquals("Mint Chip", impVm.roundState.value.players[1].submittedAnswer)
+            assertEquals("Sausage", impVm.roundState.value.players[2].submittedAnswer)
+            assertTrue(impVm.skipPromptInRound())
+            assertEquals(firstPromptRevision + 1, impVm.roundState.value.promptRevision)
+            assertTrue(impVm.roundState.value.players.all { it.submittedAnswer.isEmpty() && !it.hasViewedRole })
+
+            // 2) Just One: skipping card clears submitted clues and increments promptRevision
+            val joVm = com.example.ui.viewmodel.JustOneViewModel(repo)
+            listOf("Alice", "Bob", "Carol").forEach { joVm.addPlayerName(it) }
+            assertTrue(joVm.startGame())
+            val joRevBefore = joVm.activeState.value.promptRevision
+            val firstWriterSeat = joVm.activeState.value.writerStatuses.first().seatIndex
+            joVm.submitWriterClues(firstWriterSeat, listOf("Alpha", "Beta"))
+            assertEquals(2, joVm.activeState.value.submittedClues.size)
+            assertTrue(joVm.skipCardInRound())
+            assertTrue(joVm.activeState.value.submittedClues.isEmpty())
+            assertEquals(joRevBefore + 1, joVm.activeState.value.promptRevision)
+
+            // 3) Herd Mentality: skipping question clears submissions & answer groups and bumps promptRevision
+            val hmVm = com.example.ui.viewmodel.HerdMentalityViewModel(repo)
+            listOf("Alice", "Bob", "Carol").forEach { hmVm.addPlayerName(it) }
+            assertTrue(hmVm.startPassAndPlayGame())
+            val hmRevBefore = hmVm.roundState.value.promptRevision
+            hmVm.openActivePlayerAnswerInput()
+            hmVm.updateDraftAnswerInput("Pizza")
+            hmVm.submitActivePlayerAnswer()
+            assertEquals(1, hmVm.roundState.value.submissions.size)
+            hmVm.skipQuestion()
+            assertTrue(hmVm.roundState.value.submissions.isEmpty())
+            assertEquals("", hmVm.roundState.value.draftAnswerInput)
+            assertEquals(hmRevBefore + 1, hmVm.roundState.value.promptRevision)
+
+            // 4) Blank Slate: skipping cue clears submissions & answer groups and bumps promptRevision
+            val bsVm = com.example.ui.viewmodel.BlankSlateViewModel(repo)
+            listOf("Alice", "Bob", "Carol").forEach { bsVm.addPlayerName(it) }
+            assertTrue(bsVm.startPassAndPlayGame())
+            val bsRevBefore = bsVm.roundState.value.promptRevision
+            bsVm.openActivePlayerAnswerInput()
+            bsVm.updateDraftAnswerInput("Cake")
+            bsVm.submitActivePlayerAnswer()
+            assertEquals(1, bsVm.roundState.value.submissions.size)
+            bsVm.skipCue()
+            assertTrue(bsVm.roundState.value.submissions.isEmpty())
+            assertEquals("", bsVm.roundState.value.draftAnswerInput)
+            assertEquals(bsRevBefore + 1, bsVm.roundState.value.promptRevision)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

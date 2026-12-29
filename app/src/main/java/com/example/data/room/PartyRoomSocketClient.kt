@@ -285,6 +285,7 @@ class PartyRoomSocketClient(
     private fun parseJustOne(obj: JSONObject): JustOneRoomProjection {
         return JustOneRoomProjection(
             phase = obj.optString("phase", "PICK_NUMBER"),
+            promptRevision = obj.optInt("promptRevision", 1),
             deckLengthMode = obj.optString("deckLengthMode", "AUTO_13_OR_TWO_TURNS"),
             cardNumberInGame = obj.optInt("cardNumberInGame", 1),
             deckTotalCards = obj.optInt("deckTotalCards", 13),
@@ -348,6 +349,7 @@ class PartyRoomSocketClient(
         val lastResultObj = obj.optJSONObject("lastTurnResult")
         return ActYourAgeRoomProjection(
             phase = obj.optString("phase", "PICK_QUESTIONS"),
+            promptRevision = obj.optInt("promptRevision", 1),
             rotationsTotal = obj.optInt("rotationsTotal", 3),
             currentRotation = obj.optInt("currentRotation", 1),
             turnNumber = obj.optInt("turnNumber", 1),
@@ -459,6 +461,7 @@ class PartyRoomSocketClient(
         val lastRoundObj = obj.optJSONObject("lastRoundResult")
         return HerdMentalityRoomProjection(
             phase = obj.optString("phase", "WRITE_ANSWERS"),
+            promptRevision = obj.optInt("promptRevision", 1),
             roundNumber = obj.optInt("roundNumber", 1),
             winTargetCows = obj.optInt("winTargetCows", 8),
             questionId = obj.optString("questionId"),
@@ -550,6 +553,7 @@ class PartyRoomSocketClient(
         val lastRoundObj = obj.optJSONObject("lastRoundResult")
         return BlankSlateRoomProjection(
             phase = obj.optString("phase", "WRITE_ANSWERS"),
+            promptRevision = obj.optInt("promptRevision", 1),
             roundNumber = obj.optInt("roundNumber", 1),
             winTargetPoints = obj.optInt("winTargetPoints", 25),
             cueId = obj.optString("cueId"),
@@ -641,6 +645,7 @@ class PartyRoomSocketClient(
         return ImposterRoomProjection(
             mode = obj.optString("mode", "WORDS"),
             phase = obj.optString("phase", "ROLE_VIEW"),
+            promptRevision = obj.optInt("promptRevision", 1),
             roundNumber = obj.optInt("roundNumber", 1),
             discussionSeconds = obj.optInt("discussionSeconds", 0),
             discussionEndsAtMs = endsAtMs,

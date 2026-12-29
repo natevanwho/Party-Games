@@ -92,6 +92,7 @@ fun JustOneClueEntryScreen(
     seatIndex: Int,
     guesserName: String,
     cardNumber: Int,
+    promptRevision: Int = 1,
     chosenSlotNumber: Int,
     mysteryWord: String,
     mysteryCategory: String,
@@ -101,10 +102,10 @@ fun JustOneClueEntryScreen(
     onBackWithoutSaving: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isPressing by remember(seatIndex, cardNumber) { mutableStateOf(false) }
-    var isRevealed by remember(seatIndex, cardNumber) { mutableStateOf(false) }
-    var clue1 by remember(seatIndex, cardNumber) { mutableStateOf(existingClues.getOrElse(0) { "" }) }
-    var clue2 by remember(seatIndex, cardNumber) { mutableStateOf(existingClues.getOrElse(1) { "" }) }
+    var isPressing by remember(seatIndex, cardNumber, promptRevision) { mutableStateOf(false) }
+    var isRevealed by remember(seatIndex, cardNumber, promptRevision) { mutableStateOf(false) }
+    var clue1 by remember(seatIndex, cardNumber, promptRevision) { mutableStateOf(existingClues.getOrElse(0) { "" }) }
+    var clue2 by remember(seatIndex, cardNumber, promptRevision) { mutableStateOf(existingClues.getOrElse(1) { "" }) }
 
     val clue1Trim = clue1.trim()
     val clue2Trim = clue2.trim()
@@ -215,7 +216,8 @@ fun JustOneClueEntryScreen(
                 )
                 Text(
                     text = writerName,
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
@@ -238,7 +240,7 @@ fun JustOneClueEntryScreen(
                             scaleY = cardScale
                         }
                         .clip(RoundedCornerShape(28.dp))
-                        .pointerInput(seatIndex, cardNumber, isRevealed) {
+                        .pointerInput(seatIndex, cardNumber, promptRevision, isRevealed) {
                             if (!isRevealed) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)

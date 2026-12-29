@@ -519,6 +519,14 @@ export function renderHerdMentalityScreen(state) {
       <div class="screen-frame">
         ${activeHeader(`Answer ${hm.handoffIndex + 1} of ${hm.players.length}`)}
         <div class="screen-scroll with-sticky-footer">
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="hm-skip-question">
+              ${svg.shuffle} <span>Skip Question</span>
+            </button>
+            <button type="button" class="btn btn-outline flex-1" id="hm-skip-pass-player">
+              ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")}</span>
+            </button>
+          </div>
           ${renderCowStackHud({
             myCows: activePlayer?.cows ?? 0,
             winTargetCows: hm.winTargetCows,
@@ -538,16 +546,14 @@ export function renderHerdMentalityScreen(state) {
             <span class="pill">${escapeHtml(hm.currentCard?.category ?? "Herd Mentality")}</span>
             <div style="font-size:21px; font-weight:850; line-height:1.3;">"${escapeHtml(hm.currentCard?.question ?? "")}"</div>
             <div class="divider"></div>
-            <div style="font-size:22px; font-weight:850;">Pass Phone to ${escapeHtml(activePlayer?.name ?? "")}</div>
+            <span class="pill primary">Now Answering</span>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(activePlayer?.name ?? "")}</div>
             <div class="muted-text">Think like the herd and type your secret answer privately!</div>
           </div>
         </div>
         <div class="sticky-footer">
           <button type="button" class="btn btn-pink-cow full" id="hm-pass-ready">
             ${svg.lock} <span>I'm ${escapeHtml(activePlayer?.name ?? "")} — Enter My Answer</span>
-          </button>
-          <button type="button" class="btn btn-outline full" id="hm-skip-pass-player">
-            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
           </button>
         </div>
       </div>
@@ -561,6 +567,14 @@ export function renderHerdMentalityScreen(state) {
       <div class="screen-frame">
         ${activeHeader(`${activePlayer?.name ?? ""}'s Secret Answer`)}
         <div class="screen-scroll with-sticky-footer">
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="hm-skip-question">
+              ${svg.shuffle} <span>Skip Question</span>
+            </button>
+            <button type="button" class="btn btn-outline flex-1" id="hm-skip-pass-player">
+              ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")}</span>
+            </button>
+          </div>
           ${renderCowStackHud({
             myCows: activePlayer?.cows ?? 0,
             winTargetCows: hm.winTargetCows,
@@ -570,7 +584,11 @@ export function renderHerdMentalityScreen(state) {
             leaderCows: topLeader?.cows ?? 0
           })}
           <div class="card primary-tint">
-            <span class="pill">${escapeHtml(hm.currentCard?.category ?? "Herd Mentality")}</span>
+            <div class="row-between">
+              <span class="pill primary">Answering Now</span>
+              <span class="pill">${escapeHtml(hm.currentCard?.category ?? "Herd Mentality")}</span>
+            </div>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(activePlayer?.name ?? "")}</div>
             <div style="font-size:20px; font-weight:800; line-height:1.3;">${escapeHtml(hm.currentCard?.question ?? "")}</div>
           </div>
           <div class="card">
@@ -591,9 +609,6 @@ export function renderHerdMentalityScreen(state) {
           <button type="button" class="btn btn-pink-cow full" id="hm-submit-pass-answer" ${cleanLen > 0 ? "" : "disabled"}>
             ${svg.check} <span>Lock In Answer</span>
           </button>
-          <button type="button" class="btn btn-outline full" id="hm-skip-pass-player">
-            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
-          </button>
         </div>
       </div>
     `;
@@ -611,6 +626,9 @@ export function renderHerdMentalityScreen(state) {
       <div class="screen-frame">
         ${activeHeader("Group Answers & Award Cows")}
         <div class="screen-scroll with-sticky-footer">
+          <button type="button" class="btn btn-outline full" id="hm-skip-question">
+            ${svg.shuffle} <span>Skip Question (Clear Answers &amp; Redraw)</span>
+          </button>
           ${renderCowStackHud({
             myCows: topLeader?.cows ?? 0,
             winTargetCows: hm.winTargetCows,
@@ -834,11 +852,13 @@ export function bindHerdMentalityEvents(container, state, actions) {
   document.getElementById("hm-toggle-moo-btn")?.addEventListener("click", () => actions.roomToggleMoo());
 
   if (hm.phase === "PASS_HANDOFF") {
+    document.getElementById("hm-skip-question")?.addEventListener("click", () => actions.hmSkipQuestion());
     document.getElementById("hm-pass-ready")?.addEventListener("click", () => actions.hmOpenPassInput());
     document.getElementById("hm-skip-pass-player")?.addEventListener("click", () => actions.hmSkipPassPlayer());
   }
 
   if (hm.phase === "PASS_INPUT") {
+    document.getElementById("hm-skip-question")?.addEventListener("click", () => actions.hmSkipQuestion());
     const ansInput = document.getElementById("hm-answer-input");
     ansInput?.addEventListener("input", (e) => {
       actions.hmSetAnswerDraft(e.target.value);
@@ -856,6 +876,7 @@ export function bindHerdMentalityEvents(container, state, actions) {
   }
 
   if (hm.phase === "REVIEW_ANSWERS") {
+    document.getElementById("hm-skip-question")?.addEventListener("click", () => actions.hmSkipQuestion());
     container.querySelectorAll("[data-hm-merge-grp]").forEach((btn) => {
       btn.addEventListener("click", () => actions.hmSelectMergeGroup(btn.getAttribute("data-hm-merge-grp")));
     });

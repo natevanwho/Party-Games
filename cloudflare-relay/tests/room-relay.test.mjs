@@ -1114,6 +1114,126 @@ test("Host non-destructive skip-player commands work across all 5 QR room games 
   assert.equal(impRoom.seats.length, 3);
 });
 
+test("Imposter question mode keeps answers and group question visible during VOTING while skipping clears prior inputs across all games", () => {
+  const rng = () => 0.15;
+
+  // 1) Imposter Question Mode: answers & mainQuestion stay visible in VOTING, and IMP_SKIP_PROMPT wipes submitted answers & bumps promptRevision
+  const impRoom = createInitialRoomState({ roomCode: "QVIS", gameType: "imposter", hostName: "Alice" });
+  const impHost = impRoom.hostToken;
+  const impBob = joinOrReconnectSeat(impRoom, { name: "Bob" }).seat;
+  const impCarol = joinOrReconnectSeat(impRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    impRoom,
+    impHost,
+    {
+      type: "START_IMPOSTER",
+      mode: "QUESTIONS",
+      imposterCountOption: 1,
+      isRandomImposterCount: false,
+      discussionSeconds: 0,
+      prompts: [
+        { id: "iq_1", category: "Food", mainQuestion: "Favorite pizza topping?", imposterQuestion: "Favorite ice cream flavor?" },
+        { id: "iq_2", category: "Food", mainQuestion: "Best breakfast food?", imposterQuestion: "Best midnight snack?" }
+      ]
+    },
+    rng
+  );
+  const revBeforeSkip = impRoom.imposter.promptRevision;
+  applyRoomCommand(impRoom, impHost, { type: "IMP_SUBMIT_ANSWER", answer: "Pepperoni" }, rng);
+  applyRoomCommand(impRoom, impBob.playerToken, { type: "IMP_SUBMIT_ANSWER", answer: "Mushrooms" }, rng);
+  applyRoomCommand(impRoom, impCarol.playerToken, { type: "IMP_SUBMIT_ANSWER", answer: "Mint Chip" }, rng);
+  applyRoomCommand(impRoom, impHost, { type: "IMP_START_DISCUSSION" }, rng);
+  applyRoomCommand(impRoom, impHost, { type: "IMP_START_VOTING" }, rng);
+  assert.equal(impRoom.imposter.phase, "VOTING");
+
+  const activePrompt = impRoom.imposter.currentPrompt;
+  const hostVoteView = projectRoomForSeat(impRoom, impRoom.hostPlayerId);
+  const guestVoteView = projectRoomForSeat(impRoom, impBob.playerId);
+  assert.equal(hostVoteView.imposter.mainQuestion, activePrompt.mainQuestion);
+  assert.equal(guestVoteView.imposter.mainQuestion, activePrompt.mainQuestion);
+  assert.equal(hostVoteView.imposter.imposterQuestion, null);
+  assert.equal(guestVoteView.imposter.imposterQuestion, null);
+  assert.equal(
+    hostVoteView.imposter.playerStatuses.find((s) => s.playerId === impBob.playerId).submittedAnswer,
+    "Mushrooms"
+  );
+  assert.equal(
+    guestVoteView.imposter.playerStatuses.find((s) => s.playerId === impCarol.playerId).submittedAnswer,
+    "Mint Chip"
+  );
+
+  // Skip prompt during VOTING clears all submitted answers, votes, ready flags, and increments promptRevision
+  applyRoomCommand(impRoom, impHost, { type: "IMP_CAST_VOTE", suspectIds: [impCarol.playerId], noImposters: false }, rng);
+  applyRoomCommand(impRoom, impHost, { type: "IMP_SKIP_PROMPT" }, rng);
+  assert.equal(impRoom.imposter.phase, "ROLE_VIEW");
+  assert.equal(impRoom.imposter.promptRevision, revBeforeSkip + 1);
+  assert.deepEqual(impRoom.imposter.submittedAnswersByPlayerId, {});
+  assert.deepEqual(impRoom.imposter.votesByPlayerId, {});
+  const postSkipView = projectRoomForSeat(impRoom, impBob.playerId);
+  assert.equal(postSkipView.imposter.mySubmittedAnswer, null);
+  assert.equal(postSkipView.imposter.hasVoted, false);
+
+  // 2) Just One: JO_SKIP_CARD & JO_SKIP_GUESSER clear submitted clues and increment promptRevision
+  const joRoom = createInitialRoomState({ roomCode: "JOCL", gameType: "just_one", hostName: "Alice" });
+  const joHost = joRoom.hostToken;
+  const joBob = joinOrReconnectSeat(joRoom, { name: "Bob" }).seat;
+  const joCarol = joinOrReconnectSeat(joRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    joRoom,
+    joHost,
+    {
+      type: "START_JUST_ONE",
+      deckLengthMode: "CLASSIC_13",
+      words: Array.from({ length: 15 }, (_, i) => ({ id: `joc_${i}`, category: "Fun", word: `Word${i}` }))
+    },
+    rng
+  );
+  const joRev1 = joRoom.justOne.promptRevision;
+  const writerToken = joRoom.justOne.guesserSeatIndex === 0 ? joBob.playerToken : joHost;
+  applyRoomCommand(joRoom, writerToken, { type: "JO_SUBMIT_CLUES", clues: ["Alpha", "Beta"] }, rng);
+  assert.equal(joRoom.justOne.submittedClues.length, 2);
+  applyRoomCommand(joRoom, joHost, { type: "JO_SKIP_CARD" }, rng);
+  assert.equal(joRoom.justOne.submittedClues.length, 0);
+  assert.equal(joRoom.justOne.promptRevision, joRev1 + 1);
+  assert.equal(joRoom.justOne.phase, "WRITE_CLUES");
+
+  const nextWriterToken = joRoom.justOne.guesserSeatIndex === 2 ? joBob.playerToken : joCarol.playerToken;
+  applyRoomCommand(joRoom, nextWriterToken, { type: "JO_SUBMIT_CLUES", clues: ["Gamma", "Delta"] }, rng);
+  assert.equal(joRoom.justOne.submittedClues.length, 2);
+  applyRoomCommand(joRoom, joHost, { type: "JO_SKIP_GUESSER" }, rng);
+  assert.equal(joRoom.justOne.submittedClues.length, 0);
+  assert.equal(joRoom.justOne.promptRevision, joRev1 + 2);
+
+  // 3) Act Your Age: AYA_SKIP_QUESTION in SUBMIT_GUESSES clears guesses, swaps question, and bumps promptRevision
+  const ayaRoom = createInitialRoomState({ roomCode: "AYAC", gameType: "act_your_age", hostName: "Alice" });
+  const ayaHost = ayaRoom.hostToken;
+  const ayaBob = joinOrReconnectSeat(ayaRoom, { name: "Bob" }).seat;
+  const ayaCarol = joinOrReconnectSeat(ayaRoom, { name: "Carol" }).seat;
+  applyRoomCommand(
+    ayaRoom,
+    ayaHost,
+    {
+      type: "START_ACT_YOUR_AGE",
+      rotations: 1,
+      cards: Array.from({ length: 30 }, (_, i) => ({ id: `ayc_${i}`, category: "Life", question: `Question ${i}?` }))
+    },
+    rng
+  );
+  const guesserA = ayaRoom.seats.find((s) => s.playerId === ayaRoom.actYourAge.guesserOrderIds[0]);
+  const guesserB = ayaRoom.seats.find((s) => s.playerId === ayaRoom.actYourAge.guesserOrderIds[1]);
+  applyRoomCommand(ayaRoom, guesserA.playerToken, { type: "AYA_SUBMIT_QUESTION", cardId: ayaRoom.actYourAge.handsByPlayerId[guesserA.playerId][0].id }, rng);
+  applyRoomCommand(ayaRoom, guesserB.playerToken, { type: "AYA_SUBMIT_QUESTION", cardId: ayaRoom.actYourAge.handsByPlayerId[guesserB.playerId][0].id }, rng);
+  applyRoomCommand(ayaRoom, ayaHost, { type: "AYA_START_GUESSING" }, rng);
+  applyRoomCommand(ayaRoom, guesserA.playerToken, { type: "AYA_SUBMIT_GUESS", age: 28 }, rng);
+  assert.equal(Object.keys(ayaRoom.actYourAge.submittedGuesses).length, 1);
+  const ayaRevBefore = ayaRoom.actYourAge.promptRevision;
+  applyRoomCommand(ayaRoom, ayaHost, { type: "AYA_SKIP_QUESTION" }, rng);
+  assert.equal(ayaRoom.actYourAge.phase, "QUESTION_READOUT");
+  assert.deepEqual(ayaRoom.actYourAge.submittedGuesses, {});
+  assert.equal(ayaRoom.actYourAge.promptRevision, ayaRevBefore + 1);
+});
+
+
 
 
 

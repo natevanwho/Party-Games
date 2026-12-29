@@ -210,6 +210,7 @@ function startJustOneSession(room, { deckLengthMode, words }, randomFn = Math.ra
   room.status = "PLAYING";
   room.justOne = {
     phase: "WRITE_CLUES",
+    promptRevision: 1,
     deckLengthMode: mode,
     wordPool: cleanPool,
     usedWordIds: dealt.nextUsedWordIds,
@@ -299,6 +300,7 @@ function prepareActYourAgeTurn(base, turnIndex, actorIndexOverride = null) {
   return {
     ...base,
     phase: "PICK_QUESTIONS",
+    promptRevision: (base.promptRevision ?? 0) + 1,
     turnIndex,
     actorIndex,
     actorId: actor.id,
@@ -468,6 +470,7 @@ function startHerdMentalitySession(room, { questions }, randomFn = Math.random) 
   room.status = "PLAYING";
   room.herdMentality = {
     phase: "WRITE_ANSWERS",
+    promptRevision: 1,
     roundNumber: 1,
     winTargetCows: HERD_DEFAULT_WIN_TARGET,
     pinkCowHolderId: null,
@@ -549,6 +552,7 @@ function startBlankSlateSession(room, { cues, winTargetPoints }, randomFn = Math
   room.status = "PLAYING";
   room.blankSlate = {
     phase: "WRITE_ANSWERS",
+    promptRevision: 1,
     roundNumber: 1,
     winTargetPoints: clampedTarget,
     sourceCues,
@@ -607,6 +611,7 @@ function setupImposterRound(room, imp, roundNumber, randomFn = Math.random) {
   const startingPlayer = room.seats[Math.floor(randomFn() * room.seats.length)] ?? room.seats[0];
 
   imp.roundNumber = roundNumber;
+  imp.promptRevision = (imp.promptRevision ?? 0) + 1;
   imp.phase = "ROLE_VIEW";
   imp.currentPrompt = prompt;
   imp.imposterIds = imposterIds;
@@ -1012,6 +1017,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       const jo = room.justOne;
       if (!jo || jo.phase !== "WRITE_CLUES") return;
       const targetPlayerId = String(message.playerId ?? "");
+      jo.submittedClues = jo.submittedClues.filter((c) => c.writerPlayerId !== targetPlayerId);
       jo.writerStatuses = jo.writerStatuses.map((w) =>
         w.playerId === targetPlayerId ? { ...w, cluesSubmitted: true, skipped: true } : w
       );
@@ -1110,6 +1116,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       jo.usedWordIds = dealt.nextUsedWordIds;
       jo.guesserSeatIndex = (jo.guesserSeatIndex + 1) % room.seats.length;
       jo.cardNumberInGame = nextNum;
+      jo.promptRevision = (jo.promptRevision ?? 1) + 1;
       jo.currentCard = dealt.card;
       jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
       jo.submittedClues = [];
@@ -1125,6 +1132,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       const dealt = dealJustOneCard(jo.cardNumberInGame, jo.wordPool, jo.usedWordIds, randomFn);
       if (!dealt) return;
       jo.usedWordIds = dealt.nextUsedWordIds;
+      jo.promptRevision = (jo.promptRevision ?? 1) + 1;
       jo.currentCard = dealt.card;
       jo.writerStatuses = buildJustOneWriterStatuses(room.seats, jo.guesserSeatIndex);
       jo.submittedClues = [];
@@ -1140,6 +1148,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       if (room.seats.length < 2) return;
       // Rotate to next guesser in the circle without removing the skipped player or consuming a deck card.
       jo.guesserSeatIndex = (jo.guesserSeatIndex + 1) % room.seats.length;
+      jo.promptRevision = (jo.promptRevision ?? 1) + 1;
       const dealt = dealJustOneCard(jo.cardNumberInGame, jo.wordPool, jo.usedWordIds, randomFn);
       if (dealt) {
         jo.usedWordIds = dealt.nextUsedWordIds;
@@ -1308,10 +1317,12 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       skippedSet.add(targetPlayerId);
       aya.skippedPlayerIds = [...skippedSet];
       if (aya.phase === "PICK_QUESTIONS") {
+        delete aya.pickedCardByGuesserId[targetPlayerId];
         if (aya.guesserOrderIds.every((id) => skippedSet.has(id) || Boolean(aya.pickedCardByGuesserId[id]))) {
           finalizeQuestionsToReadout(aya, randomFn);
         }
       } else if (aya.phase === "SUBMIT_GUESSES") {
+        delete aya.submittedGuesses[targetPlayerId];
         const hasAnyGuess = Object.keys(aya.submittedGuesses).length > 0;
         if (hasAnyGuess && aya.guesserOrderIds.every((id) => skippedSet.has(id) || Number.isInteger(aya.submittedGuesses[id]))) {
           finalizeActYourAgeTurnScoring(aya);
@@ -1360,6 +1371,9 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         }
         aya.skippedCardIds = [...skippedSet];
         aya.pickedCardByGuesserId = {};
+        aya.submittedGuesses = {};
+        aya.readoutCheckedGuesserIds = [];
+        aya.promptRevision = (aya.promptRevision ?? 1) + 1;
         return;
       }
 
@@ -1389,6 +1403,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
 
       aya.skippedCardIds = [...skippedSet];
       aya.askedQuestionsThisTurn = updatedQuestions;
+      aya.promptRevision = (aya.promptRevision ?? 1) + 1;
       if (targetGuesserId) {
         aya.readoutCheckedGuesserIds = (aya.readoutCheckedGuesserIds ?? []).filter(
           (id) => id !== targetGuesserId
@@ -1399,6 +1414,8 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       if (aya.phase === "SUBMIT_GUESSES") {
         aya.submittedGuesses = {};
         aya.phase = "QUESTION_READOUT";
+      } else {
+        aya.submittedGuesses = {};
       }
       return;
     }
@@ -1535,6 +1552,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       const hm = room.herdMentality;
       if (!hm || hm.phase !== "ROUND_RESULTS") return;
       hm.roundNumber += 1;
+      hm.promptRevision = (hm.promptRevision ?? 1) + 1;
       hm.currentCard = drawNextHerdCard(hm, randomFn);
       hm.skippedPlayerIds = [];
       hm.submittedAnswersByPlayerId = {};
@@ -1573,6 +1591,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         skippedSet.add(hm.currentCard.id);
         hm.skippedQuestionIds = [...skippedSet];
       }
+      hm.promptRevision = (hm.promptRevision ?? 1) + 1;
       hm.currentCard = drawNextHerdCard(hm, randomFn);
       hm.skippedPlayerIds = [];
       hm.submittedAnswersByPlayerId = {};
@@ -1702,6 +1721,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       const bs = room.blankSlate;
       if (!bs || bs.phase !== "ROUND_RESULTS") return;
       bs.roundNumber += 1;
+      bs.promptRevision = (bs.promptRevision ?? 1) + 1;
       bs.currentCard = drawNextBlankSlateCard(bs, randomFn);
       bs.skippedPlayerIds = [];
       bs.submittedAnswersByPlayerId = {};
@@ -1740,6 +1760,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
         skippedSet.add(bs.currentCard.id);
         bs.skippedCueIds = [...skippedSet];
       }
+      bs.promptRevision = (bs.promptRevision ?? 1) + 1;
       bs.currentCard = drawNextBlankSlateCard(bs, randomFn);
       bs.skippedPlayerIds = [];
       bs.submittedAnswersByPlayerId = {};
@@ -1873,6 +1894,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
       skippedSet.add(targetPlayerId);
       imp.skippedPlayerIds = [...skippedSet];
       if (imp.phase === "ROLE_VIEW") {
+        delete imp.submittedAnswersByPlayerId[targetPlayerId];
         if (!imp.readyPlayerIds.includes(targetPlayerId)) {
           imp.readyPlayerIds = [...imp.readyPlayerIds, targetPlayerId];
         }
@@ -1887,6 +1909,7 @@ export function applyRoomCommand(room, token, message, randomFn = Math.random) {
             imp.discussionSeconds > 0 ? Date.now() + imp.discussionSeconds * 1000 : null;
         }
       } else if (imp.phase === "VOTING") {
+        delete imp.votesByPlayerId[targetPlayerId];
         const hasVote = Object.keys(imp.votesByPlayerId).length > 0;
         if (hasVote && room.seats.every((s) => skippedSet.has(s.playerId) || Boolean(imp.votesByPlayerId[s.playerId]))) {
           finalizeImposterVoting(room, imp);
@@ -1998,6 +2021,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
 
     base.justOne = {
       phase: jo.phase,
+      promptRevision: jo.promptRevision ?? 1,
       deckLengthMode: jo.deckLengthMode,
       cardNumberInGame: jo.cardNumberInGame,
       deckTotalCards: jo.deckTotalCards,
@@ -2098,6 +2122,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
 
     base.actYourAge = {
       phase: aya.phase,
+      promptRevision: aya.promptRevision ?? 1,
       rotationsTotal: aya.rotationsTotal,
       currentRotation: Math.floor(aya.turnIndex / aya.players.length) + 1,
       turnNumber: aya.turnIndex + 1,
@@ -2164,6 +2189,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
 
     base.herdMentality = {
       phase: hm.phase,
+      promptRevision: hm.promptRevision ?? 1,
       roundNumber: hm.roundNumber,
       winTargetCows: hm.winTargetCows,
       questionId: hm.currentCard?.id ?? "",
@@ -2245,6 +2271,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
 
     base.blankSlate = {
       phase: bs.phase,
+      promptRevision: bs.promptRevision ?? 1,
       roundNumber: bs.roundNumber,
       winTargetPoints: bs.winTargetPoints,
       cueId: bs.currentCard?.id ?? "",
@@ -2314,13 +2341,15 @@ export function projectRoomForSeat(room, viewerPlayerId) {
         : null;
 
     const showMainQuestionNow =
-      imp.mode === "QUESTIONS" && (isResults || (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed) || (imp.phase === "VOTING" && imp.mainQuestionRevealed));
+      imp.mode === "QUESTIONS" &&
+      (isResults || imp.phase === "VOTING" || (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed));
 
     const myVote = viewerPlayerId ? imp.votesByPlayerId[viewerPlayerId] ?? null : null;
 
     base.imposter = {
       mode: imp.mode,
       phase: imp.phase,
+      promptRevision: imp.promptRevision ?? 1,
       roundNumber: imp.roundNumber,
       discussionSeconds: imp.discussionSeconds,
       discussionEndsAtMs: imp.discussionEndsAtMs,
@@ -2354,7 +2383,7 @@ export function projectRoomForSeat(room, viewerPlayerId) {
         skipped: Boolean((imp.skippedPlayerIds ?? []).includes(s.playerId)),
         answerSubmitted: Boolean(imp.submittedAnswersByPlayerId[s.playerId]),
         submittedAnswer:
-          (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed) || isResults
+          (imp.phase === "DISCUSSION" && imp.mainQuestionRevealed) || imp.phase === "VOTING" || isResults
             ? imp.submittedAnswersByPlayerId[s.playerId] ?? null
             : null,
         hasVoted: Boolean(imp.votesByPlayerId[s.playerId]),

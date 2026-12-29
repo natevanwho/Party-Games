@@ -61,6 +61,7 @@ fun PassAndPlayScreen(
     onSkipPlayer: (String) -> Unit,
     onProceedToOrder: () -> Unit,
     onConfirmExitRound: () -> Unit,
+    onSkipPrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
@@ -167,6 +168,23 @@ fun PassAndPlayScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (onSkipPrompt != null) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = onSkipPrompt,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("pass_skip_prompt_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (roundState.mode.name == "WORDS") "Skip Word" else "Skip Question")
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

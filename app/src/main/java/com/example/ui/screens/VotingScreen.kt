@@ -47,8 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.SelectedPrompt
 import com.example.ui.components.CircleOrderBadge
 import com.example.ui.components.HowToPlaySheet
 import com.example.ui.viewmodel.ActiveRoundState
@@ -135,6 +137,37 @@ fun VotingScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val prompt = roundState.selectedPrompt
+                if (prompt is SelectedPrompt.Question) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("voting_group_question_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "GROUP QUESTION",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = prompt.mainQuestion,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
                 items(roundState.players, key = { it.id }) { player ->
                     val isSuspected = player.id in roundState.selectedSuspectIds
                     Surface(
@@ -181,11 +214,20 @@ fun VotingScreen(
                                     text = player.name,
                                     style = MaterialTheme.typography.titleLarge
                                 )
-                                if (roundState.mode.name == "QUESTIONS" && player.submittedAnswer.isNotBlank()) {
+                                if (roundState.mode.name == "QUESTIONS") {
                                     Text(
-                                        text = "“${player.submittedAnswer}”",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = if (player.submittedAnswer.isNotBlank()) {
+                                            "“${player.submittedAnswer}”"
+                                        } else {
+                                            "No answer saved"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isSuspected) {
+                                            MaterialTheme.colorScheme.onTertiaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
                                     )
                                 }
                             }

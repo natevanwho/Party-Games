@@ -411,6 +411,9 @@ fun ImposterPartyApp(
                     onConfirmExitRound = {
                         gameViewModel.resetToSetup()
                         navController.popBackStack(AppRoutes.SETUP, inclusive = false)
+                    },
+                    onSkipPrompt = {
+                        gameViewModel.skipPromptInRound()
                     }
                 )
             }
@@ -426,6 +429,7 @@ fun ImposterPartyApp(
                     HoldRevealScreen(
                         player = player,
                         prompt = prompt,
+                        promptRevision = roundState.promptRevision,
                         onDoneAndPass = { submittedAnswer ->
                             gameViewModel.markPlayerViewed(player.id, submittedAnswer)
                             navController.popBackStack()
@@ -433,6 +437,10 @@ fun ImposterPartyApp(
                         onSkipPlayer = {
                             gameViewModel.skipPlayerRoleReveal(player.id)
                             navController.popBackStack()
+                        },
+                        onSkipPrompt = {
+                            gameViewModel.skipPromptInRound()
+                            navController.popBackStack(AppRoutes.PASS_AND_PLAY, inclusive = false)
                         },
                         onBackWithoutDone = {
                             navController.popBackStack()
@@ -456,6 +464,10 @@ fun ImposterPartyApp(
                     onConfirmExitRound = {
                         gameViewModel.resetToSetup()
                         navController.popBackStack(AppRoutes.SETUP, inclusive = false)
+                    },
+                    onSkipPrompt = {
+                        gameViewModel.skipPromptInRound()
+                        navController.popBackStack(AppRoutes.PASS_AND_PLAY, inclusive = false)
                     }
                 )
             }
@@ -558,6 +570,7 @@ fun ImposterPartyApp(
                     },
                     onSkipWriter = justOneViewModel::skipWriter,
                     onSkipGuesser = justOneViewModel::skipGuesser,
+                    onSkipCard = { justOneViewModel.skipCardInRound() },
                     onProceedToReview = justOneViewModel::proceedToClueReview,
                     onToggleClueCanceled = justOneViewModel::toggleClueCanceled,
                     onConfirmCluesForGuesser = justOneViewModel::confirmCluesForGuesser,
@@ -592,6 +605,7 @@ fun ImposterPartyApp(
                         seatIndex = seatIndex,
                         guesserName = justOneActiveState.activeGuesserName,
                         cardNumber = justOneActiveState.cardNumberInGame,
+                        promptRevision = justOneActiveState.promptRevision,
                         chosenSlotNumber = chosenSlotNumber,
                         mysteryWord = chosenWord.word,
                         mysteryCategory = chosenWord.category,
@@ -871,6 +885,8 @@ fun ImposterPartyApp(
                             onSelectQuestionCard = actYourAgeViewModel::selectQuestionCard,
                             onConfirmQuestionAsked = actYourAgeViewModel::confirmQuestionAskedAndDrawReplacement,
                             onSkipActiveGuesser = actYourAgeViewModel::skipActiveGuesser,
+                            onSkipAndRedrawQuestions = actYourAgeViewModel::skipAndRedrawQuestions,
+                            onSwapAskedQuestion = actYourAgeViewModel::swapAskedQuestion,
                             onToggleReadoutChecked = actYourAgeViewModel::toggleQuestionReadoutChecked,
                             onStartGuessing = actYourAgeViewModel::proceedFromReadoutToGuessing,
                             onOpenGuesserInput = actYourAgeViewModel::openActiveGuesserInput,
@@ -1026,6 +1042,7 @@ fun ImposterPartyApp(
                     onDraftAnswerChange = herdMentalityViewModel::updateDraftAnswerInput,
                     onSubmitAnswer = herdMentalityViewModel::submitActivePlayerAnswer,
                     onSkipActivePlayer = herdMentalityViewModel::skipActivePlayer,
+                    onSkipQuestion = herdMentalityViewModel::skipQuestion,
                     onTapGroupForMerge = herdMentalityViewModel::tapGroupForMerge,
                     onClearMergeSelection = herdMentalityViewModel::clearMergeSelection,
                     onSplitMember = herdMentalityViewModel::splitMemberFromGroup,
@@ -1106,6 +1123,7 @@ fun ImposterPartyApp(
                     onDraftAnswerChange = blankSlateViewModel::updateDraftAnswerInput,
                     onSubmitAnswer = blankSlateViewModel::submitActivePlayerAnswer,
                     onSkipActivePlayer = blankSlateViewModel::skipActivePlayer,
+                    onSkipCue = blankSlateViewModel::skipCue,
                     onTapGroupForMerge = blankSlateViewModel::tapGroupForMerge,
                     onClearMergeSelection = blankSlateViewModel::clearMergeSelection,
                     onSplitMember = blankSlateViewModel::splitMemberFromGroup,

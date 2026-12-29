@@ -83,7 +83,7 @@ fun RoomBlankSlateContent(
 ) {
     var showStandingsSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
-    var selectedMergeGroupId by remember(bs.roundNumber, bs.phase) { mutableStateOf<String?>(null) }
+    var selectedMergeGroupId by remember(bs.roundNumber, bs.promptRevision, bs.phase) { mutableStateOf<String?>(null) }
 
     val standingsList = remember(bs.players) {
         bs.players.map { p ->
@@ -143,7 +143,7 @@ fun RoomBlankSlateContent(
 
         when (bs.phase) {
             "WRITE_ANSWERS" -> {
-                var answerDraft by remember(bs.roundNumber, bs.mySubmittedAnswer) {
+                var answerDraft by remember(bs.roundNumber, bs.promptRevision, bs.cueId, bs.mySubmittedAnswer) {
                     mutableStateOf(bs.mySubmittedAnswer.orEmpty())
                 }
                 val validationError = remember(answerDraft, bs.cue) {
@@ -311,7 +311,7 @@ fun RoomBlankSlateContent(
 
             "REVIEW_ANSWERS" -> {
                 val eval = bs.liveEvaluation
-                LaunchedEffect(bs.roundNumber, bs.phase) {
+                LaunchedEffect(bs.roundNumber, bs.promptRevision, bs.phase) {
                     if (bs.answerGroups.any { it.pointsEach == 3 }) {
                         onPlaySting(GameStingKind.BLANK_SLATE_PAIR)
                     }
@@ -565,7 +565,7 @@ fun RoomBlankSlateContent(
 
             "ROUND_RESULTS" -> {
                 val rec = bs.lastRoundResult
-                LaunchedEffect(bs.roundNumber, bs.phase) {
+                LaunchedEffect(bs.roundNumber, bs.promptRevision, bs.phase) {
                     val sting = when {
                         rec?.pairWinnerNames?.isNotEmpty() == true -> GameStingKind.BLANK_SLATE_PAIR
                         rec?.crowdWinnerNames?.isNotEmpty() == true -> GameStingKind.BLANK_SLATE_MATCH

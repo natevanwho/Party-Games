@@ -1353,23 +1353,66 @@ const actions = {
     imp.votedNoImposters = false;
     render();
   },
+  imposterSkipPrompt() {
+    const imp = state.imposter;
+    const selectedIds = imp.mode === GameMode.WORDS ? imp.selectedWordPackIds : imp.selectedQuestionPackIds;
+    const picked = pickImposterPrompt(
+      state.allPacks,
+      selectedIds,
+      imp.mode,
+      state.persisted.playedKeys,
+      state.recentlyUsedImposterKeys
+    );
+    if (!picked) {
+      showToast("No other prompt available in selected packs.");
+      return;
+    }
+    recordPlayedKey(picked.promptKey);
+    state.recentlyUsedImposterKeys = [...state.recentlyUsedImposterKeys, picked.promptKey].slice(-30);
+    stopImposterTimer();
+    imp.selectedPrompt = picked.prompt;
+    imp.players = imp.players.map((p) => ({
+      ...p,
+      hasViewedRole: false,
+      skippedThisRound: false,
+      submittedAnswer: ""
+    }));
+    imp.starterIndex = Math.floor(Math.random() * Math.max(1, imp.players.length));
+    imp.timerRemainingSeconds = imp.timerTotalSeconds;
+    imp.isMainQuestionRevealedInDiscussion = false;
+    imp.selectedSuspectIds = new Set();
+    imp.votedNoImposters = false;
+    imp.activeRevealPlayerId = null;
+    imp.revealUnlocked = false;
+    imp.revealAnswerDraft = "";
+    imp.phase = "PASS_AND_REVEAL";
+    showToast(
+      imp.mode === GameMode.QUESTIONS
+        ? "Skipped question — cleared all answers for the new question."
+        : "Skipped word — roles & clues reset for the new word."
+    );
+    render();
+  },
   imposterSkipPlayer(playerId) {
     const imp = state.imposter;
     const target = imp.players.find((p) => p.id === playerId);
     if (!target) return;
     const wasSkipped = Boolean(target.skippedThisRound);
+    const inReveal = imp.phase === "PASS_AND_REVEAL" || imp.phase === "HOLD_REVEAL";
     imp.players = imp.players.map((p) => {
       if (p.id !== playerId) return p;
       return {
         ...p,
-        hasViewedRole: imp.phase === "PASS_AND_REVEAL" || imp.phase === "HOLD_REVEAL" ? true : p.hasViewedRole,
-        skippedThisRound: imp.phase === "DISCUSSION_ORDER" ? !wasSkipped : true
+        hasViewedRole: inReveal ? true : p.hasViewedRole,
+        skippedThisRound: imp.phase === "DISCUSSION_ORDER" ? !wasSkipped : true,
+        submittedAnswer: inReveal ? "" : p.submittedAnswer
       };
     });
     if (imp.phase === "HOLD_REVEAL" && imp.activeRevealPlayerId === playerId) {
       imp.phase = "PASS_AND_REVEAL";
       imp.activeRevealPlayerId = null;
       imp.revealUnlocked = false;
+      imp.revealAnswerDraft = "";
     }
     if (imp.phase === "DISCUSSION_ORDER" && wasSkipped) {
       showToast(`${target.name} is back in this round's discussion.`);
@@ -1752,6 +1795,28 @@ const actions = {
     jo.activeWriterSeat = null;
     render();
   },
+  joSkipCard() {
+    const jo = state.justOne;
+    const pool = actions.joGetWordPool();
+    const nextCard = actions.joDealCard(jo.cardNumberInGame, pool);
+    if (!nextCard) {
+      showToast("No replacement word available.");
+      return;
+    }
+    const chosenWord = nextCard.words?.[nextCard.chosenIndex];
+    if (chosenWord) recordPlayedKey(`W:${chosenWord.id}`);
+    jo.currentCard = nextCard;
+    jo.writerStatuses = jo.players
+      .map((name, idx) => ({ seatIndex: idx, name, cluesSubmitted: false, skipped: false }))
+      .filter((w) => w.seatIndex !== jo.guesserIndex);
+    jo.submittedClues = [];
+    jo.clueDrafts = ["", ""];
+    jo.activeWriterSeat = null;
+    jo.clueUnlocked = false;
+    jo.phase = jo.inputMode === JustOneInputMode.PAPER ? "PAPER_REVEAL" : "WRITE_CLUES";
+    showToast("Skipped word — cleared all clues for the replacement word.");
+    render();
+  },
   joSkipGuesser() {
     const jo = state.justOne;
     if (jo.players.length < 2) return;
@@ -1763,6 +1828,7 @@ const actions = {
       .map((name, idx) => ({ seatIndex: idx, name, cluesSubmitted: false, skipped: false }))
       .filter((w) => w.seatIndex !== nextGuesser);
     jo.submittedClues = [];
+    jo.clueDrafts = ["", ""];
     jo.activeWriterSeat = null;
     jo.clueUnlocked = false;
     showToast(`Skipped ${prevName} → ${nextName} guesses (${prevName} stays in circle).`);
@@ -2506,6 +2572,82 @@ const actions = {
     showToast(`Skipped ${prevName} → ${nextName} acts (${prevName} stays in circle).`);
     render();
   },
+  ayaSkipAndRedrawQuestions() {
+    const aya = state.actYourAge;
+    const pool = shuffleArray([
+      ...(aya.drawPile ?? []),
+      ...(aya.discardPile ?? []),
+      ...Object.values(aya.handsByPlayerId ?? {}).flat()
+    ]);
+    const needed = aya.players.length * ACT_YOUR_AGE_HAND_SIZE;
+    if (pool.length < needed) {
+      showToast("Not enough question cards to redraw hands.");
+      return;
+    }
+    const hands = {};
+    let cursor = 0;
+    aya.players.forEach((p) => {
+      hands[p.id] = pool.slice(cursor, cursor + ACT_YOUR_AGE_HAND_SIZE);
+      cursor += ACT_YOUR_AGE_HAND_SIZE;
+    });
+    aya.handsByPlayerId = hands;
+    aya.drawPile = pool.slice(cursor);
+    aya.discardPile = [];
+    aya.lastDrawnCardIdByPlayer = {};
+    aya.skippedPlayerIds = new Set();
+    aya.guesserProgressIndex = 0;
+    aya.selectedCardIdForTurn = null;
+    aya.askedQuestionsThisTurn = [];
+    aya.readCheckedIndices = new Set();
+    aya.guessesThisTurn = {};
+    aya.guessDraft = "";
+    aya.recapExpanded = false;
+    aya.phase = "QUESTION_HANDOFF";
+    showToast("Redrew fresh question hands and cleared turn answers.");
+    render();
+  },
+  ayaSwapAskedQuestion(askerId) {
+    const aya = state.actYourAge;
+    const entryIdx = (aya.askedQuestionsThisTurn ?? []).findIndex((q) => q.askerId === askerId);
+    if (entryIdx < 0) return;
+    let drawPile = [...(aya.drawPile ?? [])];
+    let discardPile = [...(aya.discardPile ?? [])];
+    if (drawPile.length === 0 && discardPile.length > 0) {
+      drawPile = shuffleArray(discardPile);
+      discardPile = [];
+    }
+    if (drawPile.length === 0) {
+      showToast("No spare question cards left to swap.");
+      return;
+    }
+    const oldEntry = aya.askedQuestionsThisTurn[entryIdx];
+    const [replacement, ...restDraw] = drawPile;
+    discardPile.push({
+      id: oldEntry.cardId,
+      category: oldEntry.category,
+      question: oldEntry.question
+    });
+    recordPlayedKey(`W:${replacement.id}`);
+    aya.drawPile = restDraw;
+    aya.discardPile = discardPile;
+    aya.askedQuestionsThisTurn = aya.askedQuestionsThisTurn.map((q, idx) =>
+      idx === entryIdx
+        ? {
+            ...q,
+            cardId: replacement.id,
+            category: replacement.category,
+            question: replacement.question
+          }
+        : q
+    );
+    const nextRead = new Set(aya.readCheckedIndices ?? []);
+    nextRead.delete(entryIdx);
+    aya.readCheckedIndices = nextRead;
+    aya.guessesThisTurn = {};
+    aya.guessDraft = "";
+    showToast(`Swapped ${oldEntry.askerName}'s question and cleared guesses.`);
+    render();
+  },
   ayaSkipActiveGuesser() {
     const aya = state.actYourAge;
     const actor = aya.players[aya.actorIndex];
@@ -3066,6 +3208,30 @@ const actions = {
     hm.phase = "PASS_HANDOFF";
     render();
   },
+  hmSkipQuestion() {
+    const hm = state.herdMentality;
+    if (hm.deckQueue.length === 0) {
+      hm.deckQueue = actions.hmGetOrderedQuestions();
+    }
+    const nextCard = hm.deckQueue[0];
+    if (!nextCard) {
+      showToast("No other question available in selected packs.");
+      return;
+    }
+    hm.deckQueue = hm.deckQueue.slice(1);
+    recordPlayedKey(`W:${nextCard.id}`);
+    hm.currentCard = nextCard;
+    hm.handoffIndex = 0;
+    hm.submittedAnswersByPlayerId = {};
+    hm.skippedPlayerIds = new Set();
+    hm.answerDraft = "";
+    hm.answerGroups = [];
+    hm.selectedMergeGroupId = null;
+    hm.lastRoundResult = null;
+    hm.phase = "PASS_HANDOFF";
+    showToast("Skipped question — cleared all answers for the new question.");
+    render();
+  },
   hmTriggerManualMoo() {
     unlockRoomAudio();
     triggerPinkCowMooUi("pass");
@@ -3353,6 +3519,30 @@ const actions = {
     bs.selectedMergeGroupId = null;
     bs.lastRoundResult = null;
     bs.phase = "PASS_HANDOFF";
+    render();
+  },
+  bsSkipCue() {
+    const bs = state.blankSlate;
+    if (bs.deckQueue.length === 0) {
+      bs.deckQueue = actions.bsGetOrderedCues();
+    }
+    const nextCard = bs.deckQueue[0];
+    if (!nextCard) {
+      showToast("No other cue available in selected packs.");
+      return;
+    }
+    bs.deckQueue = bs.deckQueue.slice(1);
+    recordPlayedKey(`W:${nextCard.id}`);
+    bs.currentCard = nextCard;
+    bs.handoffIndex = 0;
+    bs.submittedAnswersByPlayerId = {};
+    bs.skippedPlayerIds = new Set();
+    bs.answerDraft = "";
+    bs.answerGroups = [];
+    bs.selectedMergeGroupId = null;
+    bs.lastRoundResult = null;
+    bs.phase = "PASS_HANDOFF";
+    showToast("Skipped cue — cleared all words for the new cue.");
     render();
   },
   bsResetToSetup() {
@@ -4595,18 +4785,19 @@ function ensureRoomClient() {
       }
 
       const turnKey = rs?.justOne
-        ? `jo_${rs.justOne.cardNumberInGame}_${rs.justOne.phase}`
+        ? `jo_${rs.justOne.cardNumberInGame}_${rs.justOne.promptRevision ?? 0}_${rs.justOne.phase}`
         : rs?.actYourAge
-        ? `aya_${rs.actYourAge.turnNumber}_${rs.actYourAge.phase}`
+        ? `aya_${rs.actYourAge.turnNumber}_${rs.actYourAge.promptRevision ?? 0}_${rs.actYourAge.phase}`
         : rs?.herdMentality
-        ? `hm_${rs.herdMentality.roundNumber}_${rs.herdMentality.phase}`
+        ? `hm_${rs.herdMentality.roundNumber}_${rs.herdMentality.promptRevision ?? 0}_${rs.herdMentality.phase}`
         : rs?.blankSlate
-        ? `bs_${rs.blankSlate.roundNumber}_${rs.blankSlate.phase}`
+        ? `bs_${rs.blankSlate.roundNumber}_${rs.blankSlate.promptRevision ?? 0}_${rs.blankSlate.phase}`
         : rs?.imposter
-        ? `imp_${rs.imposter.roundNumber}_${rs.imposter.phase}`
+        ? `imp_${rs.imposter.roundNumber}_${rs.imposter.promptRevision ?? 0}_${rs.imposter.phase}`
         : rs?.status || "";
       if (turnKey && turnKey !== lastRoomTurnKey) {
         lastRoomTurnKey = turnKey;
+        state.room.unlockedSecretKey = null;
         state.room.joClueDrafts = ["", ""];
         state.room.ayaSelectedCardId = null;
         state.room.ayaGuessDraft =

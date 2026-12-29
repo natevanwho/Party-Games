@@ -370,32 +370,16 @@ private fun RoleRevealContent(
                         )
                     }
                     Text(
-                        text = "Pass the device to ${player.name}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        text = player.name,
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Make sure nobody else can see the screen, then press and hold to reveal.",
+                        text = "Pass the device · press and hold to reveal privately.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    HoldToUnlockCard(
-                        resetKey = "${roundState.revealPlayerIndex}-${player.id}",
-                        title = "Press & Hold to Reveal Role",
-                        subtitle = "Keep holding for a moment so nobody else sees",
-                        onUnlocked = onReveal,
-                        icon = Icons.Rounded.Visibility,
-                        testTag = "onuw_tap_reveal_role_button",
-                        compact = true,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
-                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
-                        pressingBorderColor = MaterialTheme.colorScheme.tertiary,
-                        badgeContainerColor = MaterialTheme.colorScheme.tertiary,
-                        badgeContentColor = MaterialTheme.colorScheme.onTertiary,
-                        progressColor = MaterialTheme.colorScheme.tertiary
                     )
                     TextButton(
                         onClick = onSkipPlayer,
@@ -411,6 +395,21 @@ private fun RoleRevealContent(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Skip Player (This Round)")
                     }
+                    HoldToUnlockCard(
+                        resetKey = "${roundState.revealPlayerIndex}-${player.id}",
+                        title = "Press & Hold to Reveal Role",
+                        subtitle = "Keep holding for a moment so nobody else sees",
+                        onUnlocked = onReveal,
+                        icon = Icons.Rounded.Visibility,
+                        testTag = "onuw_tap_reveal_role_button",
+                        compact = true,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+                        pressingBorderColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContainerColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContentColor = MaterialTheme.colorScheme.onTertiary,
+                        progressColor = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
         } else {
@@ -425,11 +424,27 @@ private fun RoleRevealContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    PastelPill(
-                        text = "${player.name}'s Starting Role",
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                    Text(
+                        text = player.name,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
                     )
+                    TextButton(
+                        onClick = onSkipPlayer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onuw_skip_reveal_card_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Player (This Round)")
+                    }
                     Text(
                         text = role.displayName,
                         style = MaterialTheme.typography.displaySmall,
@@ -465,20 +480,6 @@ private fun RoleRevealContent(
                             "Got It / Finish Reveals"
                         }
                         Text(nextLabel, style = MaterialTheme.typography.titleMedium)
-                    }
-                    TextButton(
-                        onClick = onSkipPlayer,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("onuw_skip_reveal_card_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Skip Player (This Round)")
                     }
                 }
             }
@@ -821,9 +822,9 @@ private fun VotePhaseContent(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "Pass to ${voter.name}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        text = voter.name,
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
@@ -831,21 +832,6 @@ private fun VotePhaseContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
-                    )
-                    HoldToUnlockCard(
-                        resetKey = "${roundState.voterIndex}-${voter.id}",
-                        title = "Press & Hold to Open Ballot",
-                        subtitle = "Confirm you are ${voter.name} before voting",
-                        onUnlocked = onOpenPicker,
-                        icon = Icons.Rounded.Gavel,
-                        testTag = "onuw_open_ballot_button",
-                        compact = true,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
-                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
-                        pressingBorderColor = MaterialTheme.colorScheme.tertiary,
-                        badgeContainerColor = MaterialTheme.colorScheme.tertiary,
-                        badgeContentColor = MaterialTheme.colorScheme.onTertiary,
-                        progressColor = MaterialTheme.colorScheme.tertiary
                     )
                     TextButton(
                         onClick = onSkipVoter,
@@ -861,6 +847,21 @@ private fun VotePhaseContent(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Skip Voter (This Round)")
                     }
+                    HoldToUnlockCard(
+                        resetKey = "${roundState.voterIndex}-${voter.id}",
+                        title = "Press & Hold to Open Ballot",
+                        subtitle = "Confirm you are ${voter.name} before voting",
+                        onUnlocked = onOpenPicker,
+                        icon = Icons.Rounded.Gavel,
+                        testTag = "onuw_open_ballot_button",
+                        compact = true,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+                        pressingBorderColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContainerColor = MaterialTheme.colorScheme.tertiary,
+                        badgeContentColor = MaterialTheme.colorScheme.onTertiary,
+                        progressColor = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
         }
@@ -876,15 +877,29 @@ private fun VotePhaseContent(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "${voter.name}, cast your vote",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            text = voter.name,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = "Who do you want to eliminate? (Cannot pick yourself)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        TextButton(
+                            onClick = onSkipVoter,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("onuw_skip_voter_picker_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Skip Voter (This Round)")
+                        }
                     }
                 }
 
@@ -966,20 +981,6 @@ private fun VotePhaseContent(
                             "Lock In Final Vote & Reveal"
                         }
                         Text(nextLabel, style = MaterialTheme.typography.titleMedium)
-                    }
-                    TextButton(
-                        onClick = onSkipVoter,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("onuw_skip_voter_picker_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Skip Voter (This Round)")
                     }
                 }
             }

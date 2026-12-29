@@ -473,11 +473,30 @@ fun MafiaHoldRevealScreen(
                 )
                 Text(
                     text = player.name,
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = {
+                        isPressing = false
+                        onSkipPlayer()
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("mafia_hold_reveal_skip_player_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Skip This Round")
+                }
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
                     modifier = Modifier
@@ -599,23 +618,6 @@ fun MafiaHoldRevealScreen(
                     text = stringResource(R.string.hold_done_pass),
                     style = MaterialTheme.typography.titleMedium
                 )
-            }
-            TextButton(
-                onClick = {
-                    isPressing = false
-                    onSkipPlayer()
-                },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("mafia_hold_reveal_skip_player_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Skip This Round")
             }
         }
     }

@@ -427,13 +427,13 @@ private fun NightPassHandoffContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "Pass the device to ${player.name}",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            text = player.name,
+            style = MaterialTheme.typography.displayMedium,
+            fontWeight = FontWeight.ExtraBold,
             color = DarkInkText,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = if (isMorningCheck) {
                 "Everyone completes a quick Morning Check before dawn so nobody knows who the Insomniac is."
@@ -443,24 +443,6 @@ private fun NightPassHandoffContent(
             style = MaterialTheme.typography.bodyMedium,
             color = DarkMutedInk,
             textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-        HoldToUnlockCard(
-            resetKey = resetKey,
-            title = if (isMorningCheck) "Press & Hold for Morning Check" else "Press & Hold to Begin Night Turn",
-            subtitle = "Confirm you are ${player.name} so nobody else peeks",
-            onUnlocked = onUnlocked,
-            icon = Icons.Rounded.TouchApp,
-            testTag = "onuw_night_hold_unlock_card",
-            containerColor = DarkSurface,
-            borderColor = DarkOutline,
-            pressingBorderColor = DarkLavenderPrimary,
-            badgeContainerColor = DarkLavenderContainer,
-            badgeContentColor = DarkLavenderPrimary,
-            titleColor = DarkInkText,
-            subtitleColor = DarkMutedInk,
-            progressColor = DarkLavenderPrimary,
-            progressTrackColor = DarkSurfaceElevated
         )
         Spacer(modifier = Modifier.height(8.dp))
         TextButton(
@@ -478,6 +460,24 @@ private fun NightPassHandoffContent(
             Spacer(modifier = Modifier.width(6.dp))
             Text("Skip Player (This Round)", color = DarkMutedInk)
         }
+        Spacer(modifier = Modifier.height(10.dp))
+        HoldToUnlockCard(
+            resetKey = resetKey,
+            title = if (isMorningCheck) "Press & Hold for Morning Check" else "Press & Hold to Begin Night Turn",
+            subtitle = "Confirm you are ${player.name} so nobody else peeks",
+            onUnlocked = onUnlocked,
+            icon = Icons.Rounded.TouchApp,
+            testTag = "onuw_night_hold_unlock_card",
+            containerColor = DarkSurface,
+            borderColor = DarkOutline,
+            pressingBorderColor = DarkLavenderPrimary,
+            badgeContainerColor = DarkLavenderContainer,
+            badgeContentColor = DarkLavenderPrimary,
+            titleColor = DarkInkText,
+            subtitleColor = DarkMutedInk,
+            progressColor = DarkLavenderPrimary,
+            progressTrackColor = DarkSurfaceElevated
+        )
     }
 }
 
@@ -518,6 +518,28 @@ private fun NightPassTurnContent(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onSkipPlayer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onuw_night_skip_turn_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            tint = DarkMutedInk,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Skip Player (This Round)", color = DarkMutedInk)
+                    }
+                }
+            }
             item {
                 if (isMorningCheck) {
                     MorningTurnHeaderCard(playerName = player.name)
@@ -587,21 +609,6 @@ private fun NightPassTurnContent(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                TextButton(
-                    onClick = onSkipPlayer,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("onuw_night_skip_turn_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = null,
-                        tint = DarkMutedInk,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Skip Player (This Round)", color = DarkMutedInk)
-                }
             }
         }
     }
@@ -629,10 +636,12 @@ private fun NightTurnRoleHeaderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PastelPill(
+                Text(
                     text = playerName,
-                    containerColor = DarkLavenderContainer,
-                    contentColor = DarkInkText
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DarkInkText,
+                    modifier = Modifier.weight(1f)
                 )
                 PastelPill(
                     text = role.team.label,
@@ -642,9 +651,9 @@ private fun NightTurnRoleHeaderCard(
             }
             Text(
                 text = role.displayName,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = DarkInkText
+                color = DarkLavenderPrimary
             )
             Text(
                 text = role.nightPrompt,
@@ -672,10 +681,12 @@ private fun MorningTurnHeaderCard(playerName: String) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PastelPill(
+                Text(
                     text = playerName,
-                    containerColor = DarkLavenderContainer,
-                    contentColor = DarkInkText
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DarkInkText,
+                    modifier = Modifier.weight(1f)
                 )
                 PastelPill(
                     text = "Morning Check",
@@ -685,9 +696,9 @@ private fun MorningTurnHeaderCard(playerName: String) {
             }
             Text(
                 text = "Final Dawn Check",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = DarkInkText
+                color = DarkSageMint
             )
             Text(
                 text = "All night swaps are locked in. Tap Confirm Dawn when ready to pass.",
@@ -973,6 +984,17 @@ private fun NightPassInteractiveCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DarkMutedInk
                             )
+                            OutlinedButton(
+                                onClick = onRobberSkipSwap,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, DarkOutline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("onuw_robber_skip_button")
+                            ) {
+                                Text("Skip Swap (Keep Robber)", color = DarkMutedInk)
+                            }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1001,17 +1023,6 @@ private fun NightPassInteractiveCard(
                                         }
                                     }
                             }
-                            OutlinedButton(
-                                onClick = onRobberSkipSwap,
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, DarkOutline),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("onuw_robber_skip_button")
-                            ) {
-                                Text("Skip Swap (Keep Robber)", color = DarkMutedInk)
-                            }
                         }
                     }
                 }
@@ -1037,6 +1048,17 @@ private fun NightPassInteractiveCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DarkMutedInk
                             )
+                            OutlinedButton(
+                                onClick = onTroublemakerSkipSwap,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, DarkOutline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("onuw_tm_skip_button")
+                            ) {
+                                Text("Skip Swap", color = DarkMutedInk)
+                            }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1080,17 +1102,6 @@ private fun NightPassInteractiveCard(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Confirm Silent Swap", fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = onTroublemakerSkipSwap,
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, DarkOutline),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("onuw_tm_skip_button")
-                            ) {
-                                Text("Skip Swap", color = DarkMutedInk)
                             }
                         }
                     }

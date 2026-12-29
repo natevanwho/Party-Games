@@ -77,6 +77,7 @@ fun SpeakingOrderScreen(
     onToggleRevealQuestion: () -> Unit,
     onStartVote: () -> Unit,
     onConfirmExitRound: () -> Unit,
+    onSkipPrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showExitDialog by remember { mutableStateOf(false) }
@@ -166,6 +167,30 @@ fun SpeakingOrderScreen(
                 }
             }
 
+            if (onSkipPrompt != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onSkipPrompt,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("order_skip_prompt_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isQuestionMode) "Skip Question (Clear Answers)" else "Skip Word")
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -210,7 +235,8 @@ fun SpeakingOrderScreen(
                                 }
                                 Text(
                                     text = starter.name,
-                                    style = MaterialTheme.typography.displaySmall,
+                                    style = MaterialTheme.typography.displayMedium,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = starterFg
                                 )
                                 val modeHint = if (roundState.selectedPrompt is SelectedPrompt.Word) {

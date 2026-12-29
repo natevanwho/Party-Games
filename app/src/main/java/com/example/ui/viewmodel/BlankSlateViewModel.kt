@@ -58,7 +58,8 @@ data class BlankSlateRoundState(
     val lastEvaluation: BlankSlateRoundEvaluation? = null,
     val lastRoundRecord: BlankSlateRoundHistoryRecord? = null,
     val winnerPlayerId: String? = null,
-    val history: List<BlankSlateRoundHistoryRecord> = emptyList()
+    val history: List<BlankSlateRoundHistoryRecord> = emptyList(),
+    val promptRevision: Int = 1
 ) {
     val activeInputPlayer: BlankSlatePlayer?
         get() = players.getOrNull(activeInputIndex)
@@ -508,6 +509,42 @@ class BlankSlateViewModel(
         }
     }
 
+    fun skipCue() {
+        _roundState.update { state ->
+            if (state.phase != BlankSlatePhase.PASS_HANDOFF &&
+                state.phase != BlankSlatePhase.PASS_INPUT &&
+                state.phase != BlankSlatePhase.REVIEW_ANSWERS
+            ) {
+                return@update state
+            }
+            val nextQueue = state.deckQueue.ifEmpty {
+                getSelectedCueDeckSnapshot()
+                    .filterNot { it.id == state.currentCard?.id }
+                    .ifEmpty { state.sourcePool.shuffled() }
+            }
+            val nextCard = nextQueue.firstOrNull() ?: state.currentCard
+            if (nextCard != null) {
+                markCuesPlayed(listOf(nextCard.id))
+            }
+            state.copy(
+                phase = BlankSlatePhase.PASS_HANDOFF,
+                currentCard = nextCard,
+                deckQueue = nextQueue.drop(1),
+                activeInputIndex = 0,
+                draftAnswerInput = "",
+                draftAnswerError = null,
+                submissions = emptyList(),
+                skippedPlayerIds = emptySet(),
+                answerGroups = emptyList(),
+                selectedMergeGroupId = null,
+                liveEvaluation = null,
+                lastEvaluation = null,
+                lastRoundRecord = null,
+                promptRevision = state.promptRevision + 1
+            )
+        }
+    }
+
     fun nextRound() {
         _roundState.update { state ->
             val nextQueue = state.deckQueue.ifEmpty {
@@ -532,7 +569,8 @@ class BlankSlateViewModel(
                 selectedMergeGroupId = null,
                 liveEvaluation = null,
                 lastEvaluation = null,
-                lastRoundRecord = null
+                lastRoundRecord = null,
+                promptRevision = state.promptRevision + 1
             )
         }
     }

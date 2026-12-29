@@ -96,7 +96,7 @@ fun RoomHerdMentalityContent(
     var isMooing by remember { mutableStateOf(false) }
     var previousWasHolder by remember { mutableStateOf(false) }
     var showStandingsSheet by remember { mutableStateOf(false) }
-    var selectedMergeGroupId by remember(hm.roundNumber, hm.phase) { mutableStateOf<String?>(null) }
+    var selectedMergeGroupId by remember(hm.roundNumber, hm.promptRevision, hm.phase) { mutableStateOf<String?>(null) }
 
     fun triggerInteractiveMoo() {
         if (mooEnabled) {
@@ -241,7 +241,7 @@ fun RoomHerdMentalityContent(
 
         when (hm.phase) {
             "WRITE_ANSWERS" -> {
-                var answerDraft by remember(hm.roundNumber, hm.mySubmittedAnswer) {
+                var answerDraft by remember(hm.roundNumber, hm.promptRevision, hm.questionId, hm.mySubmittedAnswer) {
                     mutableStateOf(hm.mySubmittedAnswer.orEmpty())
                 }
                 PastelCard(modifier = Modifier.fillMaxWidth()) {
@@ -629,7 +629,7 @@ fun RoomHerdMentalityContent(
 
             "ROUND_RESULTS" -> {
                 val rec = hm.lastRoundResult
-                LaunchedEffect(hm.roundNumber, hm.phase) {
+                LaunchedEffect(hm.roundNumber, hm.promptRevision, hm.phase) {
                     if (!hm.isMePinkCowHolder && rec?.cowWinnerNames?.isNotEmpty() == true) {
                         onPlaySting(GameStingKind.HERD_WIN_ROUND)
                     }

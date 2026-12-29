@@ -297,6 +297,11 @@ export function renderMafiaScreen(state) {
           <button type="button" class="icon-btn" data-open-guide="mafia" aria-label="How to play Mafia">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
+          <button type="button" class="btn btn-outline full" id="maf-reveal-skip">${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span></button>
+          <div class="card primary-tint" style="text-align:center; align-items:center; padding:14px 16px;">
+            <span class="pill primary">Now Viewing</span>
+            <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(player.name)}</div>
+          </div>
           ${
             !maf.revealUnlocked
               ? `
@@ -336,12 +341,9 @@ export function renderMafiaScreen(state) {
           }
         </div>
         <div class="sticky-footer">
-          <div class="sticky-footer-row">
-            <button type="button" class="btn btn-outline" id="maf-reveal-skip">${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span></button>
-            <button type="button" class="btn btn-primary flex-1" id="maf-reveal-done" ${maf.revealUnlocked ? "" : "disabled"}>
-              ${svg.check} <span>Hide &amp; Pass Phone</span>
-            </button>
-          </div>
+          <button type="button" class="btn btn-primary full" id="maf-reveal-done" ${maf.revealUnlocked ? "" : "disabled"}>
+            ${svg.check} <span>Hide &amp; Pass Phone</span>
+          </button>
         </div>
       </div>
     `;
@@ -410,12 +412,13 @@ export function renderMafiaScreen(state) {
         .map((p) => `${p.name}${p.role.id === MafiaRole.GODFATHER.id ? " (Godfather)" : ""}`);
 
       bodyHtml = `
+        <button type="button" class="btn btn-outline full" id="maf-skip-night-kill">${svg.skipNext} <span>Skip Night Kill (No Kill)</span></button>
         <div class="card primary-tint">
           <div class="row-between">
             <span class="pill tertiary-solid">Moderator Script</span>
-            <span class="pill">${escapeHtml(livingMafiaNames.join(", "))}</span>
           </div>
-          <div style="font-size:17px; font-weight:750;">"Everyone close your eyes. Mafia, wake up and quietly choose one player to eliminate."</div>
+          <div style="font-size:24px; font-weight:900; line-height:1.2;">Mafia: ${escapeHtml(livingMafiaNames.join(", "))}</div>
+          <div style="font-size:16px; font-weight:700;">"Everyone close your eyes. Mafia, wake up and quietly choose one player to eliminate."</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${livingPlayers
@@ -433,22 +436,21 @@ export function renderMafiaScreen(state) {
         </div>
       `;
       footerHtml = `
-        <div class="sticky-footer-row">
-          <button type="button" class="btn btn-outline" id="maf-skip-night-kill">No Kill</button>
-          <button type="button" class="btn btn-primary flex-1" id="maf-confirm-mafia" ${maf.nightMafiaTargetId ? "" : "disabled"}>
-            <span>Confirm Mafia Target</span> ${svg.forward}
-          </button>
-        </div>
+        <button type="button" class="btn btn-primary full" id="maf-confirm-mafia" ${maf.nightMafiaTargetId ? "" : "disabled"}>
+          <span>Confirm Mafia Target</span> ${svg.forward}
+        </button>
       `;
     } else if (maf.phase === "NIGHT_DOCTOR") {
       const doctorPlayer = livingPlayers.find((p) => p.role.id === MafiaRole.DOCTOR.id);
       bodyHtml = `
+        <button type="button" class="btn btn-outline full" id="maf-skip-doctor">${svg.skipNext} <span>Skip Doctor Save</span></button>
         <div class="card secondary-tint">
           <div class="row-between">
-            <span class="pill secondary">Doctor: ${escapeHtml(doctorPlayer?.name ?? "Doctor")}</span>
+            <span class="pill secondary">Doctor</span>
             ${maf.lastDoctorSavedPlayerId ? `<span class="pill">No repeat rule active</span>` : ""}
           </div>
-          <div style="font-size:17px; font-weight:750;">"Mafia, close your eyes. Doctor, wake up and point to one player to protect tonight."</div>
+          <div style="font-size:26px; font-weight:900; line-height:1.15;">${escapeHtml(doctorPlayer?.name ?? "Doctor")}</div>
+          <div style="font-size:16px; font-weight:700;">"Mafia, close your eyes. Doctor, wake up and point to one player to protect tonight."</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${livingPlayers
@@ -469,12 +471,9 @@ export function renderMafiaScreen(state) {
         </div>
       `;
       footerHtml = `
-        <div class="sticky-footer-row">
-          <button type="button" class="btn btn-outline" id="maf-skip-doctor">Skip</button>
-          <button type="button" class="btn btn-secondary flex-1" id="maf-confirm-doctor" ${maf.nightDoctorSaveId ? "" : "disabled"}>
-            ${svg.shield} <span>Confirm Protection</span>
-          </button>
-        </div>
+        <button type="button" class="btn btn-secondary full" id="maf-confirm-doctor" ${maf.nightDoctorSaveId ? "" : "disabled"}>
+          ${svg.shield} <span>Confirm Protection</span>
+        </button>
       `;
     } else if (maf.phase === "NIGHT_DETECTIVE") {
       const detPlayer = livingPlayers.find((p) => p.role.id === MafiaRole.DETECTIVE.id);
@@ -482,9 +481,11 @@ export function renderMafiaScreen(state) {
       const isResultMafia = Boolean(maf.nightDetectiveResultIsMafia);
 
       bodyHtml = `
+        <button type="button" class="btn btn-outline full" id="maf-skip-detective">${svg.skipNext} <span>Skip Detective Inspection</span></button>
         <div class="card primary-tint">
-          <span class="pill primary">Detective: ${escapeHtml(detPlayer?.name ?? "Detective")}</span>
-          <div style="font-size:17px; font-weight:750;">"Doctor, close your eyes. Detective, wake up and point to one player to inspect."</div>
+          <span class="pill primary" style="align-self:flex-start;">Detective</span>
+          <div style="font-size:26px; font-weight:900; line-height:1.15;">${escapeHtml(detPlayer?.name ?? "Detective")}</div>
+          <div style="font-size:16px; font-weight:700;">"Doctor, close your eyes. Detective, wake up and point to one player to inspect."</div>
         </div>
         ${
           inspected
@@ -510,12 +511,9 @@ export function renderMafiaScreen(state) {
         }
       `;
       footerHtml = `
-        <div class="sticky-footer-row">
-          <button type="button" class="btn btn-outline" id="maf-skip-detective">Skip</button>
-          <button type="button" class="btn btn-primary flex-1" id="maf-confirm-detective" ${inspected ? "" : "disabled"}>
-            <span>Continue to Morning News</span> ${svg.forward}
-          </button>
-        </div>
+        <button type="button" class="btn btn-primary full" id="maf-confirm-detective" ${inspected ? "" : "disabled"}>
+          <span>Continue to Morning News</span> ${svg.forward}
+        </button>
       `;
     } else if (maf.phase === "MORNING_NEWS") {
       const elim = maf.lastMorningEliminatedPlayer;
@@ -593,9 +591,10 @@ export function renderMafiaScreen(state) {
           `
               : ""
           }
+          <button type="button" class="btn btn-outline full" id="maf-skip-vote">${svg.skipNext} <span>Skip / Tie Day Vote</span></button>
           <div class="card low" style="padding:12px 14px;">
             <div style="font-weight:700; font-size:14px;">Day Vote — Select Player to Eliminate</div>
-            <div class="muted-text">Or skip/tie at the bottom if Town does not reach a majority.</div>
+            <div class="muted-text">Tap a player below or tap Skip / Tie above if Town does not reach a majority.</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
             ${livingPlayers
@@ -615,12 +614,9 @@ export function renderMafiaScreen(state) {
           </div>
         `;
         footerHtml = `
-          <div class="sticky-footer-row">
-            <button type="button" class="btn btn-outline" id="maf-skip-vote">Skip / Tie</button>
-            <button type="button" class="btn btn-primary flex-1" id="maf-confirm-vote" ${maf.dayVoteTargetId ? "" : "disabled"}>
-              ${svg.gavel} <span>Vote Out Selected</span>
-            </button>
-          </div>
+          <button type="button" class="btn btn-primary full" id="maf-confirm-vote" ${maf.dayVoteTargetId ? "" : "disabled"}>
+            ${svg.gavel} <span>Vote Out Selected</span>
+          </button>
         `;
       } else {
         const elim = maf.lastDayEliminatedPlayer;

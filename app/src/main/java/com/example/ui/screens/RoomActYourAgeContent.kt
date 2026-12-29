@@ -85,7 +85,7 @@ fun RoomActYourAgeContent(
     onEndRoom: () -> Unit,
     onPlaySting: (GameStingKind) -> Unit = {}
 ) {
-    val ageSecretKey = "aya_age_${aya.turnNumber}"
+    val ageSecretKey = "aya_age_${aya.turnNumber}_${aya.promptRevision}_${aya.actorId}"
     val isAgeUnlocked = unlockedSecretKey == ageSecretKey
     var overrideTarget by remember { mutableStateOf<Triple<String, String, Int?>?>(null) }
     var overrideDraft by remember { mutableStateOf("") }
@@ -158,14 +158,24 @@ fun RoomActYourAgeContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "Rotation ${aya.currentRotation}/${aya.rotationsTotal} · Turn ${aya.turnNumber}/${aya.totalTurns}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        text = if (aya.isActor) "ACTOR (YOU)" else "ACTING NOW",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
                     )
                     Text(
-                        text = if (aya.isActor) "Actor: ${aya.actorName} (You)" else "Actor: ${aya.actorName}",
+                        text = aya.actorName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Rotation ${aya.currentRotation}/${aya.rotationsTotal} · Turn ${aya.turnNumber}/${aya.totalTurns} · You: ${room.myName}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -531,7 +541,7 @@ fun RoomActYourAgeContent(
                         )
                     }
                 } else {
-                    var showRecap by remember { mutableStateOf(false) }
+                    var showRecap by remember(aya.turnNumber, aya.promptRevision) { mutableStateOf(false) }
                     if (aya.askedQuestionsThisTurn.isNotEmpty()) {
                         PastelCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -567,7 +577,7 @@ fun RoomActYourAgeContent(
                         }
                     }
 
-                    var guessText by remember(aya.turnNumber, aya.mySubmittedGuess) {
+                    var guessText by remember(aya.turnNumber, aya.promptRevision, aya.actorId, aya.mySubmittedGuess) {
                         mutableStateOf(aya.mySubmittedGuess?.toString().orEmpty())
                     }
                     val parsedAge = guessText.toIntOrNull()?.takeIf { it in MIN_ACT_YOUR_AGE..MAX_ACT_YOUR_AGE }

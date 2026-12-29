@@ -272,8 +272,8 @@ fun BlankSlateScoreboardHud(
                         } else {
                             "Scoreboard · Goal $winTargetPoints pts"
                         },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "+3 exact pair · +1 crowd (3+) · 0 solo",

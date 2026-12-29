@@ -286,13 +286,14 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="screen-scroll">
           ${hud}
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="jo-skip-card">${svg.shuffle} <span>Skip Word</span></button>
+            <button type="button" class="btn btn-outline flex-1" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
+          </div>
           <div class="card secondary-tint">
-            <div class="row-between">
-              <span class="pill secondary">Guesser Picks Without Looking</span>
-              <button type="button" class="btn btn-outline btn-sm" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
-            </div>
-            <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)}, pick a number 1–5!</div>
-            <div class="muted-text">Another player should hold the phone and tap the number chosen.</div>
+            <span class="pill secondary" style="align-self:flex-start;">Guesser This Turn</span>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(guesserName)}</div>
+            <div class="muted-text">Pick a number 1–5! Another player should hold the phone and tap the number chosen.</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${[1, 2, 3, 4, 5]
@@ -339,6 +340,11 @@ export function renderJustOneScreen(state) {
           <button type="button" class="icon-btn" data-open-guide="just_one" aria-label="How to play Just One">${svg.help}</button>
         </div>
         <div class="screen-scroll with-sticky-footer">
+          <div class="card secondary-tint" style="padding:14px 16px;">
+            <span class="pill secondary" style="align-self:flex-start;">Clue Writer</span>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(writer?.name ?? "")}</div>
+            <div class="muted-text">Guesser: ${escapeHtml(guesserName)} (do not let them peek)</div>
+          </div>
           ${
             !jo.clueUnlocked
               ? `
@@ -388,12 +394,13 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="jo-skip-card">${svg.shuffle} <span>Skip Word</span></button>
+            <button type="button" class="btn btn-outline flex-1" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
+          </div>
           <div class="card secondary-tint">
-            <div class="row-between">
-              <span class="pill secondary">Guesser This Turn</span>
-              <button type="button" class="btn btn-outline btn-sm" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
-            </div>
-            <div style="font-size:20px; font-weight:800;">${escapeHtml(guesserName)} is guessing this turn!</div>
+            <span class="pill secondary" style="align-self:flex-start;">Guesser This Turn</span>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(guesserName)}</div>
             <div class="muted-text">A mystery word was assigned automatically—keep the screen hidden from ${escapeHtml(guesserName)} while each writer taps their name to enter ${jo.players.length === 3 ? "2 legal 1-word clues (official 3-player rule)" : "1 legal 1-word clue"} (no spaces, acronyms, or unnatural hyphenated words).</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
@@ -439,11 +446,16 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
-          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px;">
-            <span class="pill secondary">Mystery Word</span>
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="jo-skip-card">${svg.shuffle} <span>Skip Word</span></button>
+            <button type="button" class="btn btn-outline flex-1" id="jo-skip-guesser">${svg.skipNext} <span>Skip Guesser</span></button>
+          </div>
+          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px;">
+            <span class="pill secondary">Guesser: ${escapeHtml(guesserName)}</span>
+            <div style="font-size:26px; font-weight:900; line-height:1.15;">${escapeHtml(guesserName)}</div>
+            <div class="muted-text" style="font-size:12px;">Mystery Word (keep hidden from ${escapeHtml(guesserName)})</div>
             <div style="font-size:34px; font-weight:850; color:var(--secondary);">${escapeHtml(chosenWord?.word ?? "")}</div>
-            <div class="muted-text">${escapeHtml(guesserName)} is guessing this turn! Keep hidden while writers write clues on paper${jo.players.length === 3 ? " (2 clues each for 3 players)" : ""}, cancel any matching ones, then tap Ready.</div>
-            <button type="button" class="btn btn-outline btn-sm" id="jo-skip-guesser" style="margin-top:8px;">${svg.skipNext} <span>Skip Guesser</span></button>
+            <div class="muted-text">Keep hidden while writers write clues on paper${jo.players.length === 3 ? " (2 clues each for 3 players)" : ""}, cancel any matching ones, then tap Ready.</div>
           </div>
         </div>
         <div class="sticky-footer">
@@ -469,6 +481,11 @@ export function renderJustOneScreen(state) {
         </div>
         <div class="screen-scroll with-sticky-footer">
           ${hud}
+          <button type="button" class="btn btn-outline full" id="jo-skip-card">${svg.shuffle} <span>Skip Word (Clear Clues &amp; Replace)</span></button>
+          <div class="card secondary-tint" style="padding:14px 16px;">
+            <span class="pill secondary" style="align-self:flex-start;">Guesser This Turn</span>
+            <div style="font-size:26px; font-weight:900; line-height:1.15;">${escapeHtml(guesserName)}</div>
+          </div>
           <div class="card primary-tint" style="border:1.5px solid var(--primary); gap:6px;">
             <span class="pill primary-solid" style="align-self:flex-start;">HOST ACTION REQUIRED</span>
             <div style="font-size:13.5px; font-weight:600; line-height:1.45;">
@@ -769,6 +786,7 @@ export function bindJustOneEvents(container, state, actions) {
   }
 
   if (jo.phase === "PICK_NUMBER") {
+    document.getElementById("jo-skip-card")?.addEventListener("click", () => actions.joSkipCard());
     document.getElementById("jo-skip-guesser")?.addEventListener("click", () => actions.joSkipGuesser());
     container.querySelectorAll("[data-jo-slot]").forEach((btn) => {
       btn.addEventListener("click", () => actions.joSelectSlot(Number(btn.getAttribute("data-jo-slot"))));
@@ -776,6 +794,7 @@ export function bindJustOneEvents(container, state, actions) {
   }
 
   if (jo.phase === "WRITE_CLUES") {
+    document.getElementById("jo-skip-card")?.addEventListener("click", () => actions.joSkipCard());
     document.getElementById("jo-skip-guesser")?.addEventListener("click", () => actions.joSkipGuesser());
     container.querySelectorAll("[data-jo-writer]").forEach((btn) => {
       btn.addEventListener("click", () => actions.joOpenWriterClue(Number(btn.getAttribute("data-jo-writer"))));
@@ -801,11 +820,13 @@ export function bindJustOneEvents(container, state, actions) {
   }
 
   if (jo.phase === "PAPER_REVEAL") {
+    document.getElementById("jo-skip-card")?.addEventListener("click", () => actions.joSkipCard());
     document.getElementById("jo-skip-guesser")?.addEventListener("click", () => actions.joSkipGuesser());
     document.getElementById("jo-paper-to-guess")?.addEventListener("click", () => actions.joPaperToGuess());
   }
 
   if (jo.phase === "REVIEW_CLUES") {
+    document.getElementById("jo-skip-card")?.addEventListener("click", () => actions.joSkipCard());
     container.querySelectorAll("[data-jo-toggle-clue]").forEach((btn) => {
       btn.addEventListener("click", () => actions.joToggleClueCanceled(btn.getAttribute("data-jo-toggle-clue")));
     });

@@ -660,6 +660,7 @@ class RoomHostViewModel(
 
     fun ayaSkipQuestion(guesserId: String? = null) {
         recordSkippedActYourAgeQuestions(guesserId)
+        _uiState.update { it.copy(unlockedSecretKey = null) }
         val cmd = JSONObject().put("type", "AYA_SKIP_QUESTION")
         if (!guesserId.isNullOrBlank()) {
             cmd.put("guesserId", guesserId)
@@ -713,11 +714,13 @@ class RoomHostViewModel(
     }
 
     fun hmNextRound() {
+        _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "HM_NEXT_ROUND"))
     }
 
     fun hmSkipQuestion() {
         recordSkippedHerdQuestion()
+        _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "HM_SKIP_QUESTION"))
     }
 
@@ -762,11 +765,13 @@ class RoomHostViewModel(
     }
 
     fun bsNextRound() {
+        _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "BS_NEXT_ROUND"))
     }
 
     fun bsSkipCue() {
         recordSkippedBlankSlateCue()
+        _uiState.update { it.copy(unlockedSecretKey = null) }
         socketClient.sendCommand(JSONObject().put("type", "BS_SKIP_CUE"))
     }
 

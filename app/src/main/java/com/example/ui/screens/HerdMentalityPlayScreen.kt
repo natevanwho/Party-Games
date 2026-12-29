@@ -91,6 +91,7 @@ fun HerdMentalityPlayScreen(
     onDraftAnswerChange: (String) -> Unit,
     onSubmitAnswer: () -> Unit,
     onSkipActivePlayer: () -> Unit,
+    onSkipQuestion: () -> Unit = {},
     onTapGroupForMerge: (String) -> Unit,
     onClearMergeSelection: () -> Unit,
     onSplitMember: (String, String) -> Unit,
@@ -295,8 +296,11 @@ fun HerdMentalityPlayScreen(
                     )
                 }
 
-                // Active Prompt Banner (Hidden during PASS_HANDOFF until the active player opens their turn, actually question can be shared aloud!)
+                // Active Prompt Banner
                 if (roundState.currentCard != null && roundState.phase != HerdMentalityPhase.GAME_OVER) {
+                    val canSkipQuestion = roundState.phase == HerdMentalityPhase.PASS_HANDOFF ||
+                        roundState.phase == HerdMentalityPhase.PASS_INPUT ||
+                        roundState.phase == HerdMentalityPhase.REVIEW_ANSWERS
                     item {
                         PastelCard(
                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
@@ -307,11 +311,33 @@ fun HerdMentalityPlayScreen(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                PastelPill(
-                                    text = roundState.currentCard.category.ifBlank { "Round ${roundState.roundNumber}" },
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PastelPill(
+                                        text = roundState.currentCard.category.ifBlank { "Round ${roundState.roundNumber}" },
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (canSkipQuestion) {
+                                        TextButton(
+                                            onClick = onSkipQuestion,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("herd_skip_question_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SkipNext,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Skip Question")
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = roundState.currentCard.question,
                                     style = MaterialTheme.typography.headlineSmall,
@@ -333,7 +359,7 @@ fun HerdMentalityPlayScreen(
                                         .fillMaxWidth()
                                         .padding(22.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     PastelPill(
                                         text = "Answer ${roundState.activeInputIndex + 1} of ${roundState.players.size}",
@@ -341,17 +367,31 @@ fun HerdMentalityPlayScreen(
                                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                     Text(
-                                        text = "Pass phone to ${active?.name.orEmpty()}",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        text = active?.name.orEmpty(),
+                                        style = MaterialTheme.typography.displayMedium,
+                                        fontWeight = FontWeight.ExtraBold,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Keep answers secret until everyone finishes!",
+                                        text = "Pass phone · keep answers secret until everyone finishes!",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
                                     )
+                                    TextButton(
+                                        onClick = onSkipActivePlayer,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("herd_pass_skip_player_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Skip Player (This Round)")
+                                    }
                                     Button(
                                         onClick = onOpenAnswerInput,
                                         modifier = Modifier
@@ -368,20 +408,6 @@ fun HerdMentalityPlayScreen(
                                         Spacer(Modifier.width(8.dp))
                                         Text("I'm ${active?.name.orEmpty()} — Enter Answer")
                                     }
-                                    TextButton(
-                                        onClick = onSkipActivePlayer,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("herd_pass_skip_player_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SkipNext,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Skip Player (This Round)")
-                                    }
                                 }
                             }
                         }
@@ -395,11 +421,32 @@ fun HerdMentalityPlayScreen(
                                     modifier = Modifier.padding(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(
-                                        text = "${active?.name.orEmpty()}'s Answer",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = active?.name.orEmpty(),
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = onSkipActivePlayer,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("herd_pass_input_skip_player_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SkipNext,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Skip Player")
+                                        }
+                                    }
                                     OutlinedTextField(
                                         value = roundState.draftAnswerInput,
                                         onValueChange = onDraftAnswerChange,
@@ -439,21 +486,6 @@ fun HerdMentalityPlayScreen(
                                                 "Lock In & Reveal Herd"
                                             }
                                         )
-                                    }
-                                    TextButton(
-                                        onClick = onSkipActivePlayer,
-                                        modifier = Modifier
-                                            .align(Alignment.CenterHorizontally)
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("herd_pass_input_skip_player_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SkipNext,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Skip Player (This Round)")
                                     }
                                 }
                             }

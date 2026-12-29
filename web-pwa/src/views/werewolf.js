@@ -273,7 +273,10 @@ function renderNightPassInteractiveBody(onuw, player) {
       return renderNightConfirmationBox("You chose not to swap. You remain the Robber tonight.");
     }
     return `
-      <div class="night-muted">Tap 1 player to swap cards with them and view your new role (or skip to stay Robber):</div>
+      <button type="button" class="night-btn" id="onuw-robber-skip" style="width:100%; margin-bottom:8px; color:#B3AEBF;">
+        Skip Swap (Keep Robber)
+      </button>
+      <div class="night-muted">Tap 1 player to swap cards with them and view your new role (or skip above to stay Robber):</div>
       <div class="flow-row">
         ${onuw.players
           .filter((p) => p.id !== player.id)
@@ -287,9 +290,6 @@ function renderNightPassInteractiveBody(onuw, player) {
           )
           .join("")}
       </div>
-      <button type="button" class="night-btn" id="onuw-robber-skip" style="width:100%; margin-top:4px; color:#B3AEBF;">
-        Skip Swap (Keep Robber)
-      </button>
     `;
   }
 
@@ -306,7 +306,10 @@ function renderNightPassInteractiveBody(onuw, player) {
       return renderNightConfirmationBox("You skipped your swap — no players were swapped.");
     }
     return `
-      <div class="night-muted">Select 2 other players, then tap Confirm Swap (${onuw.troublemakerSelectedIds.length}/2), or skip:</div>
+      <button type="button" class="night-btn" id="onuw-tm-skip" style="width:100%; margin-bottom:8px; color:#B3AEBF;">
+        Skip Swap
+      </button>
+      <div class="night-muted">Select 2 other players, then tap Confirm Swap (${onuw.troublemakerSelectedIds.length}/2):</div>
       <div class="flow-row">
         ${onuw.players
           .filter((p) => p.id !== player.id)
@@ -332,9 +335,6 @@ function renderNightPassInteractiveBody(onuw, player) {
         ${onuw.troublemakerSelectedIds.length === 2 ? "" : "disabled"}
       >
         ${svg.repeat} <span>Confirm Silent Swap</span>
-      </button>
-      <button type="button" class="night-btn" id="onuw-tm-skip" style="width:100%; color:#B3AEBF;">
-        Skip Swap
       </button>
     `;
   }
@@ -753,15 +753,18 @@ export function renderWerewolfScreen(state) {
       const player = onuw.players[onuw.nightPassPlayerIndex];
       stageBody = `
         <div class="screen-scroll" style="justify-content:center; align-items:center; text-align:center; gap:16px;">
+          <button type="button" class="night-btn" id="onuw-skip-night-player" style="width:100%; min-height:48px; color:#B3AEBF;">
+            ${svg.skipNext} <span>Skip ${escapeHtml(player?.name ?? "Player")} (This Turn)</span>
+          </button>
           <span class="pill" style="background:#3A3463; color:#BDB5F4;">
             ${isMorning ? `Morning Check ${passNumber} of ${totalPlayers}` : `Night Turn ${passNumber} of ${totalPlayers}`}
           </span>
-          <div style="font-size:26px; font-weight:850;">Pass the device to ${escapeHtml(player?.name ?? "")}</div>
+          <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(player?.name ?? "")}</div>
           <div class="night-muted" style="font-size:14px;">
             ${
               isMorning
-                ? "Everyone completes a quick Morning Check before dawn so nobody knows who the Insomniac is."
-                : "Hold to unlock privately. Every player completes a brief interaction so nobody hears who has a Night power."
+                ? "Pass the device — everyone completes a quick Morning Check before dawn so nobody knows who the Insomniac is."
+                : "Pass the device — hold to unlock privately so nobody hears who has a Night power."
             }
           </div>
           <div class="hold-card night" id="onuw-night-hold" role="button" tabindex="0" style="width:100%; min-height:180px;">
@@ -771,9 +774,6 @@ export function renderWerewolfScreen(state) {
             <div class="night-muted">Confirm you are ${escapeHtml(player?.name ?? "")} so nobody else peeks</div>
             <div class="hold-progress-bar" id="onuw-night-hold-bar" style="width:0%;"></div>
           </div>
-          <button type="button" class="night-btn" id="onuw-skip-night-player" style="width:100%; min-height:48px; color:#B3AEBF;">
-            ${svg.skipNext} <span>Skip ${escapeHtml(player?.name ?? "Player")} (This Turn)</span>
-          </button>
         </div>
       `;
     } else if (onuw.phase === "NIGHT_PASS_TURN") {
@@ -789,16 +789,23 @@ export function renderWerewolfScreen(state) {
       const completed = isWerewolfNightTurnCompleted(onuw);
 
       if (player) {
+        const skipTurnBtnHtml = `
+          <button type="button" class="night-btn" id="onuw-skip-night-player" style="width:100%; min-height:48px; color:#B3AEBF;">
+            ${svg.skipNext} <span>Skip ${escapeHtml(player.name)}'s Turn</span>
+          </button>
+        `;
         if (isMorning) {
           const stayedSame = player.currentRole.id === WerewolfRole.INSOMNIAC.id;
           stageBody = `
             <div class="screen-scroll">
+              ${skipTurnBtnHtml}
               <div class="night-card">
                 <div class="row-between">
-                  <span class="pill" style="background:#3A3463; color:#F2EFF6;">${escapeHtml(player.name)}</span>
-                  <span class="pill" style="background:#214738; color:#8FD0B4;">Morning Check</span>
+                  <span class="pill" style="background:#3A3463; color:#F2EFF6;">Morning Check</span>
+                  <span class="pill" style="background:#214738; color:#8FD0B4;">Active Player</span>
                 </div>
-                <div style="font-size:26px; font-weight:850;">Final Dawn Check</div>
+                <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(player.name)}</div>
+                <div style="font-size:20px; font-weight:800;">Final Dawn Check</div>
                 <div class="night-muted">All night swaps are locked in. Tap Confirm Dawn when ready to pass.</div>
               </div>
               <div class="night-card">
@@ -823,12 +830,14 @@ export function renderWerewolfScreen(state) {
           const role = player.initialRole;
           stageBody = `
             <div class="screen-scroll">
+              ${skipTurnBtnHtml}
               <div class="night-card">
                 <div class="row-between">
-                  <span class="pill" style="background:#3A3463; color:#F2EFF6;">${escapeHtml(player.name)}</span>
+                  <span class="pill" style="background:#3A3463; color:#F2EFF6;">Night Turn</span>
                   <span class="pill" style="${nightTeamPillStyle(role.team)}">${escapeHtml(role.teamLabel)}</span>
                 </div>
-                <div style="font-size:28px; font-weight:850; line-height:1.15;">${escapeHtml(role.displayName)}</div>
+                <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(player.name)}</div>
+                <div style="font-size:22px; font-weight:850; line-height:1.15; color:#BDB5F4;">${escapeHtml(role.displayName)}</div>
                 <div class="night-muted" style="font-size:14px;">${escapeHtml(role.nightPrompt)}</div>
               </div>
               <div class="night-card">
@@ -840,20 +849,15 @@ export function renderWerewolfScreen(state) {
 
         stickyFooterHtml = `
           <div style="padding:12px 20px calc(16px + var(--safe-bottom)); border-top:1px solid #3C3849; background:#23212C; width:100%;">
-            <div class="sticky-footer-row">
-              <button type="button" class="night-btn" id="onuw-skip-night-player" style="min-height:48px; color:#B3AEBF;">
-                ${svg.skipNext} <span>Skip Turn</span>
-              </button>
-              <button
-                type="button"
-                class="btn flex-1"
-                id="onuw-night-confirm-pass"
-                style="background:#BDB5F4; color:#191820;"
-                ${completed ? "" : "disabled"}
-              >
-                ${svg.eyeOff} <span>${escapeHtml(footerLabel)}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              class="btn full"
+              id="onuw-night-confirm-pass"
+              style="background:#BDB5F4; color:#191820;"
+              ${completed ? "" : "disabled"}
+            >
+              ${svg.eyeOff} <span>${escapeHtml(footerLabel)}</span>
+            </button>
           </div>
         `;
       }
@@ -910,21 +914,21 @@ export function renderWerewolfScreen(state) {
       if (!isCardVisible) {
         bodyHtml = `
           <div class="screen-scroll" style="justify-content:center; align-items:center;">
+            <button type="button" class="btn btn-outline full" id="onuw-skip-reveal-player">
+              ${svg.skipNext} <span>Skip ${escapeHtml(player.name)} (Keep in Game)</span>
+            </button>
             <span class="pill primary">Player ${onuw.revealPlayerIndex + 1} of ${onuw.players.length}</span>
             <div class="card" style="width:100%; align-items:center; text-align:center; padding:24px; gap:14px;">
               <div style="width:72px; height:72px; border-radius:50%; background:var(--tertiary-container); color:var(--on-tertiary-container); display:inline-flex; align-items:center; justify-content:center;">
                 ${svg.eyeOff}
               </div>
-              <div style="font-size:24px; font-weight:800;">Pass the device to ${escapeHtml(player.name)}</div>
-              <div class="muted-text" style="font-size:14px;">Make sure nobody else can see the screen, then press and hold to reveal.</div>
+              <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(player.name)}</div>
+              <div class="muted-text" style="font-size:14px;">Pass the device cleanly, make sure nobody else can see, then press and hold to reveal.</div>
               <div class="hold-card tertiary compact" id="onuw-tap-reveal" role="button" tabindex="0" style="width:100%;">
                 <div style="font-size:17px; font-weight:850;">Press &amp; Hold to Reveal Role</div>
                 <div class="muted-text" style="font-size:12px;">Keep holding for a moment so nobody else sees</div>
                 <div class="hold-progress-bar" id="onuw-tap-reveal-bar" style="width:0%;"></div>
               </div>
-              <button type="button" class="btn btn-outline full" id="onuw-skip-reveal-player">
-                ${svg.skipNext} <span>Skip ${escapeHtml(player.name)} (Keep in Game)</span>
-              </button>
             </div>
           </div>
         `;
@@ -936,17 +940,18 @@ export function renderWerewolfScreen(state) {
             : "Got It / Finish Reveals";
         bodyHtml = `
           <div class="screen-scroll" style="justify-content:center; align-items:center;">
+            <button type="button" class="btn btn-outline full" id="onuw-skip-reveal-player">
+              ${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span>
+            </button>
             <span class="pill primary">Player ${onuw.revealPlayerIndex + 1} of ${onuw.players.length}</span>
             <div class="card ${teamCardTintClass(role.team)}" style="width:100%; align-items:center; text-align:center; padding:24px; gap:12px;">
-              <span class="pill" style="background:var(--surface); color:var(--ink);">${escapeHtml(player.name)}'s Starting Role</span>
+              <span class="pill" style="background:var(--surface); color:var(--ink);">Starting Role</span>
+              <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(player.name)}</div>
               <div style="font-size:34px; font-weight:850; line-height:1.15;">${escapeHtml(role.displayName)}</div>
               <span class="pill ${teamPillClass(role.team)}">${escapeHtml(role.teamLabel)}</span>
               <div style="font-size:15px; line-height:1.45;">${escapeHtml(role.summary)}</div>
               <button type="button" class="btn btn-primary full" id="onuw-confirm-reveal" style="margin-top:6px;">
                 ${svg.eyeOff} <span>${escapeHtml(nextLabel)}</span>
-              </button>
-              <button type="button" class="btn btn-outline full" id="onuw-skip-reveal-player">
-                ${svg.skipNext} <span>Skip ${escapeHtml(player.name)}</span>
               </button>
             </div>
           </div>
@@ -1022,18 +1027,18 @@ export function renderWerewolfScreen(state) {
     const voter = onuw.players[onuw.voterIndex];
     bodyHtml = `
       <div class="screen-scroll" style="justify-content:center; align-items:center;">
+        <button type="button" class="btn btn-outline full" id="onuw-skip-voter">
+          ${svg.skipNext} <span>Skip ${escapeHtml(voter?.name ?? "Voter")}</span>
+        </button>
         <span class="pill tertiary">Voter ${onuw.voterIndex + 1} of ${onuw.players.length}</span>
         <div class="card" style="width:100%; align-items:center; text-align:center; padding:24px; gap:14px;">
-          <div style="font-size:24px; font-weight:800;">Pass to ${escapeHtml(voter?.name ?? "")}</div>
+          <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(voter?.name ?? "")}</div>
           <div class="muted-text" style="font-size:14px;">Vote secretly to eliminate a suspect (you cannot vote for yourself).</div>
           <div class="hold-card tertiary compact" id="onuw-open-ballot" role="button" tabindex="0" style="width:100%;">
             <div style="font-size:17px; font-weight:850;">Press &amp; Hold to Open Ballot</div>
             <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(voter?.name ?? "")} before voting</div>
             <div class="hold-progress-bar" id="onuw-open-ballot-bar" style="width:0%;"></div>
           </div>
-          <button type="button" class="btn btn-outline full" id="onuw-skip-voter">
-            ${svg.skipNext} <span>Skip ${escapeHtml(voter?.name ?? "Voter")}</span>
-          </button>
         </div>
       </div>
     `;
@@ -1045,8 +1050,10 @@ export function renderWerewolfScreen(state) {
         : "Lock In Final Vote & Reveal";
     bodyHtml = `
       <div class="screen-scroll with-sticky-footer">
-        <div>
-          <h2 style="margin:0; font-size:22px; font-weight:800;">${escapeHtml(voter?.name ?? "")}, cast your vote</h2>
+        <button type="button" class="btn btn-outline full" id="onuw-skip-voter">${svg.skipNext} <span>Skip ${escapeHtml(voter?.name ?? "Voter")}</span></button>
+        <div class="card tertiary-tint" style="padding:14px 16px;">
+          <span class="pill tertiary" style="align-self:flex-start;">Voting Now</span>
+          <h2 style="margin:2px 0 0; font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(voter?.name ?? "")}</h2>
           <div class="muted-text" style="margin-top:4px;">Who do you want to eliminate? (Cannot pick yourself)</div>
         </div>
         ${onuw.players
@@ -1063,12 +1070,9 @@ export function renderWerewolfScreen(state) {
           .join("")}
       </div>
       <div class="sticky-footer">
-        <div class="sticky-footer-row">
-          <button type="button" class="btn btn-outline" id="onuw-skip-voter">${svg.skipNext} <span>Skip</span></button>
-          <button type="button" class="btn btn-tertiary flex-1" id="onuw-lock-vote" ${onuw.selectedVoteTargetId ? "" : "disabled"}>
-            ${escapeHtml(nextLabel)}
-          </button>
-        </div>
+        <button type="button" class="btn btn-tertiary full" id="onuw-lock-vote" ${onuw.selectedVoteTargetId ? "" : "disabled"}>
+          ${escapeHtml(nextLabel)}
+        </button>
       </div>
     `;
   } else if (onuw.phase === "RESULTS" && onuw.resultSummary) {

@@ -105,6 +105,7 @@ fun JustOnePlayScreen(
     onOpenWriterClueEntry: (Int) -> Unit,
     onSkipWriter: (Int) -> Unit,
     onSkipGuesser: () -> Unit,
+    onSkipCard: () -> Unit = {},
     onProceedToReview: () -> Unit,
     onToggleClueCanceled: (String) -> Unit,
     onConfirmCluesForGuesser: () -> Unit,
@@ -176,6 +177,7 @@ fun JustOnePlayScreen(
                             activeState = activeState,
                             onSelectCardSlot = onSelectCardSlot,
                             onSkipGuesser = onSkipGuesser,
+                            onSkipCard = onSkipCard,
                             modifier = Modifier.weight(1f)
                         )
                         JustOnePhase.WRITE_CLUES -> WriteCluesContent(
@@ -183,18 +185,22 @@ fun JustOnePlayScreen(
                             onOpenWriterClueEntry = onOpenWriterClueEntry,
                             onSkipWriter = onSkipWriter,
                             onSkipGuesser = onSkipGuesser,
+                            onSkipCard = onSkipCard,
                             onProceedToReview = onProceedToReview,
                             modifier = Modifier.weight(1f)
                         )
                         JustOnePhase.PAPER_REVEAL -> PaperRevealContent(
                             activeState = activeState,
                             onProceedFromPaperToGuess = onProceedFromPaperToGuess,
+                            onSkipGuesser = onSkipGuesser,
+                            onSkipCard = onSkipCard,
                             modifier = Modifier.weight(1f)
                         )
                         JustOnePhase.REVIEW_CLUES -> ReviewCluesContent(
                             activeState = activeState,
                             onToggleClueCanceled = onToggleClueCanceled,
                             onConfirmCluesForGuesser = onConfirmCluesForGuesser,
+                            onSkipCard = onSkipCard,
                             modifier = Modifier.weight(1f)
                         )
                         else -> Unit
@@ -268,6 +274,7 @@ private fun PickNumberContent(
     activeState: JustOneActiveState,
     onSelectCardSlot: (Int) -> Unit,
     onSkipGuesser: () -> Unit,
+    onSkipCard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -295,8 +302,8 @@ private fun PickNumberContent(
                     )
                     Text(
                         text = activeState.activeGuesserName,
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center
                     )
@@ -306,19 +313,38 @@ private fun PickNumberContent(
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center
                     )
-                    TextButton(
-                        onClick = onSkipGuesser,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("just_one_skip_guesser_button")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Skip Guesser (This Round)")
+                        TextButton(
+                            onClick = onSkipGuesser,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("just_one_skip_guesser_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Skip Guesser")
+                        }
+                        TextButton(
+                            onClick = onSkipCard,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("just_one_skip_card_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Skip Word")
+                        }
                     }
                 }
             }
@@ -378,6 +404,7 @@ private fun WriteCluesContent(
     onOpenWriterClueEntry: (Int) -> Unit,
     onSkipWriter: (Int) -> Unit,
     onSkipGuesser: () -> Unit,
+    onSkipCard: () -> Unit,
     onProceedToReview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -424,9 +451,9 @@ private fun WriteCluesContent(
                                 }
                             }
                             Text(
-                                text = "${activeState.activeGuesserName} is guessing this turn!",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                text = activeState.activeGuesserName,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
@@ -434,19 +461,38 @@ private fun WriteCluesContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                             )
-                            TextButton(
-                                onClick = onSkipGuesser,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("just_one_skip_guesser_button")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SkipNext,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Skip Guesser (This Round)")
+                                TextButton(
+                                    onClick = onSkipGuesser,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("just_one_skip_guesser_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Skip Guesser")
+                                }
+                                TextButton(
+                                    onClick = onSkipCard,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("just_one_skip_card_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Skip Word")
+                                }
                             }
                         }
                     }
@@ -608,13 +654,15 @@ private fun WriteCluesContent(
 private fun PaperRevealContent(
     activeState: JustOneActiveState,
     onProceedFromPaperToGuess: () -> Unit,
+    onSkipGuesser: () -> Unit,
+    onSkipCard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chosenWord = activeState.currentCard?.chosenWord
     val chosenSlot = (activeState.currentCard?.chosenIndex ?: 0) + 1
-    var isPressing by remember(activeState.cardNumberInGame) { mutableStateOf(false) }
-    var isRevealed by remember(activeState.cardNumberInGame) { mutableStateOf(false) }
-    var hasUnlockedOnce by remember(activeState.cardNumberInGame) { mutableStateOf(false) }
+    var isPressing by remember(activeState.cardNumberInGame, activeState.promptRevision) { mutableStateOf(false) }
+    var isRevealed by remember(activeState.cardNumberInGame, activeState.promptRevision) { mutableStateOf(false) }
+    var hasUnlockedOnce by remember(activeState.cardNumberInGame, activeState.promptRevision) { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(isPressing, isRevealed) {
@@ -656,26 +704,76 @@ private fun PaperRevealContent(
             color = MaterialTheme.colorScheme.tertiaryContainer,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.VisibilityOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                )
                 Text(
-                    text = "Tabletop Mode: ${activeState.activeGuesserName} is guessing this turn and must look away while writers view the word!",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "Guesser: ${activeState.activeGuesserName}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VisibilityOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Text(
+                        text = "Tabletop Mode: ${activeState.activeGuesserName} must look away while writers view the word!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = {
+                    isPressing = false
+                    onSkipGuesser()
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("just_one_skip_guesser_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Skip Guesser")
+            }
+            TextButton(
+                onClick = {
+                    isPressing = false
+                    onSkipCard()
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("just_one_skip_card_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Skip Word")
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
 
         Surface(
             modifier = Modifier
@@ -687,7 +785,7 @@ private fun PaperRevealContent(
                     scaleY = cardScale
                 }
                 .clip(RoundedCornerShape(28.dp))
-                .pointerInput(activeState.cardNumberInGame, isRevealed) {
+                .pointerInput(activeState.cardNumberInGame, activeState.promptRevision, isRevealed) {
                     if (!isRevealed) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -833,6 +931,7 @@ private fun ReviewCluesContent(
     activeState: JustOneActiveState,
     onToggleClueCanceled: (String) -> Unit,
     onConfirmCluesForGuesser: () -> Unit,
+    onSkipCard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -845,7 +944,7 @@ private fun ReviewCluesContent(
     val keptCount = activeState.survivingClues.size
     val canceledCount = activeState.canceledClues.size
 
-    LaunchedEffect(activeState.cardNumberInGame) {
+    LaunchedEffect(activeState.cardNumberInGame, activeState.promptRevision) {
         if (canceledCount > 0 && RoomChimePreferences.isEnabled(context)) {
             stingPlayer.playGameSting(GameStingKind.JUST_ONE_CANCEL)
         }
@@ -877,13 +976,39 @@ private fun ReviewCluesContent(
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PastelPill(
-                                text = "HOST ACTION REQUIRED",
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PastelPill(
+                                    text = "HOST ACTION REQUIRED",
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                                TextButton(
+                                    onClick = onSkipCard,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("just_one_skip_card_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text("Skip Word")
+                                }
+                            }
+                            Text(
+                                text = "${activeState.activeGuesserName} Look Away!",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = "${activeState.activeGuesserName} Look Away! (Word: \"$mysteryWord\")",
+                                text = "Mystery Word: \"$mysteryWord\"",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer

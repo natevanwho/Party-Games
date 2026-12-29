@@ -55,7 +55,8 @@ data class JustOneActiveState(
     val lastOutcome: JustOneOutcome? = null,
     val lastExtraPenaltyFromWonPile: Boolean = false,
     val lastDeckCardsConsumed: Int = 0,
-    val history: List<JustOneRoundRecord> = emptyList()
+    val history: List<JustOneRoundRecord> = emptyList(),
+    val promptRevision: Int = 1
 ) {
     val activeGuesserName: String
         get() = players.getOrNull(guesserIndex).orEmpty()
@@ -474,9 +475,33 @@ class JustOneViewModel(
             current.copy(
                 guesserIndex = nextGuesser,
                 writerStatuses = nextWriters,
-                submittedClues = emptyList()
+                submittedClues = emptyList(),
+                promptRevision = current.promptRevision + 1
             )
         }
+    }
+
+    fun skipCardInRound(): Boolean {
+        val current = _activeState.value
+        val pool = getSelectedWordPool()
+        val nextCard = dealFiveWordCard(cardNumber = current.cardNumberInGame, pool = pool) ?: return false
+        recordChosenWordPlayed(nextCard)
+        val writers = buildWritersForGuesser(current.players, current.guesserIndex)
+        val nextPhase = if (current.inputMode == JustOneInputMode.PAPER) {
+            JustOnePhase.PAPER_REVEAL
+        } else {
+            JustOnePhase.WRITE_CLUES
+        }
+        _activeState.update {
+            it.copy(
+                phase = nextPhase,
+                currentCard = nextCard,
+                writerStatuses = writers,
+                submittedClues = emptyList(),
+                promptRevision = it.promptRevision + 1
+            )
+        }
+        return true
     }
 
     fun proceedToClueReview() {
@@ -580,7 +605,8 @@ class JustOneViewModel(
                 submittedClues = emptyList(),
                 lastOutcome = null,
                 lastExtraPenaltyFromWonPile = false,
-                lastDeckCardsConsumed = 0
+                lastDeckCardsConsumed = 0,
+                promptRevision = it.promptRevision + 1
             )
         }
     }

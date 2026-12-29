@@ -76,6 +76,7 @@ data class JustOneRoomHistoryRecord(
 
 data class JustOneRoomProjection(
     val phase: String,
+    val promptRevision: Int = 1,
     val deckLengthMode: String,
     val cardNumberInGame: Int,
     val deckTotalCards: Int,
@@ -156,6 +157,7 @@ data class ActYourAgeRoomLeaderboardEntry(
 
 data class ActYourAgeRoomProjection(
     val phase: String,
+    val promptRevision: Int = 1,
     val rotationsTotal: Int,
     val currentRotation: Int,
     val turnNumber: Int,
@@ -247,6 +249,7 @@ data class HerdMentalityRoomRoundRecord(
 
 data class HerdMentalityRoomProjection(
     val phase: String,
+    val promptRevision: Int = 1,
     val roundNumber: Int,
     val winTargetCows: Int,
     val questionId: String,
@@ -322,6 +325,7 @@ data class BlankSlateRoomRoundRecord(
 
 data class BlankSlateRoomProjection(
     val phase: String,
+    val promptRevision: Int = 1,
     val roundNumber: Int,
     val winTargetPoints: Int,
     val cueId: String,
@@ -375,6 +379,7 @@ data class ImposterRoomResult(
 data class ImposterRoomProjection(
     val mode: String, // "WORDS" | "QUESTIONS"
     val phase: String, // "ROLE_VIEW" | "DISCUSSION" | "VOTING" | "RESULTS"
+    val promptRevision: Int = 1,
     val roundNumber: Int,
     val discussionSeconds: Int,
     val discussionEndsAtMs: Long?,

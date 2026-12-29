@@ -153,8 +153,8 @@ private fun GuessWordContent(
                     )
                     Text(
                         text = "${activeState.activeGuesserName}'s Guess",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
                     )
                     Text(

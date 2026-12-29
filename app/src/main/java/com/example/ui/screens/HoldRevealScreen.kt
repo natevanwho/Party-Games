@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,14 +91,16 @@ private const val HOLD_TO_REVEAL_MS = 260
 fun HoldRevealScreen(
     player: PlayerRole,
     prompt: SelectedPrompt,
+    promptRevision: Int = 1,
     onDoneAndPass: (String?) -> Unit,
     onSkipPlayer: () -> Unit,
+    onSkipPrompt: (() -> Unit)? = null,
     onBackWithoutDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isPressing by remember(player.id) { mutableStateOf(false) }
-    var isRevealed by remember(player.id) { mutableStateOf(false) }
-    var answerText by remember(player.id) { mutableStateOf(player.submittedAnswer) }
+    var isPressing by remember(player.id, promptRevision) { mutableStateOf(false) }
+    var isRevealed by remember(player.id, promptRevision) { mutableStateOf(false) }
+    var answerText by remember(player.id, promptRevision) { mutableStateOf(player.submittedAnswer) }
 
     val isQuestionMode = prompt is SelectedPrompt.Question
     val hasValidAnswer = !isQuestionMode || answerText.trim().isNotEmpty()
@@ -193,12 +196,58 @@ fun HoldRevealScreen(
                 )
                 Text(
                     text = player.name,
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            isPressing = false
+                            keyboardController?.hide()
+                            onSkipPlayer()
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("hold_reveal_skip_player_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Skip Player")
+                    }
+                    if (onSkipPrompt != null) {
+                        TextButton(
+                            onClick = {
+                                isPressing = false
+                                keyboardController?.hide()
+                                onSkipPrompt()
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("hold_reveal_skip_prompt_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isQuestionMode) "Skip Question" else "Skip Word")
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Interactive Press & Hold Card (unlocks on hold and stays visible until Done)
                 val revealedSurfaceColor = when {
@@ -230,7 +279,7 @@ fun HoldRevealScreen(
                             scaleY = cardScale
                         }
                         .clip(RoundedCornerShape(28.dp))
-                        .pointerInput(player.id, isRevealed) {
+                        .pointerInput(player.id, promptRevision, isRevealed) {
                             if (!isRevealed) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)
@@ -418,24 +467,6 @@ fun HoldRevealScreen(
                     },
                     style = MaterialTheme.typography.titleMedium
                 )
-            }
-            TextButton(
-                onClick = {
-                    isPressing = false
-                    keyboardController?.hide()
-                    onSkipPlayer()
-                },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("hold_reveal_skip_player_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Skip This Round")
             }
         }
     }

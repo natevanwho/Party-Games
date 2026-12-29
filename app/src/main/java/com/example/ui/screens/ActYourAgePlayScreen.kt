@@ -106,6 +106,8 @@ fun ActYourAgePlayScreen(
     onSelectQuestionCard: (String) -> Unit,
     onConfirmQuestionAsked: () -> Unit,
     onSkipActiveGuesser: () -> Unit,
+    onSkipAndRedrawQuestions: () -> Unit = {},
+    onSwapAskedQuestion: (String) -> Unit = {},
     onToggleReadoutChecked: (String) -> Unit,
     onStartGuessing: () -> Unit,
     onOpenGuesserInput: () -> Unit,
@@ -208,7 +210,7 @@ fun ActYourAgePlayScreen(
             ) { phase ->
                 when (phase) {
                     ActYourAgePhase.ACTOR_REVEAL -> ActorAgeRevealView(
-                        turnKey = roundState.currentTurnIndex,
+                        turnKey = "${roundState.currentTurnIndex}-${roundState.promptRevision}-${roundState.actorPlayer?.id.orEmpty()}",
                         actorName = roundState.actorPlayer?.name.orEmpty(),
                         secretAge = roundState.currentSecretAge,
                         onReadyForQuestions = onReadyForQuestions,
@@ -221,8 +223,10 @@ fun ActYourAgePlayScreen(
                         subtitle = "Secretly view your 5 question cards and lock in 1 for ${roundState.actorPlayer?.name.orEmpty()} without telling anyone yet. You'll keep your other 4 cards and draw 1 new card.",
                         buttonText = "View My 5 Question Cards",
                         askedQuestions = emptyList(),
+                        resetRevision = roundState.promptRevision,
                         onContinue = onOpenGuesserHand,
                         onSkipPlayer = onSkipActiveGuesser,
+                        onSkipAndRedrawQuestions = onSkipAndRedrawQuestions,
                         buttonTag = "aya_open_hand_button"
                     )
                     ActYourAgePhase.QUESTION_PICK -> QuestionHandPickerView(
@@ -234,13 +238,16 @@ fun ActYourAgePlayScreen(
                         drawPileRemaining = roundState.drawPile.size,
                         onSelectCard = onSelectQuestionCard,
                         onConfirmAsked = onConfirmQuestionAsked,
-                        onSkipPlayer = onSkipActiveGuesser
+                        onSkipPlayer = onSkipActiveGuesser,
+                        onSkipAndRedrawQuestions = onSkipAndRedrawQuestions
                     )
                     ActYourAgePhase.QUESTION_READOUT -> QuestionReadoutView(
                         actorName = roundState.actorPlayer?.name.orEmpty(),
                         askedQuestions = roundState.askedQuestionsThisTurn,
                         checkedPlayerIds = roundState.readoutCheckedPlayerIds,
                         onToggleChecked = onToggleReadoutChecked,
+                        onSwapAskedQuestion = onSwapAskedQuestion,
+                        onSkipAndRedrawQuestions = onSkipAndRedrawQuestions,
                         onStartGuessing = onStartGuessing
                     )
                     ActYourAgePhase.GUESS_HANDOFF -> GuesserHandoffView(
@@ -250,6 +257,7 @@ fun ActYourAgePlayScreen(
                         subtitle = "Everyone heard ${roundState.actorPlayer?.name.orEmpty()}'s answers! Secretly enter the age (1–100) you think they are acting.",
                         buttonText = "Enter Secret Age Guess",
                         askedQuestions = roundState.askedQuestionsThisTurn,
+                        resetRevision = roundState.promptRevision,
                         onContinue = onOpenGuesserInput,
                         onSkipPlayer = onSkipActiveGuesser,
                         buttonTag = "aya_open_guess_button"
@@ -275,7 +283,7 @@ fun ActYourAgePlayScreen(
 
 @Composable
 private fun ActorAgeRevealView(
-    turnKey: Int,
+    turnKey: String,
     actorName: String,
     secretAge: Int,
     onReadyForQuestions: () -> Unit,
@@ -330,10 +338,11 @@ private fun ActorAgeRevealView(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = actorName,
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
@@ -344,7 +353,22 @@ private fun ActorAgeRevealView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(
+                onClick = onSkipActor,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("aya_skip_actor_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Skip Actor (This Round)")
+            }
+            Spacer(modifier = Modifier.height(10.dp))
 
             Surface(
                 modifier = Modifier
@@ -514,21 +538,7 @@ private fun ActorAgeRevealView(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        TextButton(
-            onClick = onSkipActor,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("aya_skip_actor_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Skip Actor (This Round)")
-        }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -540,11 +550,13 @@ private fun GuesserHandoffView(
     subtitle: String,
     buttonText: String,
     askedQuestions: List<ActYourAgeAskedLog>,
+    resetRevision: Int = 1,
     onContinue: () -> Unit,
     onSkipPlayer: () -> Unit,
+    onSkipAndRedrawQuestions: (() -> Unit)? = null,
     buttonTag: String
 ) {
-    var showRecap by remember(targetPlayerName, askedQuestions.size) { mutableStateOf(false) }
+    var showRecap by remember(targetPlayerName, askedQuestions.size, resetRevision) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -561,6 +573,44 @@ private fun GuesserHandoffView(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onSkipPlayer,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("aya_skip_player_handoff_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Skip Player")
+                }
+                if (onSkipAndRedrawQuestions != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(
+                        onClick = onSkipAndRedrawQuestions,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("aya_redraw_all_handoff_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Style,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Redraw Questions")
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             PastelCard(
                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
@@ -569,13 +619,13 @@ private fun GuesserHandoffView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(26.dp),
+                        .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(68.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
@@ -584,7 +634,7 @@ private fun GuesserHandoffView(
                             imageVector = Icons.Rounded.Visibility,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         )
                     }
                     PastelPill(
@@ -593,9 +643,16 @@ private fun GuesserHandoffView(
                         contentColor = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = targetPlayerName,
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     Text(
@@ -657,28 +714,14 @@ private fun GuesserHandoffView(
 
         Spacer(modifier = Modifier.height(12.dp))
         com.example.ui.components.HoldToUnlockCard(
-            resetKey = "$badgeText-$targetPlayerName-$buttonTag",
+            resetKey = "$badgeText-$targetPlayerName-$buttonTag-$resetRevision",
             title = "Press & Hold: $buttonText",
             subtitle = "Confirm you are $targetPlayerName before unlocking",
             onUnlocked = onContinue,
             testTag = buttonTag,
             compact = true
         )
-        TextButton(
-            onClick = onSkipPlayer,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("aya_skip_player_handoff_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Skip Player (This Round)")
-        }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -692,7 +735,8 @@ private fun QuestionHandPickerView(
     drawPileRemaining: Int,
     onSelectCard: (String) -> Unit,
     onConfirmAsked: () -> Unit,
-    onSkipPlayer: () -> Unit
+    onSkipPlayer: () -> Unit,
+    onSkipAndRedrawQuestions: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -707,9 +751,11 @@ private fun QuestionHandPickerView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$guesserName's 5-Card Hand",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground
+                    text = guesserName,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f)
                 )
                 PastelPill(
                     text = "Deck: $drawPileRemaining left",
@@ -718,13 +764,47 @@ private fun QuestionHandPickerView(
                 )
             }
             Text(
-                text = "Secretly tap 1 question to lock in for $actorName (don't read it aloud yet). You'll keep your other 4 cards and draw 1 fresh card.",
+                text = "Pick 1 card from your 5-card hand to ask $actorName (don't read it aloud yet). You'll keep 4 and draw 1 fresh card.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onSkipPlayer,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("aya_skip_player_question_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Skip Player")
+                }
+                TextButton(
+                    onClick = onSkipAndRedrawQuestions,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("aya_redraw_all_questions_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Style,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Redraw All")
+                }
+            }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         LazyColumn(
             modifier = Modifier
@@ -840,21 +920,6 @@ private fun QuestionHandPickerView(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                TextButton(
-                    onClick = onSkipPlayer,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .minimumInteractiveComponentSize()
-                        .testTag("aya_skip_player_question_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Skip Player (This Round)")
-                }
             }
         }
     }
@@ -866,6 +931,8 @@ private fun QuestionReadoutView(
     askedQuestions: List<ActYourAgeAskedLog>,
     checkedPlayerIds: Set<String>,
     onToggleChecked: (String) -> Unit,
+    onSwapAskedQuestion: (String) -> Unit,
+    onSkipAndRedrawQuestions: () -> Unit,
     onStartGuessing: () -> Unit
 ) {
     val answeredCount = askedQuestions.count { it.guesserId in checkedPlayerIds }
@@ -893,18 +960,33 @@ private fun QuestionReadoutView(
                 )
             }
             Text(
-                text = "Read Questions Aloud to $actorName",
-                style = MaterialTheme.typography.headlineSmall,
+                text = "Actor: $actorName",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Everyone has locked in their secret question! Go around the circle reading each one aloud so $actorName answers in character—tap a card to mark it off as you go.",
+                text = "Go around the circle reading each question aloud so $actorName answers in character—tap a card to mark it off as you go.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            TextButton(
+                onClick = onSkipAndRedrawQuestions,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("aya_readout_redraw_all_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Style,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Redraw All Questions")
+            }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         LazyColumn(
             modifier = Modifier
@@ -969,6 +1051,14 @@ private fun QuestionReadoutView(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                        TextButton(
+                            onClick = { onSwapAskedQuestion(log.guesserId) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("aya_swap_question_$idx")
+                        ) {
+                            Text("Swap")
                         }
                         Icon(
                             imageVector = if (isChecked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
@@ -1046,17 +1136,32 @@ private fun SecretAgeGuessView(
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
             )
             Text(
-                text = "How old is $actorName acting?",
-                style = MaterialTheme.typography.headlineSmall,
+                text = guesserName,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "$guesserName, enter your secret guess below.",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "How old is $actorName acting?",
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            TextButton(
+                onClick = onSkipPlayer,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("aya_skip_player_guess_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Skip Player (This Round)")
+            }
 
             // Big Tabular Number Display
             PastelCard(
@@ -1205,21 +1310,7 @@ private fun SecretAgeGuessView(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        TextButton(
-            onClick = onSkipPlayer,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("aya_skip_player_guess_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Skip Player (This Round)")
-        }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
     }
 }
 

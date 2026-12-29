@@ -1077,7 +1077,7 @@ function renderJustOneRoomPlaying(state) {
   const rs = state.room.roomState;
   const jo = rs.justOne;
   const room = state.room;
-  const secretKey = `jo_${jo.cardNumberInGame}_${jo.phase}`;
+  const secretKey = `jo_${jo.cardNumberInGame}_${jo.promptRevision ?? 0}_${jo.phase}`;
   const isHostPrivacyUnlocked = !rs.isHost || room.unlockedSecretKey === secretKey;
 
   const correctCount = (jo.history ?? []).filter((h) => h.outcome === JustOneOutcome.CORRECT).length;
@@ -1115,8 +1115,9 @@ function renderJustOneRoomPlaying(state) {
     bodyHtml = `
       ${hud}
       <div class="card secondary-tint">
-        <span class="pill secondary">${jo.isGuesser ? "Your Turn to Guess!" : `Guesser: ${escapeHtml(jo.guesserName)}`}</span>
-        <div style="font-size:20px; font-weight:800;">
+        <span class="pill secondary" style="align-self:flex-start;">${jo.isGuesser ? "Your Turn to Guess!" : "Guesser This Turn"}</span>
+        <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(jo.guesserName)}</div>
+        <div style="font-size:17px; font-weight:750;">
           ${jo.isGuesser ? "Pick a mystery word slot (1–5)!" : `Waiting for ${escapeHtml(jo.guesserName)} to pick 1–5`}
         </div>
         <div class="muted-text">Nobody can see the words yet—slots reveal once a number is chosen.</div>
@@ -1512,7 +1513,7 @@ function renderActYourAgeRoomPlaying(state) {
   const rs = state.room.roomState;
   const aya = rs.actYourAge;
   const room = state.room;
-  const secretKey = `aya_age_${aya.turnNumber}`;
+  const secretKey = `aya_age_${aya.turnNumber}_${aya.promptRevision ?? 0}`;
   const isActorAgeUnlocked = !rs.isHost || room.unlockedSecretKey === secretKey;
 
   const canHostSkipAya =
@@ -1521,6 +1522,16 @@ function renderActYourAgeRoomPlaying(state) {
     ? `<div class="row-gap" style="gap:8px;">
          <button type="button" class="btn btn-outline flex-1" id="room-aya-skip-questions">${svg.shuffle} <span>${aya.phase === "PICK_QUESTIONS" ? "Redraw Qs" : "Redraw All"}</span></button>
          <button type="button" class="btn btn-outline flex-1" id="room-aya-skip-actor">${svg.forward} <span>Skip Actor</span></button>
+       </div>`
+    : "";
+
+  const actorBannerHtml = aya.phase !== "GAME_OVER"
+    ? `<div class="card secondary-tint" style="padding:12px 16px;">
+         <div class="row-between">
+           <span class="pill secondary">Actor This Turn</span>
+           <span class="pill">Rotation ${aya.currentRotation}/${aya.rotationsTotal} · Turn ${aya.turnNumber}/${aya.totalTurns}</span>
+         </div>
+         <div style="font-size:28px; font-weight:900; line-height:1.15; margin-top:4px;">${escapeHtml(aya.actorName)}</div>
        </div>`
     : "";
 
@@ -1937,6 +1948,7 @@ function renderActYourAgeRoomPlaying(state) {
         ${renderConnectionBanner(room)}
         ${renderIosAudioUnlockBanner(state)}
         ${skipAyaBtnHtml}
+        ${actorBannerHtml}
         ${bodyHtml}
       </div>
       ${footerHtml ? `<div class="sticky-footer">${footerHtml}</div>` : ""}
@@ -2392,7 +2404,7 @@ function renderImposterRoomPlaying(state) {
   const rs = state.room.roomState;
   const imp = rs.imposter;
   const room = state.room;
-  const secretKey = `imp_${imp.roundNumber}_${imp.phase}`;
+  const secretKey = `imp_${imp.roundNumber}_${imp.promptRevision ?? 0}_${imp.phase}`;
   const isHostPrivacyUnlocked = !rs.isHost || room.unlockedSecretKey === secretKey;
 
   let bodyHtml = "";
@@ -2497,7 +2509,7 @@ function renderImposterRoomPlaying(state) {
         <div class="row-between">
           <div>
             <span class="pill primary">Starts First</span>
-            <div style="font-size:22px; font-weight:800; margin-top:6px;">${escapeHtml(imp.startingPlayerName ?? "")}</div>
+            <div style="font-size:30px; font-weight:900; line-height:1.15; margin-top:6px;">${escapeHtml(imp.startingPlayerName ?? "")}</div>
           </div>
           ${
             rs.isHost
@@ -2574,6 +2586,17 @@ function renderImposterRoomPlaying(state) {
         <div class="muted-text">Select everyone you accuse (or No Imposters if you think all are Crew), then Lock In Vote.</div>
       </div>
 
+      ${
+        imp.mode === GameMode.QUESTIONS && imp.mainQuestion
+          ? `
+        <div class="card primary-tint">
+          <span class="pill primary" style="align-self:flex-start;">Group Question</span>
+          <div style="font-size:18px; font-weight:800; line-height:1.3;">${escapeHtml(imp.mainQuestion)}</div>
+        </div>
+      `
+          : ""
+      }
+
       <div style="display:flex; flex-direction:column; gap:10px;">
         ${statuses
           .map((p, idx) => {
@@ -2581,7 +2604,14 @@ function renderImposterRoomPlaying(state) {
             return `
               <button type="button" class="list-row clickable ${picked ? "highlight" : ""}" data-room-imp-suspect="${escapeHtml(p.playerId)}">
                 <span class="order-badge">${idx + 1}</span>
-                <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(p.playerName)}</span>
+                <div style="flex:1; min-width:0; text-align:left;">
+                  <div style="font-weight:750;">${escapeHtml(p.playerName)}</div>
+                  ${
+                    imp.mode === GameMode.QUESTIONS && p.submittedAnswer
+                      ? `<div class="muted-text" style="font-size:13px; margin-top:2px;">Answer: "${escapeHtml(p.submittedAnswer)}"</div>`
+                      : ""
+                  }
+                </div>
                 <span class="pill ${picked ? "tertiary-solid" : ""}">${picked ? "Accused" : "Tap to vote"}</span>
               </button>
             `;
@@ -2884,7 +2914,7 @@ export function bindRoomEvents(container, state, actions) {
   if (rs.gameType === "just_one" && rs.justOne) {
     const jo = rs.justOne;
     const mysteryText = jo.mysteryWord ?? "";
-    const secretKey = `jo_${jo.cardNumberInGame}_${jo.phase}`;
+    const secretKey = `jo_${jo.cardNumberInGame}_${jo.promptRevision ?? 0}_${jo.phase}`;
     attachHoldToReveal(
       document.getElementById("room-host-hold-unlock"),
       document.getElementById("room-host-hold-bar"),
@@ -2959,7 +2989,7 @@ export function bindRoomEvents(container, state, actions) {
 
   if (rs.gameType === "act_your_age" && rs.actYourAge) {
     const aya = rs.actYourAge;
-    const secretKey = `aya_age_${aya.turnNumber}`;
+    const secretKey = `aya_age_${aya.turnNumber}_${aya.promptRevision ?? 0}`;
     attachHoldToReveal(
       document.getElementById("room-host-hold-unlock"),
       document.getElementById("room-host-hold-bar"),
@@ -3199,7 +3229,7 @@ export function bindRoomEvents(container, state, actions) {
 
   if (rs.gameType === "imposter" && rs.imposter) {
     const imp = rs.imposter;
-    const secretKey = `imp_${imp.roundNumber}_${imp.phase}`;
+    const secretKey = `imp_${imp.roundNumber}_${imp.promptRevision ?? 0}_${imp.phase}`;
     attachHoldToReveal(
       document.getElementById("room-host-hold-unlock"),
       document.getElementById("room-host-hold-bar"),

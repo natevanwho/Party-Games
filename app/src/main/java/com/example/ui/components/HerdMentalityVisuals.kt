@@ -487,8 +487,8 @@ fun HerdCowStackHud(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (!myName.isNullOrBlank()) "$myName's Herd Stack" else "Your Herd Stack",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(

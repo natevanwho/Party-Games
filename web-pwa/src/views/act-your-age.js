@@ -238,6 +238,13 @@ export function renderActYourAgeScreen(state) {
       <div class="screen-frame">
         ${activeTurnHeader(`Actor: ${currentActor?.name ?? ""}`)}
         <div class="screen-scroll with-sticky-footer">
+          <button type="button" class="btn btn-outline full" id="aya-skip-actor">
+            ${svg.skipNext} <span>Skip Actor (Stays in Circle)</span>
+          </button>
+          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:14px 16px;">
+            <span class="pill secondary">Actor This Turn</span>
+            <div style="font-size:30px; font-weight:900; line-height:1.15;">${escapeHtml(currentActor?.name ?? "")}</div>
+          </div>
           ${
             !aya.actorAgeUnlocked
               ? `
@@ -267,9 +274,6 @@ export function renderActYourAgeScreen(state) {
           <button type="button" class="btn btn-secondary full" id="aya-actor-done" ${aya.actorAgeUnlocked ? "" : "disabled"}>
             ${svg.check} <span>Hide Age &amp; Start Questions</span>
           </button>
-          <button type="button" class="btn btn-outline full" id="aya-skip-actor">
-            ${svg.skipNext} <span>Skip Actor (Stays in Circle)</span>
-          </button>
         </div>
       </div>
     `;
@@ -279,25 +283,28 @@ export function renderActYourAgeScreen(state) {
     return `
       <div class="screen-frame">
         ${activeTurnHeader("Secret Question Pick")}
-        <div class="screen-scroll with-sticky-footer" style="justify-content:center;">
-          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:28px 22px;">
+        <div class="screen-scroll" style="justify-content:center;">
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="aya-redraw-questions">
+              ${svg.shuffle} <span>Redraw Hands</span>
+            </button>
+            <button type="button" class="btn btn-outline flex-1" id="aya-skip-guesser">
+              ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")}</span>
+            </button>
+          </div>
+          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:24px 20px;">
             <div class="hero-circle secondary">${svg.lock}</div>
             <span class="pill secondary">Secret Pick ${aya.guesserProgressIndex + 1} of ${guessers.length}</span>
-            <div style="font-size:24px; font-weight:850;">Pass Phone to ${escapeHtml(currentGuesser?.name ?? "")}</div>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(currentGuesser?.name ?? "")}</div>
             <div class="muted-text" style="font-size:14px; line-height:1.45;">
-              Lock in 1 question card in secret! Other guessers won't know what you picked until everyone reads aloud together.
+              Pass phone to ${escapeHtml(currentGuesser?.name ?? "")} to lock in 1 question card in secret!
             </div>
           </div>
-        </div>
-        <div class="sticky-footer">
           <div class="hold-card secondary compact" id="aya-show-hand" role="button" tabindex="0">
             <div style="font-size:17px; font-weight:850;">Press &amp; Hold: View My 5 Question Cards</div>
             <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before unlocking</div>
             <div class="hold-progress-bar" id="aya-show-hand-bar" style="width:0%;"></div>
           </div>
-          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
-            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
-          </button>
         </div>
       </div>
     `;
@@ -310,9 +317,20 @@ export function renderActYourAgeScreen(state) {
       <div class="screen-frame">
         ${activeTurnHeader(`${currentGuesser?.name ?? ""}'s 5 Cards`)}
         <div class="screen-scroll with-sticky-footer">
-          <div class="row-between">
-            <span class="pill secondary">Pick 1 to ask ${escapeHtml(currentActor?.name ?? "")}</span>
-            <span class="pill">Deck: ${aya.drawPile.length} left</span>
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="aya-redraw-questions">
+              ${svg.shuffle} <span>Redraw Hands</span>
+            </button>
+            <button type="button" class="btn btn-outline flex-1" id="aya-skip-guesser">
+              ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")}</span>
+            </button>
+          </div>
+          <div class="card secondary-tint" style="padding:14px 16px;">
+            <div class="row-between">
+              <span class="pill secondary">Picking Question for ${escapeHtml(currentActor?.name ?? "")}</span>
+              <span class="pill">Deck: ${aya.drawPile.length} left</span>
+            </div>
+            <div style="font-size:28px; font-weight:900; line-height:1.15; margin-top:4px;">${escapeHtml(currentGuesser?.name ?? "")}</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;">
             ${hand
@@ -339,9 +357,6 @@ export function renderActYourAgeScreen(state) {
           <button type="button" class="btn btn-secondary full" id="aya-lock-question" ${aya.selectedCardIdForTurn ? "" : "disabled"}>
             ${svg.check} <span>Lock In Secret Question — Keep 4 &amp; Draw 1</span>
           </button>
-          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
-            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
-          </button>
         </div>
       </div>
     `;
@@ -354,12 +369,15 @@ export function renderActYourAgeScreen(state) {
       <div class="screen-frame">
         ${activeTurnHeader("Group Q&A Read-Out")}
         <div class="screen-scroll with-sticky-footer">
+          <button type="button" class="btn btn-outline full" id="aya-redraw-questions">
+            ${svg.shuffle} <span>Skip &amp; Redraw All Questions</span>
+          </button>
           <div class="card secondary-tint">
             <div class="row-between">
-              <span class="pill secondary">Everyone picked secretly!</span>
+              <span class="pill secondary">Actor Answering</span>
               <span class="pill">${checkedCount}/${asked.length} read</span>
             </div>
-            <div style="font-size:18px; font-weight:800;">Read Questions Aloud to ${escapeHtml(currentActor?.name ?? "")}</div>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(currentActor?.name ?? "")}</div>
             <div class="muted-text">Start with the player to ${escapeHtml(currentActor?.name ?? "the Actor")}'s left and go around the circle while ${escapeHtml(currentActor?.name ?? "")} answers in character. Tap each card once answered.</div>
           </div>
 
@@ -378,6 +396,9 @@ export function renderActYourAgeScreen(state) {
                     </div>
                     <div style="font-size:16px; font-weight:650; line-height:1.35; text-align:left;">"${escapeHtml(entry.question)}"</div>
                   </button>
+                  <div style="display:flex; justify-content:flex-end; margin-top:-4px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-aya-swap-q="${escapeHtml(entry.askerId)}">${svg.shuffle} <span>Swap Question</span></button>
+                  </div>
                 `;
               })
               .join("")}
@@ -397,12 +418,21 @@ export function renderActYourAgeScreen(state) {
     return `
       <div class="screen-frame">
         ${activeTurnHeader("Secret Age Guesses")}
-        <div class="screen-scroll with-sticky-footer">
-          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:26px 20px;">
+        <div class="screen-scroll">
+          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
+            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
+          </button>
+          <div class="card secondary-tint" style="text-align:center; align-items:center; padding:22px 20px;">
             <div class="hero-circle secondary">${svg.cake}</div>
             <span class="pill secondary">Guess ${aya.guesserProgressIndex + 1} of ${guessers.length}</span>
-            <div style="font-size:24px; font-weight:850;">Pass Phone to ${escapeHtml(currentGuesser?.name ?? "")}</div>
-            <div class="muted-text" style="font-size:14px;">Enter your private age guess from 1–100 so nobody copies your answer!</div>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(currentGuesser?.name ?? "")}</div>
+            <div class="muted-text" style="font-size:14px;">Pass phone to ${escapeHtml(currentGuesser?.name ?? "")} to enter a private age guess from 1–100!</div>
+          </div>
+
+          <div class="hold-card secondary compact" id="aya-open-guess" role="button" tabindex="0">
+            <div style="font-size:17px; font-weight:850;">Press &amp; Hold: Enter Secret Age Guess</div>
+            <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before guessing</div>
+            <div class="hold-progress-bar" id="aya-open-guess-bar" style="width:0%;"></div>
           </div>
 
           <div class="card low" style="padding:12px 14px; gap:8px;">
@@ -424,16 +454,6 @@ export function renderActYourAgeScreen(state) {
             }
           </div>
         </div>
-        <div class="sticky-footer">
-          <div class="hold-card secondary compact" id="aya-open-guess" role="button" tabindex="0">
-            <div style="font-size:17px; font-weight:850;">Press &amp; Hold: Enter Secret Age Guess</div>
-            <div class="muted-text" style="font-size:12px;">Confirm you are ${escapeHtml(currentGuesser?.name ?? "")} before guessing</div>
-            <div class="hold-progress-bar" id="aya-open-guess-bar" style="width:0%;"></div>
-          </div>
-          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
-            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
-          </button>
-        </div>
       </div>
     `;
   }
@@ -445,8 +465,12 @@ export function renderActYourAgeScreen(state) {
       <div class="screen-frame">
         ${activeTurnHeader(`${currentGuesser?.name ?? ""}'s Guess`)}
         <div class="screen-scroll with-sticky-footer" style="align-items:center;">
-          <div class="card secondary-tint" style="width:100%; text-align:center; align-items:center; padding:18px;">
-            <span class="pill secondary">Secret Guess (1–100)</span>
+          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
+            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
+          </button>
+          <div class="card secondary-tint" style="width:100%; text-align:center; align-items:center; padding:16px;">
+            <span class="pill secondary">Guesser · Secret Guess (1–100)</span>
+            <div style="font-size:26px; font-weight:900; line-height:1.15;">${escapeHtml(currentGuesser?.name ?? "")}</div>
             <div class="age-hero-num" style="color:var(--secondary);">${escapeHtml(aya.guessDraft || "—")}</div>
             <div class="muted-text">How old is ${escapeHtml(currentActor?.name ?? "the Actor")} acting?</div>
           </div>
@@ -472,9 +496,6 @@ export function renderActYourAgeScreen(state) {
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="aya-lock-guess" ${isValid ? "" : "disabled"}>
             ${svg.check} <span>Lock In Guess (${isValid ? parsed : "—"})</span>
-          </button>
-          <button type="button" class="btn btn-outline full" id="aya-skip-guesser">
-            ${svg.skipNext} <span>Skip ${escapeHtml(currentGuesser?.name ?? "Player")} (This Turn)</span>
           </button>
         </div>
       </div>
@@ -744,6 +765,7 @@ export function bindActYourAgeEvents(container, state, actions) {
 
   if (aya.phase === "QUESTION_HANDOFF") {
     attachHoldToReveal(document.getElementById("aya-show-hand"), document.getElementById("aya-show-hand-bar"), () => actions.ayaOpenQuestionPick());
+    document.getElementById("aya-redraw-questions")?.addEventListener("click", () => actions.ayaSkipAndRedrawQuestions());
     document.getElementById("aya-skip-guesser")?.addEventListener("click", () => actions.ayaSkipActiveGuesser());
   }
 
@@ -751,11 +773,19 @@ export function bindActYourAgeEvents(container, state, actions) {
     container.querySelectorAll("[data-aya-pick-card]").forEach((btn) => {
       btn.addEventListener("click", () => actions.ayaSelectQuestionCard(btn.getAttribute("data-aya-pick-card")));
     });
+    document.getElementById("aya-redraw-questions")?.addEventListener("click", () => actions.ayaSkipAndRedrawQuestions());
     document.getElementById("aya-lock-question")?.addEventListener("click", () => actions.ayaLockQuestionCard());
     document.getElementById("aya-skip-guesser")?.addEventListener("click", () => actions.ayaSkipActiveGuesser());
   }
 
   if (aya.phase === "QUESTION_READOUT") {
+    document.getElementById("aya-redraw-questions")?.addEventListener("click", () => actions.ayaSkipAndRedrawQuestions());
+    container.querySelectorAll("[data-aya-swap-q]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const askerId = btn.getAttribute("data-aya-swap-q");
+        if (askerId) actions.ayaSwapAskedQuestion(askerId);
+      });
+    });
     container.querySelectorAll("[data-aya-read]").forEach((btn) => {
       btn.addEventListener("click", () => actions.ayaToggleReadChecked(Number(btn.getAttribute("data-aya-read"))));
     });

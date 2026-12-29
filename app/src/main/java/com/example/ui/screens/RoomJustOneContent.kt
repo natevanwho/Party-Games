@@ -89,7 +89,7 @@ fun RoomJustOneContent(
     onEndRoom: () -> Unit,
     onPlaySting: (GameStingKind) -> Unit = {}
 ) {
-    val cardSecretKey = "jo_card_${jo.cardNumberInGame}"
+    val cardSecretKey = "jo_card_${jo.cardNumberInGame}_${jo.promptRevision}_${jo.guesserSeatIndex}"
     val isSecretUnlocked = unlockedSecretKey == cardSecretKey
     val correctCount = remember(jo.history) { jo.history.count { it.outcome == "CORRECT" } }
     val wrongCount = remember(jo.history) { jo.history.count { it.outcome == "WRONG" } }
@@ -113,14 +113,24 @@ fun RoomJustOneContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            text = "Card ${jo.cardNumberInGame} of ${jo.deckTotalCards}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            text = if (jo.isGuesser) "GUESSER (YOU)" else "CURRENT GUESSER",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            text = if (jo.isGuesser) "Guesser: ${jo.guesserName} (You)" else "Guesser: ${jo.guesserName}",
+                            text = jo.guesserName,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Card ${jo.cardNumberInGame} of ${jo.deckTotalCards} · You: ${room.myName}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -343,17 +353,15 @@ fun RoomJustOneContent(
                     }
 
                     // Clue Entry Card for Host Writer
-                    var clue1 by remember(jo.cardNumberInGame, jo.myClues) {
+                    var clue1 by remember(jo.cardNumberInGame, jo.promptRevision, jo.guesserSeatIndex, jo.myClues) {
                         mutableStateOf(jo.myClues.getOrNull(0).orEmpty())
                     }
-                    var clue2 by remember(jo.cardNumberInGame, jo.myClues) {
+                    var clue2 by remember(jo.cardNumberInGame, jo.promptRevision, jo.guesserSeatIndex, jo.myClues) {
                         mutableStateOf(jo.myClues.getOrNull(1).orEmpty())
                     }
-                    LaunchedEffect(jo.myClues) {
-                        if (jo.myClues.isNotEmpty() && clue1.isEmpty()) {
-                            clue1 = jo.myClues.getOrNull(0).orEmpty()
-                            clue2 = jo.myClues.getOrNull(1).orEmpty()
-                        }
+                    LaunchedEffect(jo.cardNumberInGame, jo.promptRevision, jo.guesserSeatIndex) {
+                        clue1 = jo.myClues.getOrNull(0).orEmpty()
+                        clue2 = jo.myClues.getOrNull(1).orEmpty()
                     }
 
                     val clue1Trim = clue1.trim()
@@ -694,7 +702,7 @@ fun RoomJustOneContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
-                                LaunchedEffect(jo.cardNumberInGame, jo.phase) {
+                                LaunchedEffect(jo.cardNumberInGame, jo.promptRevision, jo.phase) {
                                     if (jo.reviewClues.any { it.isCanceled }) {
                                         onPlaySting(GameStingKind.JUST_ONE_CANCEL)
                                     }
@@ -951,7 +959,7 @@ fun RoomJustOneContent(
             }
 
             "ROUND_OUTCOME" -> {
-                LaunchedEffect(jo.cardNumberInGame, jo.phase, jo.lastOutcome) {
+                LaunchedEffect(jo.cardNumberInGame, jo.promptRevision, jo.phase, jo.lastOutcome) {
                     val sting = when (jo.lastOutcome) {
                         "CORRECT" -> GameStingKind.JUST_ONE_SPARKLE
                         "SKIPPED" -> GameStingKind.JUST_ONE_SKIP

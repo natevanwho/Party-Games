@@ -498,6 +498,14 @@ export function renderBlankSlateScreen(state) {
       <div class="screen-frame">
         ${activeHeader(`Slate ${bs.handoffIndex + 1} of ${bs.players.length}`)}
         <div class="screen-scroll with-sticky-footer">
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="bs-skip-cue">
+              ${svg.shuffle} <span>Skip Cue</span>
+            </button>
+            <button type="button" class="btn btn-outline flex-1" id="bs-skip-pass-player">
+              ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")}</span>
+            </button>
+          </div>
           ${renderBlankSlateScoreboardHud({
             players: sortedLeaders,
             winTargetPoints: bs.winTargetPoints,
@@ -509,16 +517,14 @@ export function renderBlankSlateScreen(state) {
             winTargetPoints: bs.winTargetPoints
           })}
           <div class="card primary-tint" style="text-align:center; align-items:center; padding:26px 18px;">
-            <div style="font-size:22px; font-weight:850;">Pass Phone to ${escapeHtml(activePlayer?.name ?? "")}</div>
+            <span class="pill primary">Now Writing</span>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(activePlayer?.name ?? "")}</div>
             <div class="muted-text">Secretly write ONE word to fill the blank and aim for an exact pair (+3 pts)!</div>
           </div>
         </div>
         <div class="sticky-footer">
           <button type="button" class="btn btn-secondary full" id="bs-pass-ready">
             ${svg.lock} <span>I'm ${escapeHtml(activePlayer?.name ?? "")} — Write My Word</span>
-          </button>
-          <button type="button" class="btn btn-outline full" id="bs-skip-pass-player">
-            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
           </button>
         </div>
       </div>
@@ -534,6 +540,18 @@ export function renderBlankSlateScreen(state) {
       <div class="screen-frame">
         ${activeHeader(`${activePlayer?.name ?? ""}'s Secret Word`)}
         <div class="screen-scroll with-sticky-footer">
+          <div class="row-gap" style="gap:8px;">
+            <button type="button" class="btn btn-outline flex-1" id="bs-skip-cue">
+              ${svg.shuffle} <span>Skip Cue</span>
+            </button>
+            <button type="button" class="btn btn-outline flex-1" id="bs-skip-pass-player">
+              ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")}</span>
+            </button>
+          </div>
+          <div class="card primary-tint" style="padding:14px 16px;">
+            <span class="pill primary" style="align-self:flex-start;">Writing Now</span>
+            <div style="font-size:28px; font-weight:900; line-height:1.15;">${escapeHtml(activePlayer?.name ?? "")}</div>
+          </div>
           ${renderBlankSlateScoreboardHud({
             players: sortedLeaders,
             winTargetPoints: bs.winTargetPoints,
@@ -568,9 +586,6 @@ export function renderBlankSlateScreen(state) {
           <button type="button" class="btn btn-secondary full" id="bs-submit-pass-answer" ${validationError ? "disabled" : ""}>
             ${svg.check} <span>Lock In Word</span>
           </button>
-          <button type="button" class="btn btn-outline full" id="bs-skip-pass-player">
-            ${svg.skipNext} <span>Skip ${escapeHtml(activePlayer?.name ?? "Player")} (This Round)</span>
-          </button>
         </div>
       </div>
     `;
@@ -587,6 +602,9 @@ export function renderBlankSlateScreen(state) {
       <div class="screen-frame">
         ${activeHeader("Review Matches & Score")}
         <div class="screen-scroll with-sticky-footer">
+          <button type="button" class="btn btn-outline full" id="bs-skip-cue">
+            ${svg.shuffle} <span>Skip Cue (Clear Words &amp; Redraw)</span>
+          </button>
           ${renderBlankSlateScoreboardHud({
             players: sortedLeaders,
             winTargetPoints: bs.winTargetPoints
@@ -783,11 +801,13 @@ export function bindBlankSlateEvents(container, state, actions) {
   });
 
   if (bs.phase === "PASS_HANDOFF") {
+    document.getElementById("bs-skip-cue")?.addEventListener("click", () => actions.bsSkipCue());
     document.getElementById("bs-pass-ready")?.addEventListener("click", () => actions.bsOpenPassInput());
     document.getElementById("bs-skip-pass-player")?.addEventListener("click", () => actions.bsSkipPassPlayer());
   }
 
   if (bs.phase === "PASS_INPUT") {
+    document.getElementById("bs-skip-cue")?.addEventListener("click", () => actions.bsSkipCue());
     const ansInput = document.getElementById("bs-answer-input");
     const cuePrompt = bs.currentCard?.cue ?? "";
     ansInput?.addEventListener("input", (e) => {
@@ -815,6 +835,7 @@ export function bindBlankSlateEvents(container, state, actions) {
   }
 
   if (bs.phase === "REVIEW_ANSWERS") {
+    document.getElementById("bs-skip-cue")?.addEventListener("click", () => actions.bsSkipCue());
     container.querySelectorAll("[data-bs-merge-grp]").forEach((btn) => {
       btn.addEventListener("click", () => actions.bsSelectMergeGroup(btn.getAttribute("data-bs-merge-grp")));
     });

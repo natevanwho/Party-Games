@@ -1289,6 +1289,103 @@ test("procedural PCM game stings synthesize bounded audible audio and valid WAV 
   assert.equal(String.fromCharCode(wav[36], wav[37], wav[38], wav[39]), "data");
 });
 
+test("Web PWA Imposter question mode keeps answers visible during VOTING and places skip above inputs", async () => {
+  const { renderImposterScreen } = await import("../src/views/imposter.js");
+  const { renderRoomScreen } = await import("../src/views/room.js");
 
+  const passVotingState = {
+    allPacks: [],
+    persisted: { recentPlayers: [], playedKeys: [] },
+    imposter: {
+      phase: "VOTING",
+      mode: GameMode.QUESTIONS,
+      selectedMode: GameMode.QUESTIONS,
+      playStyle: "PASS_AND_PLAY",
+      promptRevision: 2,
+      roundNumber: 1,
+      players: [
+        { id: "p1", name: "Alice", circleIndex: 0, isImposter: false, hasViewedRole: true, submittedAnswer: "Pepperoni" },
+        { id: "p2", name: "Bob", circleIndex: 1, isImposter: true, hasViewedRole: true, submittedAnswer: "Rocky Road" },
+        { id: "p3", name: "Carol", circleIndex: 2, isImposter: false, hasViewedRole: true, submittedAnswer: "Cheese" }
+      ],
+      selectedPrompt: {
+        type: GameMode.QUESTIONS,
+        category: "Food",
+        mainQuestion: "Best pizza topping?",
+        imposterQuestion: "Best ice cream flavor?"
+      },
+      starterIndex: 0,
+      selectedSuspectIds: new Set(),
+      votedNoImposters: false,
+      activeRevealPlayerId: "p2",
+      revealUnlocked: false,
+      revealAnswerDraft: ""
+    }
+  };
+  const votingHtml = renderImposterScreen(passVotingState);
+  assert.ok(votingHtml.includes("Best pizza topping?"));
+  assert.ok(votingHtml.includes("Pepperoni"));
+  assert.ok(votingHtml.includes("Rocky Road"));
+  assert.ok(votingHtml.includes("Cheese"));
+  assert.ok(votingHtml.includes("imp-skip-prompt"));
+  assert.ok(votingHtml.indexOf("imp-skip-prompt") < votingHtml.indexOf("imp-lock-vote"));
 
+  const holdRevealHtml = renderImposterScreen({
+    ...passVotingState,
+    imposter: {
+      ...passVotingState.imposter,
+      phase: "HOLD_REVEAL",
+      activeRevealPlayerId: "p2",
+      revealUnlocked: false,
+      revealAnswerDraft: ""
+    }
+  });
+  assert.ok(holdRevealHtml.includes("Bob"));
+  assert.ok(holdRevealHtml.indexOf("imp-reveal-skip") < holdRevealHtml.indexOf("imp-hold-card"));
+  assert.ok(holdRevealHtml.indexOf("imp-skip-prompt") < holdRevealHtml.indexOf("imp-hold-card"));
 
+  const qrVotingHtml = renderRoomScreen({
+    allPacks: [],
+    persisted: { roomConfig: {} },
+    room: {
+      isHost: false,
+      myName: "Bob",
+      mySeatIndex: 1,
+      unlockedSecretKey: null,
+      roomState: {
+        roomCode: "QVIS",
+        gameType: "imposter",
+        status: "PLAYING",
+        myPlayerId: "p2",
+        myName: "Bob",
+        isHost: false,
+        seats: [
+          { playerId: "p1", playerName: "Alice", seatIndex: 0, isHost: true, connected: true },
+          { playerId: "p2", playerName: "Bob", seatIndex: 1, isHost: false, connected: true }
+        ],
+        imposter: {
+          mode: "QUESTIONS",
+          phase: "VOTING",
+          promptRevision: 3,
+          roundNumber: 1,
+          category: "Food",
+          isMeImposter: null,
+          myQuestion: "Best ice cream flavor?",
+          mainQuestion: "Best pizza topping?",
+          startingPlayerId: "p1",
+          startingPlayerName: "Alice",
+          hasVoted: false,
+          myVoteNoImposters: false,
+          myVoteSuspectIds: [],
+          playerStatuses: [
+            { playerId: "p1", playerName: "Alice", seatIndex: 0, ready: true, skipped: false, answerSubmitted: true, submittedAnswer: "Pepperoni", hasVoted: false },
+            { playerId: "p2", playerName: "Bob", seatIndex: 1, ready: true, skipped: false, answerSubmitted: true, submittedAnswer: "Rocky Road", hasVoted: false }
+          ]
+        }
+      }
+    }
+  });
+  assert.ok(qrVotingHtml.includes("Best pizza topping?"));
+  assert.ok(qrVotingHtml.includes("Pepperoni"));
+  assert.ok(qrVotingHtml.includes("Rocky Road"));
+});

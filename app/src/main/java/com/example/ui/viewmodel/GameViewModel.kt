@@ -46,7 +46,8 @@ data class ActiveRoundState(
     val timerTotalSeconds: Int = 90,
     val timerRemainingSeconds: Int = 90,
     val isTimerRunning: Boolean = false,
-    val isMainQuestionRevealedInDiscussion: Boolean = false
+    val isMainQuestionRevealedInDiscussion: Boolean = false,
+    val promptRevision: Int = 1
 ) {
     val allPlayersViewed: Boolean
         get() = players.isNotEmpty() && players.all { it.hasViewedRole || it.skippedThisRound }
@@ -534,7 +535,7 @@ class GameViewModel(
         _roundState.update { round ->
             val updated = round.players.map { player ->
                 if (player.id == playerId) {
-                    player.copy(skippedThisRound = true)
+                    player.copy(skippedThisRound = true, submittedAnswer = "")
                 } else {
                     player
                 }
@@ -546,6 +547,41 @@ class GameViewModel(
                 selectedSuspectIds = round.selectedSuspectIds - playerId
             )
         }
+    }
+
+    fun skipPromptInRound(): Boolean {
+        val current = _roundState.value
+        val stateForMode = _setupState.value.copy(selectedMode = current.mode)
+        val picked = pickRandomPrompt(stateForMode) ?: return false
+
+        viewModelScope.launch {
+            repository.recordPlayedPrompt(picked.promptKey, picked.packId)
+        }
+
+        stopTimer()
+        _roundState.update { round ->
+            val resetPlayers = round.players.map { player ->
+                player.copy(
+                    hasViewedRole = false,
+                    skippedThisRound = false,
+                    submittedAnswer = ""
+                )
+            }
+            val firstNonSkipped = advanceStarterPastSkipped(resetPlayers, round.starterIndex)
+            round.copy(
+                phase = GamePhase.PASS_AND_REVEAL,
+                players = resetPlayers,
+                selectedPrompt = picked.prompt,
+                starterIndex = firstNonSkipped,
+                selectedSuspectIds = emptySet(),
+                votedNoImposters = false,
+                timerRemainingSeconds = round.timerTotalSeconds,
+                isTimerRunning = false,
+                isMainQuestionRevealedInDiscussion = false,
+                promptRevision = round.promptRevision + 1
+            )
+        }
+        return true
     }
 
     fun togglePlayerSkippedThisRound(playerId: String) {

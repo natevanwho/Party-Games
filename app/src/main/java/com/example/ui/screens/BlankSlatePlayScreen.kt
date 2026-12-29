@@ -90,6 +90,7 @@ fun BlankSlatePlayScreen(
     onDraftAnswerChange: (String) -> Unit,
     onSubmitAnswer: () -> Unit,
     onSkipActivePlayer: () -> Unit,
+    onSkipCue: () -> Unit = {},
     onTapGroupForMerge: (String) -> Unit,
     onClearMergeSelection: () -> Unit,
     onSplitMember: (String, String) -> Unit,
@@ -231,12 +232,38 @@ fun BlankSlatePlayScreen(
                 }
 
                 if (roundState.currentCard != null && roundState.phase != BlankSlatePhase.GAME_OVER) {
+                    val canSkipCue = roundState.phase == BlankSlatePhase.PASS_HANDOFF ||
+                        roundState.phase == BlankSlatePhase.PASS_INPUT ||
+                        roundState.phase == BlankSlatePhase.REVIEW_ANSWERS
                     item {
-                        BlankSlateCueCardBanner(
-                            cue = roundState.currentCard.cue,
-                            roundNumber = roundState.roundNumber,
-                            winTargetPoints = roundState.winTargetPoints
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (canSkipCue) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = onSkipCue,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("blank_slate_skip_cue_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Skip Cue")
+                                    }
+                                }
+                            }
+                            BlankSlateCueCardBanner(
+                                cue = roundState.currentCard.cue,
+                                roundNumber = roundState.roundNumber,
+                                winTargetPoints = roundState.winTargetPoints
+                            )
+                        }
                     }
                 }
 
@@ -250,7 +277,7 @@ fun BlankSlatePlayScreen(
                                         .fillMaxWidth()
                                         .padding(22.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     PastelPill(
                                         text = "Slate ${roundState.activeInputIndex + 1} of ${roundState.players.size}",
@@ -258,17 +285,31 @@ fun BlankSlatePlayScreen(
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                     Text(
-                                        text = "Pass phone to ${active?.name.orEmpty()}",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        text = active?.name.orEmpty(),
+                                        style = MaterialTheme.typography.displayMedium,
+                                        fontWeight = FontWeight.ExtraBold,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Secretly write 1 word to complete the cue — try to match just 1 other player!",
+                                        text = "Pass phone · secretly write 1 word to complete the cue — try to match just 1 other player!",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
                                     )
+                                    TextButton(
+                                        onClick = onSkipActivePlayer,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("blank_slate_pass_skip_player_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Skip Player (This Round)")
+                                    }
                                     Button(
                                         onClick = onOpenAnswerInput,
                                         modifier = Modifier
@@ -284,20 +325,6 @@ fun BlankSlatePlayScreen(
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                         Spacer(Modifier.width(8.dp))
                                         Text("I'm ${active?.name.orEmpty()} — Write Word")
-                                    }
-                                    TextButton(
-                                        onClick = onSkipActivePlayer,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("blank_slate_pass_skip_player_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SkipNext,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Skip Player (This Round)")
                                     }
                                 }
                             }
@@ -325,11 +352,32 @@ fun BlankSlatePlayScreen(
                                     modifier = Modifier.padding(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(
-                                        text = "${active?.name.orEmpty()}'s Slate",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = active?.name.orEmpty(),
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = onSkipActivePlayer,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("blank_slate_pass_input_skip_player_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SkipNext,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Skip Player")
+                                        }
+                                    }
                                     OutlinedTextField(
                                         value = roundState.draftAnswerInput,
                                         onValueChange = onDraftAnswerChange,
@@ -373,21 +421,6 @@ fun BlankSlatePlayScreen(
                                                 "Lock In & Reveal Slates"
                                             }
                                         )
-                                    }
-                                    TextButton(
-                                        onClick = onSkipActivePlayer,
-                                        modifier = Modifier
-                                            .align(Alignment.CenterHorizontally)
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("blank_slate_pass_input_skip_player_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SkipNext,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Skip Player (This Round)")
                                     }
                                 }
                             }

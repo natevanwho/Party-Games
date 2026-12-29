@@ -260,6 +260,20 @@ fun MafiaModeratorConsoleScreen(
                                 hint = "Doctor cannot protect the same player two nights in a row."
                             )
                         }
+                        item {
+                            OutlinedButton(
+                                onClick = onSkipDoctorSave,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("mafia_skip_doctor_save"),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Skip Doctor Tonight")
+                            }
+                        }
                         items(roundState.livingPlayers, key = { it.id }) { player ->
                             val blockedLastNight = player.id == roundState.lastDoctorSavedPlayerId
                             val isSelected = selectedTargetId == player.id
@@ -286,6 +300,22 @@ fun MafiaModeratorConsoleScreen(
                                 script = "\"Doctor, close your eyes. Detective, open your eyes and point to one player to investigate.\"",
                                 hint = "Signal silently: Thumbs UP = Innocent · Thumbs DOWN = Mafia (Godfather reads Innocent!)."
                             )
+                        }
+                        if (roundState.nightDetectiveTargetId == null) {
+                            item {
+                                OutlinedButton(
+                                    onClick = onSkipDetectiveCheck,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("mafia_skip_detective_button"),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Skip Detective Tonight")
+                                }
+                            }
                         }
                         val inspectedId = roundState.nightDetectiveTargetId
                         val inspectedPlayer = roundState.players.firstOrNull { it.id == inspectedId }
@@ -415,6 +445,19 @@ fun MafiaModeratorConsoleScreen(
                                 )
                             }
 
+                            item {
+                                OutlinedButton(
+                                    onClick = { onConfirmDayElimination(null) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("mafia_skip_day_vote"),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text("Skip / Tie — No Elimination")
+                                }
+                            }
+
                             items(roundState.livingPlayers, key = { it.id }) { player ->
                                 val isSelected = selectedTargetId == player.id
                                 SelectablePlayerActionCard(
@@ -488,18 +531,6 @@ fun MafiaModeratorConsoleScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Confirm Doctor Save", style = MaterialTheme.typography.titleMedium)
                             }
-                            OutlinedButton(
-                                onClick = onSkipDoctorSave,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("mafia_skip_doctor_save"),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Skip Doctor Tonight")
-                            }
                         }
                         MafiaPhase.NIGHT_DETECTIVE -> {
                             Button(
@@ -512,20 +543,6 @@ fun MafiaModeratorConsoleScreen(
                                 shape = RoundedCornerShape(18.dp)
                             ) {
                                 Text("Continue to Morning News", style = MaterialTheme.typography.titleMedium)
-                            }
-                            if (roundState.nightDetectiveTargetId == null) {
-                                OutlinedButton(
-                                    onClick = onSkipDetectiveCheck,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("mafia_skip_detective_button"),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Skip Detective Tonight")
-                                }
                             }
                         }
                         MafiaPhase.MORNING_NEWS -> {
@@ -565,16 +582,6 @@ fun MafiaModeratorConsoleScreen(
                                     Icon(Icons.Rounded.HowToVote, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("Vote Out Selected Player", style = MaterialTheme.typography.titleMedium)
-                                }
-                                OutlinedButton(
-                                    onClick = { onConfirmDayElimination(null) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("mafia_skip_day_vote"),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Text("Skip / Tie — No Elimination")
                                 }
                             } else {
                                 Button(

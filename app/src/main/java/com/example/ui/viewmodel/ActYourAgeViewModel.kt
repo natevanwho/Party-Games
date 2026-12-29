@@ -68,7 +68,8 @@ data class ActYourAgeRoundState(
     val submittedGuesses: Map<String, Int> = emptyMap(),
     val playersBeforeTurnSnapshot: List<ActYourAgePlayer> = emptyList(),
     val lastTurnResult: ActYourAgeTurnResult? = null,
-    val turnHistory: List<ActYourAgeTurnResult> = emptyList()
+    val turnHistory: List<ActYourAgeTurnResult> = emptyList(),
+    val promptRevision: Int = 1
 ) {
     val totalTurns: Int
         get() = players.size * rotationsTotal
@@ -358,9 +359,13 @@ class ActYourAgeViewModel(
             val rotatedGuessers = (1 until state.players.size).map { offset ->
                 state.players[(nextActorIdx + offset) % state.players.size].id
             }
+            val nextAge = state.ageDeck.getOrElse((state.currentTurnIndex + nextOffset) % state.ageDeck.size) {
+                state.currentSecretAge
+            }
             state.copy(
                 phase = ActYourAgePhase.ACTOR_REVEAL,
                 actorOffset = nextOffset,
+                currentSecretAge = nextAge,
                 skippedPlayerIds = emptySet(),
                 questionQueueIds = rotatedGuessers,
                 questionQueueIndex = 0,
@@ -371,7 +376,76 @@ class ActYourAgeViewModel(
                 guessQueueIndex = 0,
                 currentGuessInput = "",
                 submittedGuesses = emptyMap(),
-                lastTurnResult = null
+                lastTurnResult = null,
+                promptRevision = state.promptRevision + 1
+            )
+        }
+    }
+
+    fun skipAndRedrawQuestions() {
+        _roundState.update { state ->
+            if (state.players.isEmpty()) return@update state
+            val neededCards = state.players.size * ACT_YOUR_AGE_HAND_SIZE
+            var pool = (state.drawPile + state.discardPile + state.playerHands.values.flatten())
+                .distinctBy { it.id }
+                .shuffled()
+            if (pool.size < neededCards) {
+                pool = (_questionDeck.value + pool).distinctBy { it.id }.shuffled()
+            }
+            if (pool.size < state.players.size * ACT_YOUR_AGE_HAND_SIZE) {
+                return@update state
+            }
+            val newHands = mutableMapOf<String, List<ActYourAgeQuestionCard>>()
+            var cursor = 0
+            for (player in state.players) {
+                newHands[player.id] = pool.subList(cursor, cursor + ACT_YOUR_AGE_HAND_SIZE)
+                cursor += ACT_YOUR_AGE_HAND_SIZE
+            }
+            val remainingDraw = pool.drop(cursor)
+            state.copy(
+                phase = ActYourAgePhase.QUESTION_HANDOFF,
+                drawPile = remainingDraw,
+                discardPile = emptyList(),
+                playerHands = newHands,
+                lastDrawnCardIdByPlayer = emptyMap(),
+                skippedPlayerIds = emptySet(),
+                questionQueueIndex = 0,
+                selectedQuestionCardId = null,
+                askedQuestionsThisTurn = emptyList(),
+                readoutCheckedPlayerIds = emptySet(),
+                guessQueueIndex = 0,
+                currentGuessInput = "",
+                submittedGuesses = emptyMap(),
+                promptRevision = state.promptRevision + 1
+            )
+        }
+    }
+
+    fun swapAskedQuestion(guesserId: String) {
+        _roundState.update { state ->
+            if (state.phase != ActYourAgePhase.QUESTION_READOUT) return@update state
+            val idx = state.askedQuestionsThisTurn.indexOfFirst { it.guesserId == guesserId }
+            if (idx < 0) return@update state
+            var pool = state.drawPile
+            var discard = state.discardPile
+            if (pool.isEmpty() && discard.isNotEmpty()) {
+                pool = discard.shuffled()
+                discard = emptyList()
+            }
+            val replacement = pool.firstOrNull() ?: return@update state
+            val nextDraw = pool.drop(1)
+            val oldQuestion = state.askedQuestionsThisTurn[idx]
+            val updatedLog = state.askedQuestionsThisTurn.toMutableList().apply {
+                set(idx, oldQuestion.copy(question = replacement.question))
+            }
+            state.copy(
+                drawPile = nextDraw,
+                discardPile = discard,
+                askedQuestionsThisTurn = updatedLog,
+                readoutCheckedPlayerIds = state.readoutCheckedPlayerIds - guesserId,
+                submittedGuesses = emptyMap(),
+                currentGuessInput = "",
+                promptRevision = state.promptRevision + 1
             )
         }
     }
@@ -396,7 +470,8 @@ class ActYourAgeViewModel(
                                 questionQueueIndex = nextIdx,
                                 selectedQuestionCardId = null,
                                 guessQueueIndex = 0,
-                                currentGuessInput = ""
+                                currentGuessInput = "",
+                                promptRevision = state.promptRevision + 1
                             )
                         }
                     } else {
@@ -404,7 +479,8 @@ class ActYourAgeViewModel(
                             phase = ActYourAgePhase.QUESTION_HANDOFF,
                             skippedPlayerIds = nextSkipped,
                             questionQueueIndex = nextIdx,
-                            selectedQuestionCardId = null
+                            selectedQuestionCardId = null,
+                            promptRevision = state.promptRevision + 1
                         )
                     }
                 }
@@ -423,7 +499,8 @@ class ActYourAgeViewModel(
                             skippedPlayerIds = nextSkipped,
                             guessQueueIndex = nextIdx,
                             currentGuessInput = "",
-                            submittedGuesses = updatedGuesses
+                            submittedGuesses = updatedGuesses,
+                            promptRevision = state.promptRevision + 1
                         )
                     } else {
                         finalizeTurnResults(
@@ -751,7 +828,8 @@ class ActYourAgeViewModel(
             currentGuessInput = "",
             submittedGuesses = emptyMap(),
             playersBeforeTurnSnapshot = players,
-            lastTurnResult = null
+            lastTurnResult = null,
+            promptRevision = baseState.promptRevision + 1
         )
     }
 
