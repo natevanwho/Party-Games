@@ -7,6 +7,7 @@ import com.example.data.model.GroupingMode
 import com.example.data.model.GroupingRemainderMode
 import com.example.data.model.GroupingToolState
 import com.example.data.model.ScorecardPlayer
+import com.example.data.model.ScorecardSortMode
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import org.junit.Assert.assertEquals
@@ -42,7 +43,9 @@ class ExampleRobolectricTest {
         "c" to mapOf(0 to 15, 1 to -25)
       ),
       targetScore = 50,
+      targetRounds = 4,
       winMode = ScorecardWinMode.LOWEST_WINS,
+      sortMode = ScorecardSortMode.WINNING,
       fillZerosOnNextRound = true
     )
 

@@ -2,9 +2,11 @@ import { BUILT_IN_PACKS } from "./catalog.js";
 import {
   GROUPING_MODES,
   GROUPING_REMAINDER_MODES,
+  SCORECARD_SORT_MODES,
   SCORECARD_WIN_MODES,
   normalizeGroupingMode,
   normalizeGroupingRemainderMode,
+  normalizeScorecardSortMode,
   normalizeScorecardWinMode
 } from "./logic.js";
 import { DEFAULT_ROOM_RELAY_URL } from "./room-client.js";
@@ -47,7 +49,9 @@ const DEFAULT_PERSISTED = {
     roundCount: 1,
     scores: {},
     targetScore: null,
+    targetRounds: null,
     winMode: SCORECARD_WIN_MODES.HIGHEST,
+    sortMode: SCORECARD_SORT_MODES.MANUAL,
     fillZerosOnNextRound: false
   },
   groupingToolState: {
@@ -235,7 +239,14 @@ function sanitizeScorecardState(raw) {
     typeof raw?.targetScore === "number" && Number.isFinite(raw.targetScore)
       ? Math.trunc(raw.targetScore)
       : null;
+  const targetRounds =
+    typeof raw?.targetRounds === "number" &&
+    Number.isFinite(raw.targetRounds) &&
+    Math.trunc(raw.targetRounds) >= 1
+      ? Math.trunc(raw.targetRounds)
+      : null;
   const winMode = normalizeScorecardWinMode(raw?.winMode);
+  const sortMode = normalizeScorecardSortMode(raw?.sortMode);
   const scores = {};
   if (raw?.scores && typeof raw.scores === "object") {
     for (const [playerId, roundMap] of Object.entries(raw.scores)) {
@@ -253,7 +264,7 @@ function sanitizeScorecardState(raw) {
     }
   }
   const fillZerosOnNextRound = Boolean(raw?.fillZerosOnNextRound);
-  return { players, roundCount, scores, targetScore, winMode, fillZerosOnNextRound };
+  return { players, roundCount, scores, targetScore, targetRounds, winMode, sortMode, fillZerosOnNextRound };
 }
 
 function sanitizeGroupingToolState(raw) {

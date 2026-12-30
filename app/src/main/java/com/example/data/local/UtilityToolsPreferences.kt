@@ -5,6 +5,7 @@ import com.example.data.model.GroupingMode
 import com.example.data.model.GroupingRemainderMode
 import com.example.data.model.GroupingToolState
 import com.example.data.model.ScorecardPlayer
+import com.example.data.model.ScorecardSortMode
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import org.json.JSONArray
@@ -67,7 +68,11 @@ object UtilityToolsPreferences {
         if (state.targetScore != null) {
             obj.put("targetScore", state.targetScore)
         }
+        if (state.targetRounds != null && state.targetRounds >= 1) {
+            obj.put("targetRounds", state.targetRounds)
+        }
         obj.put("winMode", state.winMode.wireValue)
+        obj.put("sortMode", state.sortMode.wireValue)
         obj.put("fillZerosOnNextRound", state.fillZerosOnNextRound)
 
         val scoresObj = JSONObject()
@@ -103,7 +108,13 @@ object UtilityToolsPreferences {
             } else {
                 null
             }
+            val targetRounds = if (obj.has("targetRounds") && !obj.isNull("targetRounds")) {
+                obj.optInt("targetRounds").takeIf { it >= 1 }
+            } else {
+                null
+            }
             val winMode = ScorecardWinMode.fromWire(obj.optString("winMode"))
+            val sortMode = ScorecardSortMode.fromWire(obj.optString("sortMode"))
             val scores = mutableMapOf<String, Map<Int, Int?>>()
             val scoresObj = obj.optJSONObject("scores")
             if (scoresObj != null) {
@@ -129,7 +140,9 @@ object UtilityToolsPreferences {
                 roundCount = roundCount,
                 scores = scores,
                 targetScore = targetScore,
+                targetRounds = targetRounds,
                 winMode = winMode,
+                sortMode = sortMode,
                 fillZerosOnNextRound = fillZerosOnNextRound
             )
         } catch (_: Exception) {

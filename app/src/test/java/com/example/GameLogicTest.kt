@@ -82,7 +82,9 @@ import com.example.data.model.splitHerdMemberFromGroup
 import com.example.data.model.GroupingMode
 import com.example.data.model.GroupingRemainderMode
 import com.example.data.model.GroupingToolState
+import com.example.data.model.ScorecardEndReason
 import com.example.data.model.ScorecardPlayer
+import com.example.data.model.ScorecardSortMode
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import com.example.data.model.advanceScorecardToNextRound
@@ -92,6 +94,7 @@ import com.example.data.model.formatGroupsForSharing
 import com.example.data.model.generateShuffledGroups
 import com.example.data.model.hasUnevenGroupDivision
 import com.example.data.model.parsePlayerNamesList
+import com.example.data.model.parsePositiveIntInput
 import com.example.data.model.parseSignedScoreInput
 import com.example.data.model.validateEmpireFakeNames
 import com.example.data.model.validateWerewolfSetup
@@ -1638,6 +1641,149 @@ class GameLogicTest {
         assertEquals(20, filledNext.scores["a"]?.get(2))
         assertEquals(0, filledNext.scores["b"]?.get(2))
         assertEquals(0, filledNext.scores["c"]?.get(2))
+
+        // Positive int parser for max rounds
+        assertEquals(5, parsePositiveIntInput(" 5 "))
+        assertNull(parsePositiveIntInput("0"))
+        assertNull(parsePositiveIntInput("-2"))
+        assertNull(parsePositiveIntInput("3.5"))
+        assertNull(parsePositiveIntInput(""))
+
+        // Winning vs manual sort order (respects high/low + competition ranks on ties)
+        val unsortedPlayers = listOf(
+            ScorecardPlayer(id = "c", name = "Maya"),
+            ScorecardPlayer(id = "a", name = "Alex"),
+            ScorecardPlayer(id = "b", name = "Sam")
+        )
+        val sortScores = mapOf(
+            "c" to mapOf(0 to -10),
+            "a" to mapOf(0 to 25),
+            "b" to mapOf(0 to 25)
+        )
+        val manualEval = evaluateScorecard(
+            ScorecardState(players = unsortedPlayers, roundCount = 1, scores = sortScores, sortMode = ScorecardSortMode.MANUAL)
+        )
+        assertEquals(listOf("c", "a", "b"), manualEval.summaries.map { it.player.id })
+
+        val winHighEval = evaluateScorecard(
+            ScorecardState(
+                players = unsortedPlayers,
+                roundCount = 1,
+                scores = sortScores,
+                winMode = ScorecardWinMode.HIGHEST_WINS,
+                sortMode = ScorecardSortMode.WINNING
+            )
+        )
+        assertEquals(listOf("a", "b", "c"), winHighEval.summaries.map { it.player.id })
+        assertEquals(listOf(1, 1, 3), winHighEval.summaries.map { it.rank })
+
+        val winLowEval = evaluateScorecard(
+            ScorecardState(
+                players = unsortedPlayers,
+                roundCount = 1,
+                scores = sortScores,
+                winMode = ScorecardWinMode.LOWEST_WINS,
+                sortMode = ScorecardSortMode.WINNING
+            )
+        )
+        assertEquals(listOf("c", "a", "b"), winLowEval.summaries.map { it.player.id })
+        assertEquals(listOf(1, 2, 2), winLowEval.summaries.map { it.rank })
+
+        // Round limit only: ends when all players complete targetRounds or roundCount > targetRounds
+        val roundsPartial = evaluateScorecard(
+            ScorecardState(
+                players = players,
+                roundCount = 2,
+                scores = mapOf(
+                    "a" to mapOf(0 to 10, 1 to 15),
+                    "b" to mapOf(0 to 12, 1 to 8),
+                    "c" to mapOf(0 to 20)
+                ),
+                targetRounds = 2,
+                winMode = ScorecardWinMode.HIGHEST_WINS
+            )
+        )
+        assertFalse(roundsPartial.gameOver)
+        assertEquals(ScorecardEndReason.NONE, roundsPartial.endReason)
+
+        val roundsComplete = evaluateScorecard(
+            ScorecardState(
+                players = players,
+                roundCount = 2,
+                scores = mapOf(
+                    "a" to mapOf(0 to 10, 1 to 15), // 25
+                    "b" to mapOf(0 to 12, 1 to 8),  // 20
+                    "c" to mapOf(0 to 20, 1 to 10)  // 30
+                ),
+                targetRounds = 2,
+                winMode = ScorecardWinMode.HIGHEST_WINS
+            )
+        )
+        assertTrue(roundsComplete.gameOver)
+        assertEquals(ScorecardEndReason.ROUND_LIMIT, roundsComplete.endReason)
+        assertEquals(listOf("c"), roundsComplete.winners.map { it.player.id })
+
+        val roundsAdvancedPast = evaluateScorecard(
+            ScorecardState(
+                players = players,
+                roundCount = 3,
+                scores = mapOf("a" to mapOf(0 to 10)),
+                targetRounds = 2,
+                winMode = ScorecardWinMode.HIGHEST_WINS
+            )
+        )
+        assertTrue(roundsAdvancedPast.gameOver)
+        assertEquals(ScorecardEndReason.ROUND_LIMIT, roundsAdvancedPast.endReason)
+
+        // Combination of both targetScore and targetRounds: ends when either is hit (or BOTH simultaneously)
+        val comboScoreFirst = evaluateScorecard(
+            ScorecardState(
+                players = players,
+                roundCount = 1,
+                scores = mapOf("a" to mapOf(0 to 60), "b" to mapOf(0 to 10), "c" to mapOf(0 to 5)),
+                targetScore = 50,
+                targetRounds = 5,
+                winMode = ScorecardWinMode.HIGHEST_WINS
+            )
+        )
+        assertTrue(comboScoreFirst.gameOver)
+        assertEquals(ScorecardEndReason.SCORE_TARGET, comboScoreFirst.endReason)
+
+        val comboRoundsFirst = evaluateScorecard(
+            ScorecardState(
+                players = players,
+                roundCount = 2,
+                scores = mapOf(
+                    "a" to mapOf(0 to 5, 1 to 5),
+                    "b" to mapOf(0 to 2, 1 to 3),
+                    "c" to mapOf(0 to 4, 1 to 4)
+                ),
+                targetScore = 50,
+                targetRounds = 2,
+                winMode = ScorecardWinMode.LOWEST_WINS
+            )
+        )
+        assertTrue(comboRoundsFirst.gameOver)
+        assertEquals(ScorecardEndReason.ROUND_LIMIT, comboRoundsFirst.endReason)
+        assertEquals(listOf("b"), comboRoundsFirst.winners.map { it.player.id })
+
+        val comboBoth = evaluateScorecard(
+            ScorecardState(
+                players = players,
+                roundCount = 2,
+                scores = mapOf(
+                    "a" to mapOf(0 to 30, 1 to 25),
+                    "b" to mapOf(0 to 10, 1 to 10),
+                    "c" to mapOf(0 to 5, 1 to 15)
+                ),
+                targetScore = 50,
+                targetRounds = 2,
+                winMode = ScorecardWinMode.HIGHEST_WINS
+            )
+        )
+        assertTrue(comboBoth.gameOver)
+        assertEquals(ScorecardEndReason.SCORE_AND_ROUNDS, comboBoth.endReason)
+        assertEquals(listOf("a"), comboBoth.winners.map { it.player.id })
     }
 
     @Test

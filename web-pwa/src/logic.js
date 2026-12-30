@@ -2077,10 +2077,28 @@ export const SCORECARD_WIN_MODES = {
   LOWEST: "lowest"
 };
 
+export const SCORECARD_SORT_MODES = {
+  MANUAL: "manual",
+  WINNING: "winning"
+};
+
+export const SCORECARD_END_REASONS = {
+  NONE: "none",
+  SCORE: "score",
+  ROUNDS: "rounds",
+  BOTH: "both"
+};
+
 export function normalizeScorecardWinMode(raw) {
   return String(raw ?? "").trim().toLowerCase() === SCORECARD_WIN_MODES.LOWEST
     ? SCORECARD_WIN_MODES.LOWEST
     : SCORECARD_WIN_MODES.HIGHEST;
+}
+
+export function normalizeScorecardSortMode(raw) {
+  return String(raw ?? "").trim().toLowerCase() === SCORECARD_SORT_MODES.WINNING
+    ? SCORECARD_SORT_MODES.WINNING
+    : SCORECARD_SORT_MODES.MANUAL;
 }
 
 export function parseSignedScoreInput(raw) {
@@ -2089,6 +2107,13 @@ export function parseSignedScoreInput(raw) {
   if (!/^[+-]?\d+$/.test(cleaned)) return null;
   const parsed = Number.parseInt(cleaned, 10);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+export function parsePositiveIntInput(raw) {
+  const cleaned = String(raw ?? "").trim();
+  if (!cleaned || !/^\+?\d+$/.test(cleaned)) return null;
+  const parsed = Number.parseInt(cleaned, 10);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : null;
 }
 
 export function parsePlayerNamesList(raw) {
@@ -2106,13 +2131,28 @@ export function evaluateScorecard(scorecardState) {
     typeof scorecardState?.targetScore === "number" && Number.isFinite(scorecardState.targetScore)
       ? Math.trunc(scorecardState.targetScore)
       : null;
+  const targetRounds =
+    typeof scorecardState?.targetRounds === "number" &&
+    Number.isFinite(scorecardState.targetRounds) &&
+    Math.trunc(scorecardState.targetRounds) >= 1
+      ? Math.trunc(scorecardState.targetRounds)
+      : null;
   const winMode = normalizeScorecardWinMode(scorecardState?.winMode);
+  const sortMode = normalizeScorecardSortMode(scorecardState?.sortMode);
 
   if (players.length === 0) {
-    return { summaries: [], gameOver: false, leaders: [], winners: [] };
+    return {
+      summaries: [],
+      gameOver: false,
+      leaders: [],
+      winners: [],
+      endReason: SCORECARD_END_REASONS.NONE,
+      hitScoreTarget: false,
+      hitRoundsTarget: false
+    };
   }
 
-  const rawTotals = players.map((player) => {
+  const rawTotals = players.map((player, manualIndex) => {
     const playerRounds = scores[player.id] && typeof scores[player.id] === "object" ? scores[player.id] : {};
     let total = 0;
     let enteredRounds = 0;
@@ -2123,11 +2163,24 @@ export function evaluateScorecard(scorecardState) {
         enteredRounds += 1;
       }
     }
-    return { player, total, enteredRounds };
+    return { player, manualIndex, total, enteredRounds };
   });
 
   const anyEntered = rawTotals.some((entry) => entry.enteredRounds > 0);
-  const anyHitTarget = targetScore !== null && anyEntered && rawTotals.some((entry) => entry.total >= targetScore);
+  const hitScoreTarget = targetScore !== null && anyEntered && rawTotals.some((entry) => entry.total >= targetScore);
+  const hitRoundsTarget =
+    targetRounds !== null &&
+    anyEntered &&
+    (rawTotals.every((entry) => entry.enteredRounds >= targetRounds) || roundCount > targetRounds);
+  const gameOver = hitScoreTarget || hitRoundsTarget;
+  const endReason =
+    hitScoreTarget && hitRoundsTarget
+      ? SCORECARD_END_REASONS.BOTH
+      : hitScoreTarget
+        ? SCORECARD_END_REASONS.SCORE
+        : hitRoundsTarget
+          ? SCORECARD_END_REASONS.ROUNDS
+          : SCORECARD_END_REASONS.NONE;
 
   let bestTotal = null;
   if (anyEntered) {
@@ -2137,23 +2190,50 @@ export function evaluateScorecard(scorecardState) {
         : Math.max(...rawTotals.map((entry) => entry.total));
   }
 
-  const summaries = rawTotals.map((entry) => {
-    const hitTarget = targetScore !== null && anyEntered && entry.total >= targetScore;
-    const isLeader = bestTotal !== null && entry.total === bestTotal;
-    const isWinner = anyHitTarget && isLeader;
+  const sortedByWinning = anyEntered
+    ? [...rawTotals].sort((a, b) => {
+        const scoreCmp =
+          winMode === SCORECARD_WIN_MODES.LOWEST ? a.total - b.total : b.total - a.total;
+        return scoreCmp !== 0 ? scoreCmp : a.manualIndex - b.manualIndex;
+      })
+    : rawTotals;
+
+  const rankByPlayerId = new Map();
+  if (anyEntered) {
+    let currentRank = 1;
+    sortedByWinning.forEach((entry, idx) => {
+      if (idx > 0 && entry.total !== sortedByWinning[idx - 1].total) {
+        currentRank = idx + 1;
+      }
+      rankByPlayerId.set(entry.player.id, currentRank);
+    });
+  }
+
+  const orderedEntries = sortMode === SCORECARD_SORT_MODES.WINNING && anyEntered ? sortedByWinning : rawTotals;
+
+  const summaries = orderedEntries.map(({ player, total, enteredRounds }) => {
+    const hitTarget = targetScore !== null && anyEntered && total >= targetScore;
+    const isLeader = bestTotal !== null && total === bestTotal;
+    const isWinner = gameOver && isLeader;
     return {
-      ...entry,
+      player,
+      total,
+      enteredRounds,
       hitTarget,
       isLeader,
-      isWinner
+      isWinner,
+      rank: rankByPlayerId.get(player.id) ?? null
     };
   });
 
   return {
     summaries,
-    gameOver: anyHitTarget,
+    gameOver,
     leaders: summaries.filter((s) => s.isLeader),
-    winners: summaries.filter((s) => s.isWinner)
+    winners: summaries.filter((s) => s.isWinner),
+    endReason,
+    hitScoreTarget,
+    hitRoundsTarget
   };
 }
 

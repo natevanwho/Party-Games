@@ -103,11 +103,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.minimumInteractiveComponentSize
 import kotlinx.coroutines.delay
+import com.example.data.model.ScorecardEndReason
 import com.example.data.model.ScorecardPlayer
+import com.example.data.model.ScorecardSortMode
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import com.example.data.model.evaluateScorecard
 import com.example.data.model.parsePlayerNamesList
+import com.example.data.model.parsePositiveIntInput
 import com.example.data.model.parseSignedScoreInput
 import com.example.ui.components.PastelCard
 import com.example.ui.components.PastelPill
@@ -118,9 +121,13 @@ import com.example.ui.theme.OnButtercreamContainer
 import kotlinx.coroutines.launch
 
 private data class EditingCell(
-    val playerIndex: Int,
+    val playerOrderIds: List<String>,
+    val orderIndex: Int,
     val roundIndex: Int
-)
+) {
+    val activePlayerId: String?
+        get() = playerOrderIds.getOrNull(orderIndex)
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -134,7 +141,10 @@ fun ScorecardScreen(
     onMovePlayer: (Int, Int) -> Unit,
     onSetTargetScoreFromText: (String) -> Unit,
     onClearTargetScore: () -> Unit,
+    onSetTargetRoundsFromText: (String) -> Unit,
+    onClearTargetRounds: () -> Unit,
     onSetWinMode: (ScorecardWinMode) -> Unit,
+    onSetSortMode: (ScorecardSortMode) -> Unit,
     onSetFillZerosOnNextRound: (Boolean) -> Unit,
     onNextRound: () -> Pair<Int, Int>,
     onRemoveLastRound: () -> Unit,
@@ -153,12 +163,22 @@ fun ScorecardScreen(
     var targetInput by remember {
         mutableStateOf(state.targetScore?.toString() ?: "")
     }
+    var targetRoundsInput by remember {
+        mutableStateOf(state.targetRounds?.toString() ?: "")
+    }
     LaunchedEffect(state.targetScore) {
         if (parseSignedScoreInput(targetInput) != state.targetScore) {
             targetInput = state.targetScore?.toString() ?: ""
         }
     }
-    var rulesExpanded by remember { mutableStateOf(state.players.isEmpty() || state.targetScore != null) }
+    LaunchedEffect(state.targetRounds) {
+        if (parsePositiveIntInput(targetRoundsInput) != state.targetRounds) {
+            targetRoundsInput = state.targetRounds?.toString() ?: ""
+        }
+    }
+    var rulesExpanded by remember {
+        mutableStateOf(state.players.isEmpty() || state.targetScore != null || state.targetRounds != null)
+    }
     var editingCell by remember { mutableStateOf<EditingCell?>(null) }
     var editingPlayer by remember { mutableStateOf<ScorecardPlayer?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
@@ -285,10 +305,18 @@ fun ScorecardScreen(
                                         color = winnerFg
                                     )
                                     val winScore = evaluation.winners.first().total
-                                    val subtitle = if (state.winMode == ScorecardWinMode.LOWEST_WINS) {
-                                        "Target ${state.targetScore} reached — lowest total wins ($winScore)"
-                                    } else {
-                                        "Reached target ${state.targetScore} with $winScore pts"
+                                    val isLowest = state.winMode == ScorecardWinMode.LOWEST_WINS
+                                    val roundWord = if (state.targetRounds == 1) "round" else "rounds"
+                                    val subtitle = when (evaluation.endReason) {
+                                        ScorecardEndReason.SCORE_AND_ROUNDS ->
+                                            "Target ${state.targetScore} & ${state.targetRounds} $roundWord reached — ${if (isLowest) "lowest" else "highest"} total wins ($winScore${if (isLowest) "" else " pts"})"
+                                        ScorecardEndReason.ROUND_LIMIT ->
+                                            "Completed ${state.targetRounds} $roundWord — ${if (isLowest) "lowest" else "highest"} total wins ($winScore${if (isLowest) "" else " pts"})"
+                                        else -> if (isLowest) {
+                                            "Target ${state.targetScore} reached — lowest total wins ($winScore)"
+                                        } else {
+                                            "Reached target ${state.targetScore} with $winScore pts"
+                                        }
                                     }
                                     Text(
                                         text = subtitle,
@@ -330,13 +358,20 @@ fun ScorecardScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                val targetText = if (state.targetScore != null) {
-                                    "Target: ${state.targetScore}"
-                                } else {
-                                    "No target"
+                                val summaryParts = buildList {
+                                    add(state.winMode.label)
+                                    if (state.targetScore != null) {
+                                        add("Target: ${state.targetScore}")
+                                    }
+                                    if (state.targetRounds != null) {
+                                        add("R${state.roundCount}/${state.targetRounds}")
+                                    }
+                                    if (state.targetScore == null && state.targetRounds == null) {
+                                        add("No limit")
+                                    }
                                 }
                                 Text(
-                                    text = "${state.winMode.label} · $targetText",
+                                    text = summaryParts.joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -389,7 +424,7 @@ fun ScorecardScreen(
                                                 onSetTargetScoreFromText(raw)
                                             }
                                         },
-                                        label = { Text("Target score (optional)") },
+                                        label = { Text("Target pts") },
                                         placeholder = { Text("e.g. 100") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(
@@ -416,14 +451,67 @@ fun ScorecardScreen(
                                             .weight(1f)
                                             .testTag("scorecard_target_input")
                                     )
+
+                                    OutlinedTextField(
+                                        value = targetRoundsInput,
+                                        onValueChange = { raw ->
+                                            val digitsOnly = raw.filter { it.isDigit() }
+                                            targetRoundsInput = digitsOnly
+                                            if (digitsOnly.isBlank()) {
+                                                onClearTargetRounds()
+                                            } else if (parsePositiveIntInput(digitsOnly) != null) {
+                                                onSetTargetRoundsFromText(digitsOnly)
+                                            }
+                                        },
+                                        label = { Text("Max rounds") },
+                                        placeholder = { Text("e.g. 5") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Number,
+                                            imeAction = ImeAction.Done
+                                        ),
+                                        trailingIcon = {
+                                            if (targetRoundsInput.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = {
+                                                        targetRoundsInput = ""
+                                                        onClearTargetRounds()
+                                                    },
+                                                    modifier = Modifier.testTag("scorecard_clear_target_rounds_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = "Clear round limit"
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("scorecard_target_rounds_input")
+                                    )
                                 }
 
+                                val ruleExplanation = when {
+                                    state.targetScore != null && state.targetRounds != null ->
+                                        if (state.winMode == ScorecardWinMode.LOWEST_WINS) {
+                                            "Game ends as soon as anyone reaches ${state.targetScore} pts or ${state.targetRounds} rounds finish — lowest total wins."
+                                        } else {
+                                            "Game ends as soon as anyone reaches ${state.targetScore} pts or ${state.targetRounds} rounds finish — highest total wins."
+                                        }
+                                    state.targetRounds != null ->
+                                        if (state.winMode == ScorecardWinMode.LOWEST_WINS) {
+                                            "Game ends after ${state.targetRounds} rounds and crowns the lowest total."
+                                        } else {
+                                            "Game ends after ${state.targetRounds} rounds and crowns the highest total."
+                                        }
+                                    state.winMode == ScorecardWinMode.LOWEST_WINS ->
+                                        "Optional: set target pts, max rounds, or both. Reaching either ends the game and lowest total wins (great for Hearts, Uno, or Rummy)."
+                                    else ->
+                                        "Optional: set target pts, max rounds, or both. Reaching either ends the game and highest total wins."
+                                }
                                 Text(
-                                    text = if (state.winMode == ScorecardWinMode.LOWEST_WINS) {
-                                        "If a target is set, reaching or passing it ends the game and crowns the lowest total (great for Hearts, Uno, or Rummy)."
-                                    } else {
-                                        "If a target is set, the first player(s) to reach or pass it win."
-                                    },
+                                    text = ruleExplanation,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -583,6 +671,44 @@ fun ScorecardScreen(
                         }
                     }
                 } else {
+                    if (state.players.size > 1) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SingleChoiceSegmentedButtonRow(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    ScorecardSortMode.entries.forEachIndexed { index, mode ->
+                                        SegmentedButton(
+                                            selected = state.sortMode == mode,
+                                            onClick = { onSetSortMode(mode) },
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = ScorecardSortMode.entries.size
+                                            ),
+                                            modifier = Modifier.testTag("scorecard_sort_mode_${mode.wireValue}")
+                                        ) {
+                                            Text(
+                                                text = if (mode == ScorecardSortMode.WINNING) "Winning" else "Manual",
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                if (state.sortMode == ScorecardSortMode.WINNING) {
+                                    PastelPill(
+                                        text = if (state.winMode == ScorecardWinMode.LOWEST_WINS) "Low → High" else "High → Low",
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         val haptics = LocalHapticFeedback.current
                         val density = LocalDensity.current
@@ -592,8 +718,9 @@ fun ScorecardScreen(
                         val rowHeights = remember { mutableStateMapOf<String, Int>() }
                         val latestSummaries by rememberUpdatedState(evaluation.summaries)
                         val latestOnMovePlayer by rememberUpdatedState(onMovePlayer)
-                        val canReorder = evaluation.summaries.size > 1
-                        val playerColWidth = if (canReorder) 142.dp else 118.dp
+                        val isWinningSort = state.sortMode == ScorecardSortMode.WINNING
+                        val canReorder = !isWinningSort && evaluation.summaries.size > 1
+                        val playerColWidth = if (canReorder || isWinningSort) 146.dp else 118.dp
 
                         PastelCard(
                             containerColor = MaterialTheme.colorScheme.surface,
@@ -759,6 +886,27 @@ fun ScorecardScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
+                                        } else if (isWinningSort && summary.rank != null) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .width(32.dp)
+                                                    .padding(start = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "#${summary.rank}",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (summary.isWinner || summary.isLeader) {
+                                                        if (summary.isWinner) winnerFg else MaterialTheme.colorScheme.secondary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
 
                                         Row(
@@ -767,7 +915,7 @@ fun ScorecardScreen(
                                                 .heightIn(min = 52.dp)
                                                 .clickable { editingPlayer = player }
                                                 .padding(
-                                                    start = if (canReorder) 2.dp else 10.dp,
+                                                    start = if (canReorder || (isWinningSort && summary.rank != null)) 2.dp else 10.dp,
                                                     end = 8.dp,
                                                     top = 8.dp,
                                                     bottom = 8.dp
@@ -820,7 +968,11 @@ fun ScorecardScreen(
                                                     .width(64.dp)
                                                     .heightIn(min = 52.dp)
                                                     .clickable {
-                                                        editingCell = EditingCell(playerIdx, r)
+                                                        editingCell = EditingCell(
+                                                            playerOrderIds = evaluation.summaries.map { it.player.id },
+                                                            orderIndex = playerIdx,
+                                                            roundIndex = r
+                                                        )
                                                     }
                                                     .padding(horizontal = 4.dp, vertical = 8.dp)
                                                     .testTag("scorecard_cell_${playerIdx}_${r}"),
@@ -897,8 +1049,14 @@ fun ScorecardScreen(
 
                     // Tip + Round Controls
                     item {
+                        val tipText = if (state.sortMode == ScorecardSortMode.WINNING) {
+                            val dir = if (state.winMode == ScorecardWinMode.LOWEST_WINS) "lowest first" else "highest first"
+                            "Sorted by winning order ($dir). Switch to Manual to drag players."
+                        } else {
+                            "Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores."
+                        }
                         Text(
-                            text = "Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores.",
+                            text = tipText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp)
@@ -985,12 +1143,17 @@ fun ScorecardScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (state.fillZerosOnNextRound && blanksInCurrentRound > 0) {
-                                        "Next Round (Fill $blanksInCurrentRound with 0)"
-                                    } else if (state.fillZerosOnNextRound) {
-                                        "Next Round (R${state.roundCount + 1})"
-                                    } else {
-                                        "Add Round ${state.roundCount + 1}"
+                                    text = when {
+                                        state.fillZerosOnNextRound && blanksInCurrentRound > 0 ->
+                                            "Next Round (Fill $blanksInCurrentRound with 0)"
+                                        state.targetRounds != null && state.roundCount >= state.targetRounds ->
+                                            "Add Round ${state.roundCount + 1} (Extra)"
+                                        state.targetRounds != null ->
+                                            "Next Round (R${state.roundCount + 1}/${state.targetRounds})"
+                                        state.fillZerosOnNextRound ->
+                                            "Next Round (R${state.roundCount + 1})"
+                                        else ->
+                                            "Add Round ${state.roundCount + 1}"
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1023,25 +1186,26 @@ fun ScorecardScreen(
 
     // Score Entry Dialog
     val activeCell = editingCell
-    if (activeCell != null && activeCell.playerIndex in state.players.indices) {
-        val player = state.players[activeCell.playerIndex]
-        val existingScore = state.scores[player.id]?.get(activeCell.roundIndex)
-        val hasNextPlayer = activeCell.playerIndex < state.players.lastIndex
+    val activePlayerId = activeCell?.activePlayerId
+    val activePlayer = activePlayerId?.let { id -> state.players.firstOrNull { it.id == id } }
+    if (activeCell != null && activePlayer != null) {
+        val existingScore = state.scores[activePlayer.id]?.get(activeCell.roundIndex)
+        val hasNextPlayer = activeCell.orderIndex < activeCell.playerOrderIds.lastIndex
 
         ScoreEntryDialog(
-            playerName = player.name,
+            playerName = activePlayer.name,
             roundNumber = activeCell.roundIndex + 1,
             initialScore = existingScore,
             hasNextPlayer = hasNextPlayer,
             onDismiss = { editingCell = null },
             onClear = {
-                onSetScore(player.id, activeCell.roundIndex, null)
+                onSetScore(activePlayer.id, activeCell.roundIndex, null)
                 editingCell = null
             },
             onSave = { parsed, goNext ->
-                onSetScore(player.id, activeCell.roundIndex, parsed)
+                onSetScore(activePlayer.id, activeCell.roundIndex, parsed)
                 editingCell = if (goNext && hasNextPlayer) {
-                    EditingCell(activeCell.playerIndex + 1, activeCell.roundIndex)
+                    activeCell.copy(orderIndex = activeCell.orderIndex + 1)
                 } else {
                     null
                 }

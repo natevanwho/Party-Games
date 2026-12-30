@@ -1,5 +1,7 @@
 import { svg } from "../icons.js";
 import {
+  SCORECARD_END_REASONS,
+  SCORECARD_SORT_MODES,
   SCORECARD_WIN_MODES,
   evaluateScorecard,
   parsePlayerNamesList,
@@ -98,9 +100,20 @@ export function renderScorecardScreen(state) {
     roundCount: 1,
     scores: {},
     targetScore: null,
-    winMode: SCORECARD_WIN_MODES.HIGHEST
+    targetRounds: null,
+    winMode: SCORECARD_WIN_MODES.HIGHEST,
+    sortMode: SCORECARD_SORT_MODES.MANUAL
   };
-  const ui = state.scorecardUi || { playerInput: "", rulesExpanded: sc.players.length === 0 || sc.targetScore !== null };
+  const sortMode = sc.sortMode === SCORECARD_SORT_MODES.WINNING ? SCORECARD_SORT_MODES.WINNING : SCORECARD_SORT_MODES.MANUAL;
+  const isWinningSort = sortMode === SCORECARD_SORT_MODES.WINNING;
+  const targetRounds =
+    typeof sc.targetRounds === "number" && Number.isFinite(sc.targetRounds) && sc.targetRounds >= 1
+      ? Math.trunc(sc.targetRounds)
+      : null;
+  const ui = state.scorecardUi || {
+    playerInput: "",
+    rulesExpanded: sc.players.length === 0 || sc.targetScore !== null || targetRounds !== null
+  };
   const evaluation = evaluateScorecard(sc);
   const recentPlayers = state.persisted.recentPlayers || [];
   const existingLower = new Set(sc.players.map((p) => p.name.trim().toLowerCase()));
@@ -120,7 +133,7 @@ export function renderScorecardScreen(state) {
             <button
               type="button"
               class="sc-cell-btn"
-              data-sc-cell="${playerIdx}:${r}"
+              data-sc-cell="${escapeHtml(player.id)}:${r}"
               aria-label="${escapeHtml(player.name)} Round ${r + 1} score ${val === null ? "empty" : val}"
             >
               <span class="sc-cell-pill ${pillCls}">${val === null ? "—" : val}</span>
@@ -137,7 +150,13 @@ export function renderScorecardScreen(state) {
             ? "negative"
             : "";
 
-      const canReorder = evaluation.summaries.length > 1;
+      const canReorder = !isWinningSort && evaluation.summaries.length > 1;
+      const showRank = isWinningSort && typeof summary.rank === "number";
+      const rankColor = summary.isWinner
+        ? "inherit"
+        : summary.isLeader
+          ? "var(--secondary)"
+          : "var(--muted)";
       return `
         <tr data-sc-row="${playerIdx}">
           <td class="sc-sticky-left">
@@ -145,14 +164,16 @@ export function renderScorecardScreen(state) {
               ${
                 canReorder
                   ? `<button type="button" class="sc-drag-handle" data-sc-drag-handle="${playerIdx}" aria-label="Drag to reorder ${escapeHtml(player.name)}">${svg.dragHandle}</button>`
-                  : ""
+                  : showRank
+                    ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:30px; flex-shrink:0; font-size:12px; font-weight:800; font-variant-numeric:tabular-nums; color:${rankColor};">#${summary.rank}</span>`
+                    : ""
               }
               <button
                 type="button"
                 class="sc-player-btn"
                 data-sc-edit-player="${escapeHtml(player.id)}"
                 aria-label="Edit player ${escapeHtml(player.name)}"
-                style="${canReorder ? "" : "padding-left:10px;"}"
+                style="${canReorder || showRank ? "" : "padding-left:10px;"}"
               >
                 ${summary.isWinner || summary.isLeader ? `<span style="display:inline-flex; flex-shrink:0; color:${summary.isWinner ? "inherit" : "var(--secondary)"};">${svg.trophy.replace('width="26" height="26"', 'width="15" height="15"')}</span>` : ""}
                 <span class="sc-player-name">${escapeHtml(player.name)}</span>
@@ -168,8 +189,39 @@ export function renderScorecardScreen(state) {
     .join("");
 
   const winnerNames = evaluation.winners.map((w) => w.player.name).join(" & ");
-  const targetSummary = sc.targetScore !== null ? `Target: ${sc.targetScore}` : "No target";
-  const modeLabel = sc.winMode === SCORECARD_WIN_MODES.LOWEST ? "Lowest wins" : "Highest wins";
+  const isLowest = sc.winMode === SCORECARD_WIN_MODES.LOWEST;
+  const modeLabel = isLowest ? "Lowest wins" : "Highest wins";
+  const roundWord = targetRounds === 1 ? "round" : "rounds";
+  const summaryParts = [modeLabel];
+  if (sc.targetScore !== null) summaryParts.push(`Target: ${sc.targetScore}`);
+  if (targetRounds !== null) summaryParts.push(`R${sc.roundCount}/${targetRounds}`);
+  if (sc.targetScore === null && targetRounds === null) summaryParts.push("No limit");
+  const rulesSummaryText = summaryParts.join(" · ");
+
+  const winnerSubtitle = (() => {
+    const winScore = evaluation.winners[0]?.total ?? 0;
+    if (evaluation.endReason === SCORECARD_END_REASONS.BOTH) {
+      return `Target ${sc.targetScore} & ${targetRounds} ${roundWord} reached — ${isLowest ? "lowest" : "highest"} total wins (${winScore}${isLowest ? "" : " pts"})`;
+    }
+    if (evaluation.endReason === SCORECARD_END_REASONS.ROUNDS) {
+      return `Completed ${targetRounds} ${roundWord} — ${isLowest ? "lowest" : "highest"} total wins (${winScore}${isLowest ? "" : " pts"})`;
+    }
+    return isLowest
+      ? `Target ${sc.targetScore} reached — lowest total wins (${winScore})`
+      : `Reached target ${sc.targetScore} with ${winScore} pts`;
+  })();
+
+  const ruleExplanation = (() => {
+    if (sc.targetScore !== null && targetRounds !== null) {
+      return `Game ends as soon as anyone reaches ${sc.targetScore} pts or ${targetRounds} ${roundWord} finish — ${isLowest ? "lowest" : "highest"} total wins.`;
+    }
+    if (targetRounds !== null) {
+      return `Game ends after ${targetRounds} ${roundWord} and crowns the ${isLowest ? "lowest" : "highest"} total.`;
+    }
+    return isLowest
+      ? "Optional: set target pts, max rounds, or both. Reaching either ends the game and lowest total wins (great for Hearts, Uno, or Rummy)."
+      : "Optional: set target pts, max rounds, or both. Reaching either ends the game and highest total wins.";
+  })();
 
   return `
     <div class="screen-frame">
@@ -197,13 +249,7 @@ export function renderScorecardScreen(state) {
                 <div style="font-size:17px; font-weight:800;">
                   ${evaluation.winners.length > 1 ? `Tie for Winner: ${escapeHtml(winnerNames)}!` : `Winner: ${escapeHtml(winnerNames)}!`}
                 </div>
-                <div style="font-size:13px; opacity:0.88;">
-                  ${
-                    sc.winMode === SCORECARD_WIN_MODES.LOWEST
-                      ? `Target ${sc.targetScore} reached — lowest total wins (${evaluation.winners[0].total})`
-                      : `Reached target ${sc.targetScore} with ${evaluation.winners[0].total} pts`
-                  }
-                </div>
+                <div style="font-size:13px; opacity:0.88;">${escapeHtml(winnerSubtitle)}</div>
               </div>
             </div>
           </div>
@@ -222,7 +268,7 @@ export function renderScorecardScreen(state) {
               <span style="display:inline-flex; color:var(--secondary);">${svg.tune}</span>
               <div>
                 <div style="font-weight:750; font-size:15px;">Target &amp; Win Rule</div>
-                <div class="muted-text" id="sc-target-summary">${escapeHtml(modeLabel)} · ${escapeHtml(targetSummary)}</div>
+                <div class="muted-text" id="sc-target-summary">${escapeHtml(rulesSummaryText)}</div>
               </div>
             </div>
             <span style="display:inline-flex; color:var(--muted);">${ui.rulesExpanded ? svg.expandLess : svg.expandMore}</span>
@@ -237,28 +283,50 @@ export function renderScorecardScreen(state) {
                 <button type="button" class="seg-btn ${sc.winMode === SCORECARD_WIN_MODES.HIGHEST ? "active" : ""}" data-sc-win-mode="highest">Highest wins</button>
                 <button type="button" class="seg-btn ${sc.winMode === SCORECARD_WIN_MODES.LOWEST ? "active" : ""}" data-sc-win-mode="lowest">Lowest wins</button>
               </div>
-              <div class="row-gap">
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  class="text-input"
-                  id="sc-target-input"
-                  placeholder="Optional target score (e.g. 100)"
-                  value="${sc.targetScore !== null ? escapeHtml(sc.targetScore) : ""}"
-                />
-                <button
-                  type="button"
-                  class="btn btn-outline btn-sm"
-                  id="sc-clear-target-btn"
-                  style="${sc.targetScore !== null ? "" : "display:none;"}"
-                >Clear</button>
+              <div class="row-gap" style="align-items:stretch;">
+                <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;">
+                  <label for="sc-target-input" class="muted-text" style="font-size:12px; font-weight:700;">Target pts</label>
+                  <div class="row-gap" style="gap:6px;">
+                    <input
+                      type="text"
+                      inputmode="numeric"
+                      class="text-input"
+                      id="sc-target-input"
+                      placeholder="e.g. 100"
+                      value="${sc.targetScore !== null ? escapeHtml(sc.targetScore) : ""}"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-sm"
+                      id="sc-clear-target-btn"
+                      aria-label="Clear target score"
+                      style="min-width:40px; padding:0 10px; ${sc.targetScore !== null ? "" : "display:none;"}"
+                    >×</button>
+                  </div>
+                </div>
+                <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;">
+                  <label for="sc-target-rounds-input" class="muted-text" style="font-size:12px; font-weight:700;">Max rounds</label>
+                  <div class="row-gap" style="gap:6px;">
+                    <input
+                      type="text"
+                      inputmode="numeric"
+                      class="text-input"
+                      id="sc-target-rounds-input"
+                      placeholder="e.g. 5"
+                      value="${targetRounds !== null ? escapeHtml(targetRounds) : ""}"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-sm"
+                      id="sc-clear-target-rounds-btn"
+                      aria-label="Clear round limit"
+                      style="min-width:40px; padding:0 10px; ${targetRounds !== null ? "" : "display:none;"}"
+                    >×</button>
+                  </div>
+                </div>
               </div>
-              <div class="muted-text" style="font-size:12px;">
-                ${
-                  sc.winMode === SCORECARD_WIN_MODES.LOWEST
-                    ? "If a target is set, reaching or passing it ends the game and crowns the lowest total (great for Hearts, Uno, or Rummy)."
-                    : "If a target is set, the first player(s) to reach or pass it win."
-                }
+              <div class="muted-text" id="sc-rule-explanation" style="font-size:12px;">
+                ${escapeHtml(ruleExplanation)}
               </div>
             </div>
           `
@@ -302,6 +370,23 @@ export function renderScorecardScreen(state) {
           </div>
         `
             : `
+          ${
+            sc.players.length > 1
+              ? `
+            <div class="row-gap" style="align-items:center;">
+              <div class="seg-row" style="flex:1;">
+                <button type="button" class="seg-btn ${!isWinningSort ? "active" : ""}" data-sc-sort-mode="manual">Manual order</button>
+                <button type="button" class="seg-btn ${isWinningSort ? "active" : ""}" data-sc-sort-mode="winning">Winning order</button>
+              </div>
+              ${
+                isWinningSort
+                  ? `<span class="pill secondary" style="flex-shrink:0;">${isLowest ? "Low → High" : "High → Low"}</span>`
+                  : ""
+              }
+            </div>
+          `
+              : ""
+          }
           <div class="sc-table-wrap" id="sc-table-wrap">
             <table class="sc-table">
               <thead>
@@ -318,7 +403,11 @@ export function renderScorecardScreen(state) {
           </div>
 
           <div class="muted-text" style="font-size:12px; padding:0 4px;">
-            Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores.
+            ${
+              isWinningSort
+                ? `Sorted by winning order (${isLowest ? "lowest first" : "highest first"}). Switch to Manual order to drag players.`
+                : "Drag the grip handle to match your circle order. Tap a name to rename or remove, or tap any round cell for scores."
+            }
           </div>
 
           ${(() => {
@@ -330,9 +419,13 @@ export function renderScorecardScreen(state) {
             const nextBtnLabel =
               fillZeros && blanksInCurrent > 0
                 ? `Next Round (Fill ${blanksInCurrent} with 0)`
-                : fillZeros
-                  ? `Next Round (R${sc.roundCount + 1})`
-                  : `Add Round ${sc.roundCount + 1}`;
+                : targetRounds !== null && sc.roundCount >= targetRounds
+                  ? `Add Round ${sc.roundCount + 1} (Extra)`
+                  : targetRounds !== null
+                    ? `Next Round (R${sc.roundCount + 1}/${targetRounds})`
+                    : fillZeros
+                      ? `Next Round (R${sc.roundCount + 1})`
+                      : `Add Round ${sc.roundCount + 1}`;
             return `
               <label class="card low row-between" for="sc-fill-zeros-toggle" style="padding:10px 14px; cursor:pointer; gap:12px;">
                 <div style="flex:1; min-width:0;">
@@ -366,13 +459,16 @@ export function renderScorecardScreen(state) {
   `;
 }
 
-function openScoreEntryModal(state, actions, initialPlayerIdx, roundIdx) {
-  let activePlayerIdx = initialPlayerIdx;
+function openScoreEntryModal(state, actions, orderedPlayerIds, initialOrderIdx, roundIdx) {
+  let activeOrderIdx = initialOrderIdx;
   const sc0 = state.persisted.scorecardState;
-  const firstPlayer = sc0?.players?.[activePlayerIdx];
+  const getPlayer = () => {
+    const pid = orderedPlayerIds[activeOrderIdx];
+    return state.persisted.scorecardState?.players?.find((p) => p.id === pid) ?? null;
+  };
+  const firstPlayer = getPlayer();
   if (!firstPlayer) return;
 
-  const getPlayer = () => state.persisted.scorecardState?.players?.[activePlayerIdx] ?? null;
   const getInitialVal = (player) => {
     const sc = state.persisted.scorecardState;
     return player && typeof sc?.scores?.[player.id]?.[roundIdx] === "number"
@@ -380,7 +476,7 @@ function openScoreEntryModal(state, actions, initialPlayerIdx, roundIdx) {
       : null;
   };
   const firstVal = getInitialVal(firstPlayer);
-  const firstHasNext = activePlayerIdx < (sc0.players.length - 1);
+  const firstHasNext = activeOrderIdx < orderedPlayerIds.length - 1;
 
   showModal({
     title: firstPlayer.name,
@@ -434,14 +530,13 @@ function openScoreEntryModal(state, actions, initialPlayerIdx, roundIdx) {
       focusInputNow();
 
       const syncModalForPlayer = () => {
-        const sc = state.persisted.scorecardState;
         const player = getPlayer();
         if (!player) {
           closeModal();
           return;
         }
         const val = getInitialVal(player);
-        const hasNext = activePlayerIdx < sc.players.length - 1;
+        const hasNext = activeOrderIdx < orderedPlayerIds.length - 1;
         if (titleEl) titleEl.textContent = player.name;
         if (input) {
           input.value = val !== null ? String(val) : "";
@@ -454,17 +549,16 @@ function openScoreEntryModal(state, actions, initialPlayerIdx, roundIdx) {
       };
 
       const commit = (goNext) => {
-        const sc = state.persisted.scorecardState;
         const player = getPlayer();
         if (!player) {
           closeModal();
           return;
         }
-        const hasNext = activePlayerIdx < sc.players.length - 1;
+        const hasNext = activeOrderIdx < orderedPlayerIds.length - 1;
         const parsed = parseSignedScoreInput(input?.value ?? "");
         actions.scorecardSetScore(player.id, roundIdx, parsed);
         if (goNext && hasNext) {
-          activePlayerIdx += 1;
+          activeOrderIdx += 1;
           syncModalForPlayer();
         } else {
           closeModal();
@@ -484,8 +578,7 @@ function openScoreEntryModal(state, actions, initialPlayerIdx, roundIdx) {
       input?.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          const sc = state.persisted.scorecardState;
-          const hasNext = activePlayerIdx < (sc?.players?.length ?? 0) - 1;
+          const hasNext = activeOrderIdx < orderedPlayerIds.length - 1;
           commit(hasNext);
         }
       });
@@ -693,16 +786,47 @@ export function bindScorecardEvents(container, state, actions) {
     });
   });
 
+  container.querySelectorAll("[data-sc-sort-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      actions.scorecardSetSortMode(btn.getAttribute("data-sc-sort-mode"));
+    });
+  });
+
   const targetInput = container.querySelector("#sc-target-input");
+  const targetRoundsInput = container.querySelector("#sc-target-rounds-input");
   const targetSummaryEl = container.querySelector("#sc-target-summary");
+  const ruleExplanationEl = container.querySelector("#sc-rule-explanation");
   const clearTargetBtn = container.querySelector("#sc-clear-target-btn");
+  const clearTargetRoundsBtn = container.querySelector("#sc-clear-target-rounds-btn");
+  const syncRuleSummaryDom = () => {
+    const scNow = state.persisted.scorecardState;
+    const isLow = scNow.winMode === SCORECARD_WIN_MODES.LOWEST;
+    const modeLabel = isLow ? "Lowest wins" : "Highest wins";
+    const tRounds =
+      typeof scNow.targetRounds === "number" && scNow.targetRounds >= 1 ? Math.trunc(scNow.targetRounds) : null;
+    const parts = [modeLabel];
+    if (scNow.targetScore !== null) parts.push(`Target: ${scNow.targetScore}`);
+    if (tRounds !== null) parts.push(`R${scNow.roundCount}/${tRounds}`);
+    if (scNow.targetScore === null && tRounds === null) parts.push("No limit");
+    if (targetSummaryEl) targetSummaryEl.textContent = parts.join(" · ");
+    if (clearTargetBtn) clearTargetBtn.style.display = scNow.targetScore !== null ? "" : "none";
+    if (clearTargetRoundsBtn) clearTargetRoundsBtn.style.display = tRounds !== null ? "" : "none";
+    if (ruleExplanationEl) {
+      const rw = tRounds === 1 ? "round" : "rounds";
+      if (scNow.targetScore !== null && tRounds !== null) {
+        ruleExplanationEl.textContent = `Game ends as soon as anyone reaches ${scNow.targetScore} pts or ${tRounds} ${rw} finish — ${isLow ? "lowest" : "highest"} total wins.`;
+      } else if (tRounds !== null) {
+        ruleExplanationEl.textContent = `Game ends after ${tRounds} ${rw} and crowns the ${isLow ? "lowest" : "highest"} total.`;
+      } else {
+        ruleExplanationEl.textContent = isLow
+          ? "Optional: set target pts, max rounds, or both. Reaching either ends the game and lowest total wins (great for Hearts, Uno, or Rummy)."
+          : "Optional: set target pts, max rounds, or both. Reaching either ends the game and highest total wins.";
+      }
+    }
+  };
   targetInput?.addEventListener("input", () => {
     actions.scorecardSetTargetFromText(targetInput.value, false);
-    const scNow = state.persisted.scorecardState;
-    const modeLabel = scNow.winMode === SCORECARD_WIN_MODES.LOWEST ? "Lowest wins" : "Highest wins";
-    const tLabel = scNow.targetScore !== null ? `Target: ${scNow.targetScore}` : "No target";
-    if (targetSummaryEl) targetSummaryEl.textContent = `${modeLabel} · ${tLabel}`;
-    if (clearTargetBtn) clearTargetBtn.style.display = scNow.targetScore !== null ? "" : "none";
+    syncRuleSummaryDom();
   });
   targetInput?.addEventListener("change", () => {
     actions.scorecardSetTargetFromText(targetInput.value, true);
@@ -713,9 +837,27 @@ export function bindScorecardEvents(container, state, actions) {
       actions.scorecardSetTargetFromText(targetInput.value, true);
     }
   });
-
   clearTargetBtn?.addEventListener("click", () => {
     actions.scorecardSetTargetFromText("", true);
+  });
+
+  targetRoundsInput?.addEventListener("input", () => {
+    const digitsOnly = targetRoundsInput.value.replace(/\D+/g, "");
+    if (digitsOnly !== targetRoundsInput.value) targetRoundsInput.value = digitsOnly;
+    actions.scorecardSetTargetRoundsFromText(digitsOnly, false);
+    syncRuleSummaryDom();
+  });
+  targetRoundsInput?.addEventListener("change", () => {
+    actions.scorecardSetTargetRoundsFromText(targetRoundsInput.value, true);
+  });
+  targetRoundsInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      actions.scorecardSetTargetRoundsFromText(targetRoundsInput.value, true);
+    }
+  });
+  clearTargetRoundsBtn?.addEventListener("click", () => {
+    actions.scorecardSetTargetRoundsFromText("", true);
   });
 
   container.querySelector("#sc-fill-zeros-toggle")?.addEventListener("change", (e) => {
@@ -747,11 +889,17 @@ export function bindScorecardEvents(container, state, actions) {
 
   container.querySelectorAll("[data-sc-cell]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const [pStr, rStr] = String(btn.getAttribute("data-sc-cell") || "").split(":");
-      const pIdx = Number.parseInt(pStr, 10);
-      const rIdx = Number.parseInt(rStr, 10);
-      if (Number.isInteger(pIdx) && Number.isInteger(rIdx)) {
-        openScoreEntryModal(state, actions, pIdx, rIdx);
+      const raw = String(btn.getAttribute("data-sc-cell") || "");
+      const sepIdx = raw.lastIndexOf(":");
+      if (sepIdx === -1) return;
+      const playerId = raw.slice(0, sepIdx);
+      const rIdx = Number.parseInt(raw.slice(sepIdx + 1), 10);
+      if (!playerId || !Number.isInteger(rIdx)) return;
+      const evalNow = evaluateScorecard(state.persisted.scorecardState);
+      const orderedIds = evalNow.summaries.map((s) => s.player.id);
+      const orderIdx = orderedIds.indexOf(playerId);
+      if (orderIdx !== -1) {
+        openScoreEntryModal(state, actions, orderedIds, orderIdx, rIdx);
       }
     });
   });

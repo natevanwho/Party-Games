@@ -62,12 +62,15 @@ import {
   validateWerewolfSetup,
   GROUPING_MODES,
   GROUPING_REMAINDER_MODES,
+  SCORECARD_SORT_MODES,
   SCORECARD_WIN_MODES,
   generateShuffledGroups,
   normalizeGroupingMode,
   normalizeGroupingRemainderMode,
+  normalizeScorecardSortMode,
   normalizeScorecardWinMode,
   parsePlayerNamesList,
+  parsePositiveIntInput,
   advanceScorecardToNextRound,
   parseSignedScoreInput
 } from "./logic.js";
@@ -190,7 +193,10 @@ const state = {
       roundCount: 1,
       scores: {},
       targetScore: null,
-      winMode: SCORECARD_WIN_MODES.HIGHEST
+      targetRounds: null,
+      winMode: SCORECARD_WIN_MODES.HIGHEST,
+      sortMode: SCORECARD_SORT_MODES.MANUAL,
+      fillZerosOnNextRound: false
     },
     groupingToolState: {
       rawNamesText: "",
@@ -856,7 +862,8 @@ const actions = {
   openGame(game) {
     if (game === "scorecard") {
       const sc = state.persisted.scorecardState;
-      state.scorecardUi.rulesExpanded = (sc?.players?.length ?? 0) === 0 || sc?.targetScore !== null;
+      state.scorecardUi.rulesExpanded =
+        (sc?.players?.length ?? 0) === 0 || sc?.targetScore !== null || sc?.targetRounds !== null;
     }
     actions.navigate(game);
   },
@@ -977,6 +984,14 @@ const actions = {
     persist();
     render();
   },
+  scorecardSetSortMode(mode) {
+    state.persisted.scorecardState = {
+      ...state.persisted.scorecardState,
+      sortMode: normalizeScorecardSortMode(mode)
+    };
+    persist();
+    render();
+  },
   scorecardSetTargetFromText(raw, shouldRender = true) {
     const trimmed = String(raw ?? "").trim();
     const sc = state.persisted.scorecardState;
@@ -989,6 +1004,21 @@ const actions = {
     const parsed = parseSignedScoreInput(trimmed);
     if (parsed === null) return;
     state.persisted.scorecardState = { ...sc, targetScore: parsed };
+    persist();
+    if (shouldRender) render();
+  },
+  scorecardSetTargetRoundsFromText(raw, shouldRender = true) {
+    const trimmed = String(raw ?? "").trim();
+    const sc = state.persisted.scorecardState;
+    if (!trimmed) {
+      state.persisted.scorecardState = { ...sc, targetRounds: null };
+      persist();
+      if (shouldRender) render();
+      return;
+    }
+    const parsed = parsePositiveIntInput(trimmed);
+    if (parsed === null) return;
+    state.persisted.scorecardState = { ...sc, targetRounds: parsed };
     persist();
     if (shouldRender) render();
   },
@@ -1068,7 +1098,9 @@ const actions = {
       roundCount: 1,
       scores: {},
       targetScore: null,
+      targetRounds: null,
       winMode: SCORECARD_WIN_MODES.HIGHEST,
+      sortMode: SCORECARD_SORT_MODES.MANUAL,
       fillZerosOnNextRound: false
     };
     state.scorecardUi = { playerInput: "", rulesExpanded: true };

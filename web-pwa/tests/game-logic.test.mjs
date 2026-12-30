@@ -71,6 +71,8 @@ import {
   validateWerewolfSetup,
   GROUPING_MODES,
   GROUPING_REMAINDER_MODES,
+  SCORECARD_END_REASONS,
+  SCORECARD_SORT_MODES,
   SCORECARD_WIN_MODES,
   computeGroupSizePreview,
   advanceScorecardToNextRound,
@@ -79,6 +81,7 @@ import {
   generateShuffledGroups,
   hasUnevenGroupDivision,
   parsePlayerNamesList,
+  parsePositiveIntInput,
   parseSignedScoreInput
 } from "../src/logic.js";
 import {
@@ -1161,7 +1164,9 @@ test("scorecard handles negative scores, highest/lowest target win rules, ties, 
     roundCount: 1,
     scores: {},
     targetScore: null,
+    targetRounds: null,
     winMode: SCORECARD_WIN_MODES.HIGHEST,
+    sortMode: SCORECARD_SORT_MODES.MANUAL,
     fillZerosOnNextRound: false
   });
 
@@ -1214,6 +1219,122 @@ test("scorecard handles negative scores, highest/lowest target win rules, ties, 
   assert.equal(fillAdvance.state.scores.b[2], 0);
   assert.equal(fillAdvance.state.scores.c[2], 0);
   assert.equal(fillAdvance.state.scores.c[0], 15);
+
+  // Positive int parser for round limits
+  assert.equal(parsePositiveIntInput(" 5 "), 5);
+  assert.equal(parsePositiveIntInput("0"), null);
+  assert.equal(parsePositiveIntInput("-3"), null);
+  assert.equal(parsePositiveIntInput("2.5"), null);
+  assert.equal(parsePositiveIntInput(""), null);
+
+  // Winning vs manual sort order + competition ranks on ties
+  const unsortedPlayers = [
+    { id: "c", name: "Maya" },
+    { id: "a", name: "Alex" },
+    { id: "b", name: "Sam" }
+  ];
+  const sortScores = {
+    c: { 0: -10 },
+    a: { 0: 25 },
+    b: { 0: 25 }
+  };
+  const manualEval = evaluateScorecard({
+    players: unsortedPlayers,
+    roundCount: 1,
+    scores: sortScores,
+    sortMode: SCORECARD_SORT_MODES.MANUAL
+  });
+  assert.deepEqual(manualEval.summaries.map((s) => s.player.id), ["c", "a", "b"]);
+
+  const winHighEval = evaluateScorecard({
+    players: unsortedPlayers,
+    roundCount: 1,
+    scores: sortScores,
+    winMode: SCORECARD_WIN_MODES.HIGHEST,
+    sortMode: SCORECARD_SORT_MODES.WINNING
+  });
+  assert.deepEqual(winHighEval.summaries.map((s) => s.player.id), ["a", "b", "c"]);
+  assert.deepEqual(winHighEval.summaries.map((s) => s.rank), [1, 1, 3]);
+
+  const winLowEval = evaluateScorecard({
+    players: unsortedPlayers,
+    roundCount: 1,
+    scores: sortScores,
+    winMode: SCORECARD_WIN_MODES.LOWEST,
+    sortMode: SCORECARD_SORT_MODES.WINNING
+  });
+  assert.deepEqual(winLowEval.summaries.map((s) => s.player.id), ["c", "a", "b"]);
+  assert.deepEqual(winLowEval.summaries.map((s) => s.rank), [1, 2, 2]);
+
+  // Round limit & combined score + rounds rules
+  const roundsPartial = evaluateScorecard({
+    players,
+    roundCount: 2,
+    scores: { a: { 0: 10, 1: 15 }, b: { 0: 12, 1: 8 }, c: { 0: 20 } },
+    targetRounds: 2,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  });
+  assert.equal(roundsPartial.gameOver, false);
+  assert.equal(roundsPartial.endReason, SCORECARD_END_REASONS.NONE);
+
+  const roundsComplete = evaluateScorecard({
+    players,
+    roundCount: 2,
+    scores: { a: { 0: 10, 1: 15 }, b: { 0: 12, 1: 8 }, c: { 0: 20, 1: 10 } },
+    targetRounds: 2,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  });
+  assert.equal(roundsComplete.gameOver, true);
+  assert.equal(roundsComplete.endReason, SCORECARD_END_REASONS.ROUNDS);
+  assert.deepEqual(roundsComplete.winners.map((w) => w.player.id), ["c"]);
+
+  const comboScoreFirst = evaluateScorecard({
+    players,
+    roundCount: 1,
+    scores: { a: { 0: 60 }, b: { 0: 10 }, c: { 0: 5 } },
+    targetScore: 50,
+    targetRounds: 5,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  });
+  assert.equal(comboScoreFirst.gameOver, true);
+  assert.equal(comboScoreFirst.endReason, SCORECARD_END_REASONS.SCORE);
+
+  const comboBoth = evaluateScorecard({
+    players,
+    roundCount: 2,
+    scores: { a: { 0: 30, 1: 25 }, b: { 0: 10, 1: 10 }, c: { 0: 5, 1: 15 } },
+    targetScore: 50,
+    targetRounds: 2,
+    winMode: SCORECARD_WIN_MODES.HIGHEST
+  });
+  assert.equal(comboBoth.gameOver, true);
+  assert.equal(comboBoth.endReason, SCORECARD_END_REASONS.BOTH);
+
+  // View renders sort toggle, rank badges, max rounds field, and winner subtitle
+  const { renderScorecardScreen } = await import("../src/views/scorecard.js");
+  const scHtml = renderScorecardScreen({
+    persisted: {
+      recentPlayers: [],
+      scorecardState: {
+        players: unsortedPlayers,
+        roundCount: 2,
+        scores: { c: { 0: 5, 1: 4 }, a: { 0: 30, 1: 25 }, b: { 0: 10, 1: 10 } },
+        targetScore: 50,
+        targetRounds: 2,
+        winMode: SCORECARD_WIN_MODES.HIGHEST,
+        sortMode: SCORECARD_SORT_MODES.WINNING,
+        fillZerosOnNextRound: false
+      }
+    },
+    scorecardUi: { playerInput: "", rulesExpanded: true }
+  });
+  assert.ok(scHtml.includes("data-sc-sort-mode=\"winning\""));
+  assert.ok(scHtml.includes("data-sc-sort-mode=\"manual\""));
+  assert.ok(scHtml.includes("id=\"sc-target-rounds-input\""));
+  assert.ok(scHtml.includes("#1"));
+  assert.ok(scHtml.includes("High → Low"));
+  assert.ok(scHtml.includes("Target 50 &amp; 2 rounds reached"));
+  assert.ok(scHtml.indexOf("Alex") < scHtml.indexOf("Maya"));
 });
 
 test("grouping tool parses names, handles size/count and balance/remainder splits, and persists defaults", async () => {

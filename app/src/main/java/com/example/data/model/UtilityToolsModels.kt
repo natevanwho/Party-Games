@@ -18,6 +18,25 @@ enum class ScorecardWinMode(val wireValue: String, val label: String) {
     }
 }
 
+enum class ScorecardSortMode(val wireValue: String, val label: String) {
+    MANUAL("manual", "Manual order"),
+    WINNING("winning", "Winning order");
+
+    companion object {
+        fun fromWire(raw: String?): ScorecardSortMode = when (raw?.trim()?.lowercase()) {
+            WINNING.wireValue -> WINNING
+            else -> MANUAL
+        }
+    }
+}
+
+enum class ScorecardEndReason {
+    NONE,
+    SCORE_TARGET,
+    ROUND_LIMIT,
+    SCORE_AND_ROUNDS
+}
+
 data class ScorecardPlayer(
     val id: String = UUID.randomUUID().toString(),
     val name: String
@@ -28,7 +47,9 @@ data class ScorecardState(
     val roundCount: Int = 1,
     val scores: Map<String, Map<Int, Int?>> = emptyMap(),
     val targetScore: Int? = null,
+    val targetRounds: Int? = null,
     val winMode: ScorecardWinMode = ScorecardWinMode.HIGHEST_WINS,
+    val sortMode: ScorecardSortMode = ScorecardSortMode.MANUAL,
     val fillZerosOnNextRound: Boolean = false
 ) {
     val hasAnyScore: Boolean
@@ -41,14 +62,18 @@ data class ScorecardPlayerSummary(
     val enteredRounds: Int,
     val hitTarget: Boolean,
     val isLeader: Boolean,
-    val isWinner: Boolean
+    val isWinner: Boolean,
+    val rank: Int? = null
 )
 
 data class ScorecardEvaluation(
     val summaries: List<ScorecardPlayerSummary>,
     val gameOver: Boolean,
     val leaders: List<ScorecardPlayerSummary>,
-    val winners: List<ScorecardPlayerSummary>
+    val winners: List<ScorecardPlayerSummary>,
+    val endReason: ScorecardEndReason = ScorecardEndReason.NONE,
+    val hitScoreTarget: Boolean = false,
+    val hitRoundsTarget: Boolean = false
 )
 
 /**
@@ -59,6 +84,17 @@ fun parseSignedScoreInput(raw: String): Int? {
     val cleaned = raw.trim().replace("−", "-")
     if (cleaned.isEmpty() || cleaned == "-" || cleaned == "+") return null
     return cleaned.toIntOrNull()
+}
+
+/**
+ * Strictly parses a positive whole-number integer (>= 1), used for round limits.
+ * Returns null if blank, zero, negative, or non-integer.
+ */
+fun parsePositiveIntInput(raw: String): Int? {
+    val cleaned = raw.trim()
+    if (cleaned.isEmpty()) return null
+    val parsed = cleaned.toIntOrNull() ?: return null
+    return if (parsed >= 1) parsed else null
 }
 
 /**
@@ -73,14 +109,17 @@ fun parsePlayerNamesList(raw: String): List<String> {
 }
 
 /**
- * Evaluates running totals, leader(s), target hits, and game-over winner(s).
+ * Evaluates running totals, leader(s), ranks, target hits, round limits, and game-over winner(s).
  *
  * Rules:
  * - Negative scores reduce totals naturally.
- * - With no target score: highlights current leader(s) once at least one score is entered.
- * - Highest wins + target: game ends when any player reaches total >= target; highest total(s) win.
- * - Lowest wins + target: game ends when any player reaches total >= target (classic Hearts/Uno/Rummy cap);
- *   lowest total(s) win.
+ * - With no target score or round limit: highlights current leader(s) once at least one score is entered.
+ * - Target score: game ends when any player reaches total >= target; highest (or lowest) total(s) win.
+ * - Target rounds: game ends when every player has a score in at least [targetRounds] rounds,
+ *   or once the scorecard advances past round [targetRounds].
+ * - Both target score and target rounds set: game ends as soon as either condition is met.
+ * - Winning sort order follows [winMode] (highest first for HIGHEST_WINS, lowest first for LOWEST_WINS),
+ *   breaking ties by manual player order.
  */
 fun evaluateScorecard(state: ScorecardState): ScorecardEvaluation {
     if (state.players.isEmpty()) {
@@ -92,7 +131,7 @@ fun evaluateScorecard(state: ScorecardState): ScorecardEvaluation {
         )
     }
 
-    val rawTotals = state.players.map { player ->
+    val rawTotals = state.players.mapIndexed { index, player ->
         val playerRounds = state.scores[player.id].orEmpty()
         var sum = 0
         var count = 0
@@ -103,12 +142,23 @@ fun evaluateScorecard(state: ScorecardState): ScorecardEvaluation {
                 count += 1
             }
         }
-        Triple(player, sum, count)
+        Triple(index to player, sum, count)
     }
 
     val anyEntered = rawTotals.any { it.third > 0 }
     val target = state.targetScore
-    val anyHitTarget = target != null && anyEntered && rawTotals.any { it.second >= target }
+    val targetRounds = state.targetRounds?.takeIf { it >= 1 }
+    val hitScoreTarget = target != null && anyEntered && rawTotals.any { it.second >= target }
+    val hitRoundsTarget = targetRounds != null && anyEntered && (
+        rawTotals.all { it.third >= targetRounds } || state.roundCount > targetRounds
+        )
+    val gameOver = hitScoreTarget || hitRoundsTarget
+    val endReason = when {
+        hitScoreTarget && hitRoundsTarget -> ScorecardEndReason.SCORE_AND_ROUNDS
+        hitScoreTarget -> ScorecardEndReason.SCORE_TARGET
+        hitRoundsTarget -> ScorecardEndReason.ROUND_LIMIT
+        else -> ScorecardEndReason.NONE
+    }
 
     val bestTotal = if (anyEntered) {
         when (state.winMode) {
@@ -119,25 +169,59 @@ fun evaluateScorecard(state: ScorecardState): ScorecardEvaluation {
         null
     }
 
-    val summaries = rawTotals.map { (player, total, count) ->
+    val sortedByWinning = if (anyEntered) {
+        rawTotals.sortedWith { a, b ->
+            val scoreCmp = when (state.winMode) {
+                ScorecardWinMode.HIGHEST_WINS -> b.second.compareTo(a.second)
+                ScorecardWinMode.LOWEST_WINS -> a.second.compareTo(b.second)
+            }
+            if (scoreCmp != 0) scoreCmp else a.first.first.compareTo(b.first.first)
+        }
+    } else {
+        rawTotals
+    }
+
+    val rankByPlayerId = mutableMapOf<String, Int>()
+    if (anyEntered) {
+        var currentRank = 1
+        sortedByWinning.forEachIndexed { idx, entry ->
+            if (idx > 0 && entry.second != sortedByWinning[idx - 1].second) {
+                currentRank = idx + 1
+            }
+            rankByPlayerId[entry.first.second.id] = currentRank
+        }
+    }
+
+    val orderedEntries = if (state.sortMode == ScorecardSortMode.WINNING && anyEntered) {
+        sortedByWinning
+    } else {
+        rawTotals
+    }
+
+    val summaries = orderedEntries.map { (indexedPlayer, total, count) ->
+        val player = indexedPlayer.second
         val hitTarget = target != null && anyEntered && total >= target
         val isLeader = bestTotal != null && total == bestTotal
-        val isWinner = anyHitTarget && isLeader
+        val isWinner = gameOver && isLeader
         ScorecardPlayerSummary(
             player = player,
             total = total,
             enteredRounds = count,
             hitTarget = hitTarget,
             isLeader = isLeader,
-            isWinner = isWinner
+            isWinner = isWinner,
+            rank = rankByPlayerId[player.id]
         )
     }
 
     return ScorecardEvaluation(
         summaries = summaries,
-        gameOver = anyHitTarget,
+        gameOver = gameOver,
         leaders = summaries.filter { it.isLeader },
-        winners = summaries.filter { it.isWinner }
+        winners = summaries.filter { it.isWinner },
+        endReason = endReason,
+        hitScoreTarget = hitScoreTarget,
+        hitRoundsTarget = hitRoundsTarget
     )
 }
 

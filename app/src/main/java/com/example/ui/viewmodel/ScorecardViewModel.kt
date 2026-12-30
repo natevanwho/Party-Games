@@ -7,10 +7,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.UtilityToolsPreferences
 import com.example.data.model.ScorecardPlayer
+import com.example.data.model.ScorecardSortMode
 import com.example.data.model.ScorecardState
 import com.example.data.model.ScorecardWinMode
 import com.example.data.model.advanceScorecardToNextRound
 import com.example.data.model.parsePlayerNamesList
+import com.example.data.model.parsePositiveIntInput
 import com.example.data.model.parseSignedScoreInput
 import com.example.data.repository.GameRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,8 +134,24 @@ class ScorecardViewModel(
         updateAndPersist { it.copy(targetScore = null) }
     }
 
+    fun setTargetRoundsFromText(raw: String) {
+        val parsed = if (raw.isBlank()) null else parsePositiveIntInput(raw)
+        if (raw.isNotBlank() && parsed == null) return
+        updateAndPersist { current ->
+            current.copy(targetRounds = parsed)
+        }
+    }
+
+    fun clearTargetRounds() {
+        updateAndPersist { it.copy(targetRounds = null) }
+    }
+
     fun setWinMode(winMode: ScorecardWinMode) {
         updateAndPersist { it.copy(winMode = winMode) }
+    }
+
+    fun setSortMode(sortMode: ScorecardSortMode) {
+        updateAndPersist { it.copy(sortMode = sortMode) }
     }
 
     fun setFillZerosOnNextRound(enabled: Boolean) {
