@@ -290,12 +290,12 @@ export function synthesizeGameStingSamples(kind, sampleRate = 24000) {
     }
     case "herd_win_round": {
       buf = new Float64Array(Math.round(0.86 * sr));
-      mixTone(buf, sr, { startSec: 0.0, durationSec: 0.11, freqStart: 560, amp: 0.3, timbre: "cowbell", attackSec: 0.003, decayRate: 10.0 });
-      mixTone(buf, sr, { startSec: 0.11, durationSec: 0.11, freqStart: 560, amp: 0.32, timbre: "cowbell", attackSec: 0.003, decayRate: 10.0 });
-      mixTone(buf, sr, { startSec: 0.23, durationSec: 0.22, freqStart: 840, amp: 0.36, timbre: "cowbell", attackSec: 0.003, decayRate: 7.0 });
-      mixTone(buf, sr, { startSec: 0.3, durationSec: 0.5, freqStart: 523.25, amp: 0.3, timbre: "brass", attackSec: 0.012, decayRate: 3.2 });
-      mixTone(buf, sr, { startSec: 0.3, durationSec: 0.5, freqStart: 659.25, amp: 0.28, timbre: "brass", attackSec: 0.012, decayRate: 3.2 });
-      mixTone(buf, sr, { startSec: 0.3, durationSec: 0.5, freqStart: 783.99, amp: 0.28, timbre: "brass", attackSec: 0.012, decayRate: 3.2 });
+      mixTone(buf, sr, { startSec: 0.0, durationSec: 0.13, freqStart: 560, amp: 0.56, timbre: "cowbell", attackSec: 0.003, decayRate: 5.5 });
+      mixTone(buf, sr, { startSec: 0.11, durationSec: 0.13, freqStart: 560, amp: 0.6, timbre: "cowbell", attackSec: 0.003, decayRate: 5.5 });
+      mixTone(buf, sr, { startSec: 0.23, durationSec: 0.26, freqStart: 840, amp: 0.66, timbre: "cowbell", attackSec: 0.003, decayRate: 4.2 });
+      mixTone(buf, sr, { startSec: 0.3, durationSec: 0.52, freqStart: 523.25, amp: 0.42, timbre: "brass", attackSec: 0.01, decayRate: 2.0 });
+      mixTone(buf, sr, { startSec: 0.3, durationSec: 0.52, freqStart: 659.25, amp: 0.38, timbre: "brass", attackSec: 0.01, decayRate: 2.0 });
+      mixTone(buf, sr, { startSec: 0.3, durationSec: 0.52, freqStart: 783.99, amp: 0.38, timbre: "brass", attackSec: 0.01, decayRate: 2.0 });
       break;
     }
     case "game_over_fanfare": {

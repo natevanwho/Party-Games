@@ -756,10 +756,10 @@ function renderOrganicSegmentSamples(params, sr) {
       0.35;
     const breathSignal = nasalNoise * params.breathWeight * breathEnvelope * 3.2;
 
-    const sourceExcitation = glotHp * cycleShimmer + frySignal + breathSignal;
+    const sourceExcitation = (glotHp * 0.72 + dGlot * 1.15) * cycleShimmer + frySignal + breathSignal;
 
-    const openUp = clamp01((u - 0.07) / 0.17);
-    const closeDown = clamp01((u - 0.72) / 0.28);
+    const openUp = clamp01((u - 0.06) / 0.16);
+    const closeDown = clamp01((u - 0.74) / 0.26);
     const mouthOpen = openUp * (1 - tailCloseFactor * closeDown);
 
     const curF1 = 205 + (params.f1Open - 205) * mouthOpen;
@@ -784,18 +784,18 @@ function renderOrganicSegmentSamples(params, sr) {
     chestLp += chestAlpha * (sourceExcitation - chestLp);
 
     const tractMix =
-      0.32 * chestLp +
-      0.085 * f1Out +
-      0.044 * mouthOpen * f2Out +
-      0.018 * mouthOpen * f3Out +
-      0.16 * breathSignal;
+      0.16 * chestLp +
+      0.038 * f1Out +
+      0.28 * (0.28 + 0.72 * mouthOpen) * f2Out +
+      0.42 * (0.24 + 0.76 * mouthOpen) * f3Out +
+      0.28 * breathSignal;
 
-    const attack = clamp01(u / 0.09);
-    const release = clamp01((1 - u) / 0.18);
+    const attack = clamp01(u / 0.065);
+    const release = clamp01((1 - u) / 0.14);
     const env =
       Math.sin(attack * Math.PI * 0.5) *
       Math.sin(release * Math.PI * 0.5) *
-      (0.76 + 0.24 * mouthOpen);
+      (0.82 + 0.18 * mouthOpen);
 
     dry[i] = tractMix * env;
   }
@@ -804,20 +804,66 @@ function renderOrganicSegmentSamples(params, sr) {
   const tap2 = Math.round(0.029 * sr);
   const tailSamples = Math.round(0.06 * sr);
   const wet = new Float64Array(totalSamples + tailSamples);
+
+  const hpR = Math.exp((-2 * Math.PI * 260) / sr);
+  let hpX = 0;
+  let hpY = 0;
+
+  const eqA = Math.pow(10, 14.0 / 40);
+  const eqW0 = (2 * Math.PI * 1050) / sr;
+  const eqAlpha = Math.sin(eqW0) / (2 * 0.65);
+  const eqCos = Math.cos(eqW0);
+  const eqA0 = 1 + eqAlpha / eqA;
+  const b0 = (1 + eqAlpha * eqA) / eqA0;
+  const b1 = (-2 * eqCos) / eqA0;
+  const b2 = (1 - eqAlpha * eqA) / eqA0;
+  const a1 = (-2 * eqCos) / eqA0;
+  const a2 = (1 - eqAlpha / eqA) / eqA0;
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+
   let peak = 1e-6;
   for (let i = 0; i < wet.length; i++) {
     let acc = i < totalSamples ? dry[i] : 0;
     if (i >= tap1 && i - tap1 < totalSamples) acc += dry[i - tap1] * 0.14;
     if (i >= tap2 && i - tap2 < totalSamples) acc += dry[i - tap2] * 0.08;
-    wet[i] = acc;
-    const absAcc = Math.abs(acc);
-    if (absAcc > peak) peak = absAcc;
+    const hp = acc - hpX + hpR * hpY;
+    hpX = acc;
+    hpY = hp;
+    const eq = b0 * hp + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = hp;
+    y2 = y1;
+    y1 = eq;
+    wet[i] = eq;
+    const absEq = Math.abs(eq);
+    if (absEq > peak) peak = absEq;
   }
 
+  const lpAlpha = 1 - Math.exp((-2 * Math.PI * 4500) / sr);
+  let lpY = 0;
+  let dcSum = 0;
   const out = new Float32Array(wet.length);
   for (let i = 0; i < wet.length; i++) {
-    const norm = (wet[i] / peak) * 3.1;
-    out[i] = Math.tanh(norm) * 0.99;
+    const sat = Math.tanh((wet[i] / peak) * 4.5) * 0.99;
+    lpY += lpAlpha * (sat - lpY);
+    out[i] = lpY;
+    dcSum += lpY;
+  }
+  const dc = out.length > 0 ? dcSum / out.length : 0;
+  let postPeak = 1e-6;
+  for (let i = 0; i < out.length; i++) {
+    const centered = out[i] - dc;
+    out[i] = centered;
+    const ab = Math.abs(centered);
+    if (ab > postPeak) postPeak = ab;
+  }
+  const trim = 0.99 / postPeak;
+  for (let i = 0; i < out.length; i++) {
+    const v = out[i] * trim;
+    out[i] = v < -0.99 ? -0.99 : v > 0.99 ? 0.99 : v;
   }
   return out;
 }
@@ -888,6 +934,6 @@ export function playRandomPinkCowMoo({ forceVariant = null, haptics = true } = {
     triggerRoomHaptic("pink_cow_moo");
   }
 
-  const played = playPcmSamplesLoud(pcm, bufferSr, 1.55);
+  const played = playPcmSamplesLoud(pcm, bufferSr, 2.0);
   return { played, variant, durationMs };
 }

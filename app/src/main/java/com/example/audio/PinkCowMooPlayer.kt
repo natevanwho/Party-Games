@@ -376,11 +376,12 @@ class PinkCowMooPlayer {
                     0.35)
             val breathSignal = nasalNoise * breathWeight * breathEnvelope * 3.2
 
-            val sourceExcitation = (glotHp * cycleShimmer) + frySignal + breathSignal
+            // Blend rounded glottal flow with crisper closure derivative so upper bovine formants project on phone speakers
+            val sourceExcitation = ((glotHp * 0.72 + dGlot * 1.15) * cycleShimmer) + frySignal + breathSignal
 
             // Bovine mouth opening curve: Mmm (closed lips ~0..12%) -> open Aaaauuu -> optional closed hum
-            val openUp = ((u - 0.07) / 0.17).coerceIn(0.0, 1.0)
-            val closeDown = ((u - 0.72) / 0.28).coerceIn(0.0, 1.0)
+            val openUp = ((u - 0.06) / 0.16).coerceIn(0.0, 1.0)
+            val closeDown = ((u - 0.74) / 0.26).coerceIn(0.0, 1.0)
             val tailCloseFactor = if (closeTail) 0.76 else 0.32
             val mouthOpen = openUp * (1.0 - tailCloseFactor * closeDown)
 
@@ -410,36 +411,88 @@ class PinkCowMooPlayer {
             // Deep chest warmth low-pass
             chestLp += 0.075 * (sourceExcitation - chestLp)
 
+            // Scale F2 (vowel body) and F3 (nasal projection) above sub-bass F1 so phone speakers deliver full moo loudness
             val tractMix =
-                (0.32 * chestLp) +
-                    (0.085 * f1Out) +
-                    (0.044 * mouthOpen * f2Out) +
-                    (0.018 * mouthOpen * f3Out) +
-                    (0.16 * breathSignal)
+                (0.16 * chestLp) +
+                    (0.038 * f1Out) +
+                    (0.28 * (0.28 + 0.72 * mouthOpen) * f2Out) +
+                    (0.42 * (0.24 + 0.76 * mouthOpen) * f3Out) +
+                    (0.28 * breathSignal)
 
-            val attack = (u / 0.09).coerceIn(0.0, 1.0)
-            val release = ((1.0 - u) / 0.18).coerceIn(0.0, 1.0)
-            val env = sin(attack * PI * 0.5) * sin(release * PI * 0.5) * (0.76 + 0.24 * mouthOpen)
+            val attack = (u / 0.065).coerceIn(0.0, 1.0)
+            val release = ((1.0 - u) / 0.14).coerceIn(0.0, 1.0)
+            val env = sin(attack * PI * 0.5) * sin(release * PI * 0.5) * (0.82 + 0.18 * mouthOpen)
 
             dry[i] = tractMix * env
         }
 
-        // Subtle outdoor barn early reflections (13ms & 29ms taps) so it breathes in space
+        // Subtle outdoor barn early reflections (13ms & 29ms taps) + phone-speaker mastering EQ
+        // High-pass ~260 Hz clears sub-audible mud that robs headroom; +14 dB peaking EQ @ 1050 Hz lifts cow presence
         val tap1 = (0.013 * sampleRate).roundToInt()
         val tap2 = (0.029 * sampleRate).roundToInt()
         val tailSamples = (0.06 * sampleRate).roundToInt()
         val wet = DoubleArray(totalSamples + tailSamples)
+
+        val hpR = exp(-2.0 * PI * 260.0 / sampleRate)
+        var hpX = 0.0
+        var hpY = 0.0
+
+        val eqGainDb = 14.0
+        val eqA = 10.0.pow(eqGainDb / 40.0)
+        val eqW0 = 2.0 * PI * 1050.0 / sampleRate
+        val eqAlpha = sin(eqW0) / (2.0 * 0.65)
+        val eqCos = cos(eqW0)
+        val eqA0 = 1.0 + eqAlpha / eqA
+        val b0 = (1.0 + eqAlpha * eqA) / eqA0
+        val b1 = (-2.0 * eqCos) / eqA0
+        val b2 = (1.0 - eqAlpha * eqA) / eqA0
+        val a1 = (-2.0 * eqCos) / eqA0
+        val a2 = (1.0 - eqAlpha / eqA) / eqA0
+        var x1 = 0.0
+        var x2 = 0.0
+        var y1 = 0.0
+        var y2 = 0.0
+
+        var peak = 1e-6
         for (i in wet.indices) {
             var acc = if (i < totalSamples) dry[i] else 0.0
             if (i >= tap1 && i - tap1 < totalSamples) acc += dry[i - tap1] * 0.14
             if (i >= tap2 && i - tap2 < totalSamples) acc += dry[i - tap2] * 0.08
-            wet[i] = acc
+            val hp = acc - hpX + hpR * hpY
+            hpX = acc
+            hpY = hp
+            val eq = b0 * hp + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            x2 = x1
+            x1 = hp
+            y2 = y1
+            y1 = eq
+            wet[i] = eq
+            val absEq = abs(eq)
+            if (absEq > peak) peak = absEq
         }
 
-        val peak = wet.maxOfOrNull { abs(it) }?.coerceAtLeast(1e-6) ?: 1.0
-        return ShortArray(wet.size) { i ->
-            val norm = (wet[i] / peak) * 3.1
-            val shaped = tanh(norm) * 0.99
+        // Soft limiter + gentle 4.5 kHz anti-fizz low-pass + DC removal + safe peak trim for loud clean output
+        val lpAlpha = 1.0 - exp(-2.0 * PI * 4500.0 / sampleRate)
+        var lpY = 0.0
+        val floated = DoubleArray(wet.size)
+        var dcSum = 0.0
+        for (i in wet.indices) {
+            val sat = tanh((wet[i] / peak) * 4.5) * 0.99
+            lpY += lpAlpha * (sat - lpY)
+            floated[i] = lpY
+            dcSum += lpY
+        }
+        val dc = dcSum / floated.size.coerceAtLeast(1)
+        var postPeak = 1e-6
+        for (i in floated.indices) {
+            val centered = floated[i] - dc
+            floated[i] = centered
+            val ab = abs(centered)
+            if (ab > postPeak) postPeak = ab
+        }
+        val trim = 0.99 / postPeak
+        return ShortArray(floated.size) { i ->
+            val shaped = (floated[i] * trim).coerceIn(-0.99, 0.99)
             (shaped * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }

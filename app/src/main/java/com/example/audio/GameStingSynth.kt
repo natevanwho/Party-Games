@@ -316,13 +316,13 @@ internal object GameStingSynth {
 
     private fun renderHerdWinRound(sr: Int): DoubleArray {
         val buf = DoubleArray((0.86 * sr).roundToInt())
-        // Cheerful cowbell "tink-tink-TANK!" + warm happy triad
-        mixTone(buf, sr, 0.00, 0.11, 560.0, amp = 0.30, timbre = "cowbell", attackSec = 0.003, decayRate = 10.0)
-        mixTone(buf, sr, 0.11, 0.11, 560.0, amp = 0.32, timbre = "cowbell", attackSec = 0.003, decayRate = 10.0)
-        mixTone(buf, sr, 0.23, 0.22, 840.0, amp = 0.36, timbre = "cowbell", attackSec = 0.003, decayRate = 7.0)
-        mixTone(buf, sr, 0.30, 0.50, 523.25, amp = 0.30, timbre = "brass", attackSec = 0.012, decayRate = 3.2)
-        mixTone(buf, sr, 0.30, 0.50, 659.25, amp = 0.28, timbre = "brass", attackSec = 0.012, decayRate = 3.2)
-        mixTone(buf, sr, 0.30, 0.50, 783.99, amp = 0.28, timbre = "brass", attackSec = 0.012, decayRate = 3.2)
+        // Cheerful loud cowbell "tink-tink-TANK!" + warm full happy triad
+        mixTone(buf, sr, 0.00, 0.13, 560.0, amp = 0.56, timbre = "cowbell", attackSec = 0.003, decayRate = 5.5)
+        mixTone(buf, sr, 0.11, 0.13, 560.0, amp = 0.60, timbre = "cowbell", attackSec = 0.003, decayRate = 5.5)
+        mixTone(buf, sr, 0.23, 0.26, 840.0, amp = 0.66, timbre = "cowbell", attackSec = 0.003, decayRate = 4.2)
+        mixTone(buf, sr, 0.30, 0.52, 523.25, amp = 0.42, timbre = "brass", attackSec = 0.010, decayRate = 2.0)
+        mixTone(buf, sr, 0.30, 0.52, 659.25, amp = 0.38, timbre = "brass", attackSec = 0.010, decayRate = 2.0)
+        mixTone(buf, sr, 0.30, 0.52, 783.99, amp = 0.38, timbre = "brass", attackSec = 0.010, decayRate = 2.0)
         return buf
     }
 
